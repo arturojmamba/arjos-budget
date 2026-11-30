@@ -167,6 +167,8 @@ export interface TransactionView {
   kind: 'expense' | 'income' | 'transfer';
   notes: string | null;
   importBatchId: number | null;
+  /** A debt repayment made outside your accounts (cash, in kind): it has only the debt's side. */
+  paidOutside: 'cash' | 'in_kind' | 'other' | null;
   postings: {
     id: number;
     accountId: number;
@@ -333,6 +335,7 @@ function hydrate(db: DB, txns: any[]): TransactionView[] {
     kind: t.kind,
     notes: t.notes,
     importBatchId: t.import_batch_id,
+    paidOutside: t.paid_outside ?? null,
     postings: (byTxn.get(t.id) ?? []).map((p) => ({
       id: p.id,
       accountId: p.account_id,

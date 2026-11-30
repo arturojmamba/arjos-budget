@@ -3,6 +3,15 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.19.0",
+    "date": "2026-11-30",
+    "changes": [
+      "Loans and other debts: Paid another way records a repayment made in cash, by paying for something instead, or any other way, without a transaction to link",
+      "It comes off what you owe and counts as a debt repayment, not spending, and can tick off the repayment due in Bills and income",
+      "These repayments show in Transactions as Cash or In kind, and open in their own small form to change or delete"
+    ]
+  },
+  {
     "version": "1.18.2",
     "date": "2026-11-23",
     "changes": [

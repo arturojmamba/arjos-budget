@@ -292,7 +292,9 @@ export function TxnRow({ t, accountId, onClick, selectable, selected, onSelect, 
     const inn = t.postings.find((p) => p.amount > 0) ?? p0;
     const mine = accountId ? t.postings.find((p) => p.accountId === accountId) : null;
     amount = mine ? mine.amount : inn.amount;
-    subtitle = <>{out.accountName} <Icon name="chevron-right" size={12} /> {inn.accountName}</>;
+    subtitle = t.paidOutside
+      ? <>{t.paidOutside === 'cash' ? 'Cash' : t.paidOutside === 'in_kind' ? 'In kind' : 'Outside your accounts'} <Icon name="chevron-right" size={12} /> {inn.accountName}</>
+      : <>{out.accountName} <Icon name="chevron-right" size={12} /> {inn.accountName}</>;
     bubble = <Bubble colour={inn.accountIsLiability && !amountsHidden() ? 'var(--bad)' : 'var(--spend)'} icon={inn.accountIsLiability ? 'percentage' : 'transfer'} />;
   } else {
     amount = t.postings.reduce((s, p) => s + p.amount, 0);

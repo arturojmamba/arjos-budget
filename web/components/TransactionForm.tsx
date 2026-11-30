@@ -3,6 +3,7 @@ import { api, qs, type Transaction } from '../api.ts';
 import { parseAmount, penceToInput, monthLabel, addMonths, looksLikeTransfer } from '../format.ts';
 import { AccountSelect, CategorySelect, Field, Modal, Segmented, useApp, useConfirm } from './ui.tsx';
 import { Icon } from './Icon.tsx';
+import { OutsideRepaymentForm } from './OutsideRepayment.tsx';
 
 type Mode = 'expense' | 'income' | 'transfer' | 'repayment';
 
@@ -21,7 +22,15 @@ function fromTransaction(t: Transaction | null, accounts: { id: number; isLiabil
   return { mode: t.kind as Mode, accountId: p.accountId, toAccountId: null, amount: Math.abs(p.amount), refund, categoryId: p.categoryId };
 }
 
-export function TransactionForm({ transaction, onClose, defaults }: {
+export function TransactionForm(props: {
+  transaction?: Transaction | null; onClose: () => void; defaults?: { accountId?: number | null };
+}) {
+  // A repayment made outside your accounts has only the debt's side: it has its own small form.
+  if (props.transaction?.paidOutside) return <OutsideRepaymentForm transaction={props.transaction} onClose={props.onClose} />;
+  return <TransactionFormInner {...props} />;
+}
+
+function TransactionFormInner({ transaction, onClose, defaults }: {
   transaction?: Transaction | null; onClose: () => void; defaults?: { accountId?: number | null };
 }) {
   const { accounts, categories, meta, refresh, toast } = useApp();

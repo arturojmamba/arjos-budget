@@ -79,7 +79,7 @@ const PAGES: { name: string; to: string; icon: string; what: string; tips: strin
   { name: 'Investing', to: '/investing', icon: 'trending-up', what: 'Your Trading 212 ISA: holdings, value over time, returns and ISA allowance.',
     tips: ['Needs the Trading 212 key in Settings.', 'Deposits are matched to the bank transfers that paid them in.'] },
   { name: 'Debts', to: '/debts', icon: 'percentage', what: 'Credit cards, Pay in 3 and loans in one place.',
-    tips: ['The payoff plan shows which to clear first and when you\'ll be debt-free.', 'Cards you clear in full each month aren\'t counted as debt you\'re paying off.'] },
+    tips: ['The payoff plan shows which to clear first and when you\'ll be debt-free.', 'Cards you clear in full each month aren\'t counted as debt you\'re paying off.', "Paid someone back in cash, or by paying for something? Use Paid another way on the loan: it comes off what you owe without a transaction to link."] },
   { name: 'Categories', to: '/categories', icon: 'tag', what: 'The categories and subcategories your money is sorted into, and the rules that sort it.',
     tips: ['Drag to reorder: the order is used in every picker.', 'Mark income that sometimes arrives a few days early as "counts next month if paid late".'] },
   { name: 'Settings', to: '/settings', icon: 'settings', what: 'Profile, appearance, privacy, passcode, notifications, budgeting months, Trading 212, data and updates.',

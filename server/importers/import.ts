@@ -126,7 +126,7 @@ export function previewImport(db: DB, input: PreviewInput): PreviewResult {
     const manual = db
       .prepare(
         `SELECT p.id AS posting_id, t.id, t.date, t.description, t.kind FROM postings p JOIN transactions t ON t.id = p.transaction_id
-         WHERE p.account_id = ? AND p.amount = ? AND p.import_hash IS NULL AND t.date BETWEEN ? AND ?
+         WHERE p.account_id = ? AND p.amount = ? AND p.import_hash IS NULL AND t.date BETWEEN ? AND ? AND t.paid_outside IS NULL
          ORDER BY ABS(julianday(t.date) - julianday(?)) LIMIT 5`,
       )
       .all(input.accountId, r.amount, addDays(r.date, -MATCH_WINDOW_DAYS), addDays(r.date, MATCH_WINDOW_DAYS), r.date) as any[];

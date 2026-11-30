@@ -524,6 +524,12 @@ export const MIGRATIONS: string[] = [
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
   `,
+  // v18 — Repayments made outside your accounts (cash, or paying for something instead). They're a
+  // transfer into the debt with only that one side: the money's other side was already counted when
+  // you withdrew the cash or bought the thing, so it isn't spending again.
+  `
+  ALTER TABLE transactions ADD COLUMN paid_outside TEXT CHECK (paid_outside IS NULL OR paid_outside IN ('cash','in_kind','other'));
+  `,
 ];
 
 export function openDb(file: string): DB {

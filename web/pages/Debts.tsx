@@ -4,6 +4,7 @@ import { addMonths, money, monthLabel, parseAmount, penceToInput, pct, shortDate
 import { AccountSelect, Badge, Card, Empty, Field, Modal, Money, Progress, Segmented, Stat, useApp, useConfirm, useData, usePageAdd } from '../components/ui.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { LateArrivals } from '../components/LateArrivals.tsx';
+import { OutsideRepaymentForm } from '../components/OutsideRepayment.tsx';
 import { navigate } from '../router.ts';
 
 type DebtType = 'credit_card' | 'pay_in_3' | 'personal_loan' | 'student_loan' | 'bnpl' | 'car_finance' | 'overdraft' | 'personal' | 'other';
@@ -26,6 +27,7 @@ interface DebtItem {
   uncounted: { postingId: number; transactionId: number; date: string; description: string; amount: number }[];
   balanceCheck: { confirmedOn: string; confirmedOwed: number; addedSince: number; paidSince: number; countSince: number; countBefore: number };
   details: Details | null; repayments: { id: number; date: string; amount: number; from: string | null }[];
+  dueRepayments: { dueDate: string; amount: number }[];
   interestPaidYear: number; repaidYear: number; history: { month: string; owed: number }[]; hasRepayment: boolean;
 }
 interface DebtList {
@@ -111,6 +113,7 @@ function PayInCard({ d, onEdit }: { d: DebtItem; onEdit: () => void }) {
   const paidCount = sched.filter((s) => s.paid).length;
   const next = sched.find((s) => !s.paid);
   const [linking, setLinking] = useState(false);
+  const [outside, setOutside] = useState(false);
   async function addRepayment() {
     try {
       await api.post(`/api/debts/${d.accountId}/repayment`, {});
@@ -154,6 +157,7 @@ function PayInCard({ d, onEdit }: { d: DebtItem; onEdit: () => void }) {
         <span>{d.repayments[0] ? <>Last paid {money(d.repayments[0].amount)} on {shortDate(d.repayments[0].date)}</> : 'Payments show here when you record or import them'}</span>
         <span className="row gap">
           <button className="link-btn" onClick={() => setLinking(true)}>Link a payment</button>
+          {d.owed > 0 && <button className="link-btn" onClick={() => setOutside(true)}>Paid another way</button>}
           {!d.hasRepayment && det.paymentAccountId && d.owed > 0 && <button className="link-btn" onClick={addRepayment}>Add to bills</button>}
           <button className="link-btn" onClick={() => navigate(`/transactions${qs({ accountId: d.accountId, month: 'all' })}`)}>Transactions</button>
         </span>
@@ -161,6 +165,7 @@ function PayInCard({ d, onEdit }: { d: DebtItem; onEdit: () => void }) {
       <Uncounted d={d} />
       <BalanceNote d={d} />
       {linking && <LinkPayments d={d} onClose={() => setLinking(false)} />}
+      {outside && <OutsideRepaymentForm debt={{ accountId: d.accountId, name: d.name, owed: d.owed }} due={d.dueRepayments} onClose={() => setOutside(false)} />}
     </div>
   );
 }
@@ -176,6 +181,7 @@ function relativeShort(iso: string, today: string): string {
 function DebtCard({ d, onEdit }: { d: DebtItem; onEdit: () => void }) {
   const { refresh, toast } = useApp();
   const [linking, setLinking] = useState(false);
+  const [outside, setOutside] = useState(false);
   const det = d.details;
   const max = Math.max(1, ...d.history.map((h) => h.owed));
   async function addRepayment() {
@@ -238,6 +244,7 @@ function DebtCard({ d, onEdit }: { d: DebtItem; onEdit: () => void }) {
         <span>{d.repayments[0] ? <>Last repayment {money(d.repayments[0].amount)} on {shortDate(d.repayments[0].date)}{d.repaidYear ? ` · ${money(d.repaidYear, { compact: true })} this year` : ''}</> : 'No repayments recorded yet'}</span>
         <span className="row gap">
           <button className="link-btn" onClick={() => setLinking(true)}>Link a payment</button>
+          {d.accountType !== 'credit_card' && d.owed > 0 && <button className="link-btn" onClick={() => setOutside(true)}>Paid another way</button>}
           {det && !d.hasRepayment && det.paymentAccountId && d.owed > 0 && <button className="link-btn" onClick={addRepayment}>Add to bills</button>}
           <button className="link-btn" onClick={() => navigate(`/transactions${qs({ accountId: d.accountId, month: 'all' })}`)}>Transactions</button>
         </span>
@@ -245,6 +252,7 @@ function DebtCard({ d, onEdit }: { d: DebtItem; onEdit: () => void }) {
       <Uncounted d={d} />
       <BalanceNote d={d} />
       {linking && <LinkPayments d={d} onClose={() => setLinking(false)} />}
+      {outside && <OutsideRepaymentForm debt={{ accountId: d.accountId, name: d.name, owed: d.owed }} due={d.dueRepayments} onClose={() => setOutside(false)} />}
     </div>
   );
 }

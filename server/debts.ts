@@ -11,10 +11,10 @@
  */
 import { type DB, tx, getSetting, setSetting } from './db.ts';
 import { ValidationError, assertPence } from './money.ts';
-import { addMonths, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
+import { addDays, addMonths, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
 import { isLiability } from './ledger.ts';
 import { createAccount, updateAccount } from './admin.ts';
-import { createRecurring, dueDates } from './recurring.ts';
+import { createRecurring, dueDates, occurrences } from './recurring.ts';
 import { listAccounts } from './queries.ts';
 
 export const DEBT_TYPES = ['credit_card', 'pay_in_3', 'personal_loan', 'student_loan', 'bnpl', 'car_finance', 'overdraft', 'personal', 'other'] as const;
@@ -308,6 +308,80 @@ export function allLateArrivals(db: DB) {
     .all() as { id: number; name: string; type: string; anchor_date: string; anchor_balance: number }[];
   return accts.map((a) => ({ accountId: a.id, name: a.name, type: a.type, confirmedOn: a.anchor_date, confirmedBalance: a.anchor_balance, items: lateArrivals(db, a.id) }))
     .filter((a) => a.items.length);
+}
+
+// ---------------------------------------------------------------------------
+// Repayments made outside your accounts: cash, or paying for something instead of sending money.
+
+export type PaidOutside = 'cash' | 'in_kind' | 'other';
+const OUTSIDE_LABEL: Record<PaidOutside, string> = { cash: 'Paid in cash', in_kind: 'Paid in kind', other: 'Paid another way' };
+
+export interface OutsideRepayment {
+  date: string; amount: number; method: PaidOutside; note?: string | null;
+  /** Tick off this repayment in Bills and income (its due date). */
+  dueDate?: string | null;
+}
+
+function checkOutside(db: DB, debtId: number, i: OutsideRepayment) {
+  const a = db.prepare('SELECT type FROM accounts WHERE id = ?').get(debtId) as { type: string } | undefined;
+  if (!a || !['loan', 'other_liability'].includes(a.type)) throw new ValidationError('Only loans and other debts can be paid this way');
+  if (!isIsoDate(i.date)) throw new ValidationError('Choose a date');
+  assertPence(i.amount, 'Amount');
+  if (i.amount <= 0) throw new ValidationError('Enter how much you paid');
+  if (!(i.method in OUTSIDE_LABEL)) throw new ValidationError('Choose how you paid');
+}
+
+/** The repayment in Bills and income for this debt, if there is one. */
+function repaymentBill(db: DB, debtId: number) {
+  return db.prepare("SELECT id FROM recurring WHERE type = 'saving' AND transfer_account_id = ? AND active = 1 ORDER BY id LIMIT 1").get(debtId) as { id: number } | undefined;
+}
+
+/**
+ * Record a repayment that didn't go through any of your accounts. It takes the amount off what you owe,
+ * counts as a debt repayment (not spending), and can tick off a due repayment in Bills and income.
+ */
+export function recordOutsideRepayment(db: DB, debtId: number, i: OutsideRepayment): number {
+  checkOutside(db, debtId, i);
+  let id = 0;
+  tx(db, () => {
+    const note = i.note?.trim() || null;
+    const r = db.prepare(
+      `INSERT INTO transactions (date, period, description, merchant, kind, notes, paid_outside) VALUES (?, ?, ?, ?, 'transfer', ?, ?)`,
+    ).run(i.date, monthOf(i.date), note ? `${OUTSIDE_LABEL[i.method]}: ${note}`.slice(0, 200) : OUTSIDE_LABEL[i.method], OUTSIDE_LABEL[i.method].toLowerCase(), null, i.method);
+    id = Number(r.lastInsertRowid);
+    db.prepare('INSERT INTO postings (transaction_id, account_id, amount) VALUES (?, ?, ?)').run(id, debtId, i.amount);
+    if (i.dueDate) {
+      const bill = repaymentBill(db, debtId);
+      if (!bill) throw new ValidationError('This debt has no repayment in Bills and income to tick off');
+      if (!isIsoDate(i.dueDate)) throw new ValidationError('Invalid due date');
+      db.prepare('DELETE FROM recurring_payments WHERE recurring_id = ? AND due_date = ?').run(bill.id, i.dueDate);
+      db.prepare("INSERT INTO recurring_payments (recurring_id, due_date, status, transaction_id, amount, paid_date) VALUES (?, ?, 'paid', ?, ?, ?)")
+        .run(bill.id, i.dueDate, id, i.amount, i.date);
+    }
+  });
+  return id;
+}
+
+export function updateOutsideRepayment(db: DB, txnId: number, i: Omit<OutsideRepayment, 'dueDate'>) {
+  const t = db.prepare('SELECT t.id, p.account_id FROM transactions t JOIN postings p ON p.transaction_id = t.id WHERE t.id = ? AND t.paid_outside IS NOT NULL').get(txnId) as { id: number; account_id: number } | undefined;
+  if (!t) throw new ValidationError('Repayment not found');
+  checkOutside(db, t.account_id, i);
+  const note = i.note?.trim() || null;
+  tx(db, () => {
+    db.prepare(`UPDATE transactions SET date = ?, period = ?, description = ?, merchant = ?, paid_outside = ?, updated_at = datetime('now') WHERE id = ?`)
+      .run(i.date, monthOf(i.date), note ? `${OUTSIDE_LABEL[i.method]}: ${note}`.slice(0, 200) : OUTSIDE_LABEL[i.method], OUTSIDE_LABEL[i.method].toLowerCase(), i.method, txnId);
+    db.prepare('UPDATE postings SET amount = ? WHERE transaction_id = ?').run(i.amount, txnId);
+    db.prepare('UPDATE recurring_payments SET amount = ?, paid_date = ? WHERE transaction_id = ?').run(i.amount, i.date, txnId);
+  });
+}
+
+/** Repayments due (or a little overdue) that a payment could tick off. */
+export function dueRepayments(db: DB, debtId: number, today = todayIso()) {
+  const bill = repaymentBill(db, debtId);
+  if (!bill) return [];
+  return occurrences(db, addDays(today, -62), addDays(today, 45))
+    .filter((o) => o.recurringId === bill.id && o.status !== 'paid' && o.status !== 'skipped')
+    .map((o) => ({ dueDate: o.dueDate, amount: o.expected }));
 }
 
 /** Turn payments into repayments of this debt: they become transfers, so they're no longer counted as spending. */
@@ -611,6 +685,7 @@ export function listDebts(db: DB, today = todayIso()) {
       accountId: a.id, name: a.name, colour: a.colour, accountType: a.type, institution: a.institution, owed, group, balanceCheck,
       uncounted: uncountedRepayments(db, a.id),
       inCredit: a.balance > 0 ? a.balance : 0, details: view, repayments: repayments.map((r) => ({ id: r.id, date: r.date, amount: r.amount, from: r.from_name })),
+      dueRepayments: ['loan', 'other_liability'].includes(a.type) ? dueRepayments(db, a.id, today) : [],
       interestPaidYear: interestPaid, repaidYear, history, hasRepayment,
     };
   });

@@ -201,6 +201,9 @@ function insertPostings(db: DB, txnId: number, postings: PostingInput[]) {
  * detects duplicates after you edit something.
  */
 export function updateTransaction(db: DB, id: number, input: TransactionInput) {
+  if ((db.prepare('SELECT paid_outside FROM transactions WHERE id = ?').get(id) as { paid_outside: string | null } | undefined)?.paid_outside) {
+    throw new ValidationError('This repayment was made outside your accounts: change it from its own form');
+  }
   validate(db, input);
   tx(db, () => {
     const existing = db.prepare('SELECT id FROM transactions WHERE id = ?').get(id);

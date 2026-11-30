@@ -16,6 +16,8 @@ export interface Posting {
 export interface Transaction {
   id: number; date: string; period: string; description: string; merchant: string; kind: 'expense' | 'income' | 'transfer';
   notes: string | null; importBatchId: number | null; postings: Posting[];
+  /** A debt repayment made outside your accounts (cash, or paying for something instead). */
+  paidOutside?: 'cash' | 'in_kind' | 'other' | null;
 }
 export interface CategoryTotal { categoryId: number | null; name: string; colour: string; isFixed: boolean; amount: number }
 export interface Summary {
