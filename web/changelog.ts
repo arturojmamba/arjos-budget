@@ -3,6 +3,17 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.0",
+    "date": "2026-12-01",
+    "changes": [
+      "Debts: changing a card's or loan's due day now moves its repayment in Bills and income too, from the next due date on, keeping the ones already paid where they were",
+      "Repayments that were already on the wrong day are moved to the debt's due day once, when you update",
+      "Import: a Remember tick in the column header ticks or unticks every row shown, including Suggested ones",
+      "Import: + New category at the bottom of any category list adds one there and then, without losing your import",
+      "Import: a Recorded as filter shows only Spending, Income, Transfer, Skip and so on, with how many of each"
+    ]
+  },
+  {
     "version": "1.20.0",
     "date": "2026-12-01",
     "changes": [

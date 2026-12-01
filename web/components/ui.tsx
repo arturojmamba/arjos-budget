@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon, iconFor } from './Icon.tsx';
 import { money, initials } from '../format.ts';
+import { api } from '../api.ts';
 import type { Account, Category, Meta } from '../api.ts';
 
 // ---------- App data context ----------
@@ -145,13 +146,18 @@ export function Modal({ title, onClose, children, footer, wide }: { title: strin
 }
 
 /** Category <select> grouped by kind with subcategories indented. */
-export function CategorySelect({ value, onChange, kind, allowNone = true, noneLabel = 'Uncategorised', id }: {
+export function CategorySelect({ value, onChange, kind, allowNone = true, noneLabel = 'Uncategorised', id, onCreate }: {
   value: number | null; onChange: (id: number | null) => void; kind?: 'expense' | 'income'; allowNone?: boolean; noneLabel?: string; id?: string;
+  /** Offer "+ New category…" at the end, for adding one without leaving the page. */
+  onCreate?: () => void;
 }) {
   const { categories } = useApp();
   const groups: ('expense' | 'income')[] = kind ? [kind] : ['expense', 'income'];
   return (
-    <select id={id} aria-label={id ? undefined : 'Category'} value={value ?? ''} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+    <select id={id} aria-label={id ? undefined : 'Category'} value={value ?? ''} onChange={(e) => {
+      if (e.target.value === '__new') { onCreate?.(); return; }
+      onChange(e.target.value ? Number(e.target.value) : null);
+    }}>
       {allowNone && <option value="">{noneLabel}</option>}
       {groups.map((k) => (
         <optgroup key={k} label={k === 'expense' ? 'Spending' : 'Income'}>
@@ -165,7 +171,50 @@ export function CategorySelect({ value, onChange, kind, allowNone = true, noneLa
             ])}
         </optgroup>
       ))}
+      {onCreate && <option value="__new">+ New category…</option>}
     </select>
+  );
+}
+
+/** Add a category without leaving the page you're on (for example mid-import). Calls back with the new id. */
+export function NewCategoryModal({ kind: initialKind, onClose, onCreated }: {
+  kind?: 'expense' | 'income'; onClose: () => void; onCreated: (id: number, kind: 'expense' | 'income') => void;
+}) {
+  const { categories, refresh } = useApp();
+  const [name, setName] = useState('');
+  const [kind, setKind] = useState<'expense' | 'income'>(initialKind ?? 'expense');
+  const [parentId, setParentId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const parents = categories.filter((c) => c.kind === kind && c.parentId === null && !c.archived);
+  async function save() {
+    setBusy(true); setError(null);
+    try {
+      const r = await api.post<{ id: number }>('/api/categories', { name: name.trim(), kind, parentId });
+      refresh();
+      onCreated(r.id, kind);
+      onClose();
+    } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+  }
+  return (
+    <Modal title="New category" onClose={onClose}
+      footer={<><span className="spacer" /><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy || !name.trim()} onClick={save}>Add category</button></>}>
+      <form className="form" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save(); }}>
+        <Field label="Name"><input autoFocus value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></Field>
+        {!initialKind && (
+          <Field label="Type">
+            <Segmented<'expense' | 'income'> value={kind} onChange={(k) => { setKind(k); setParentId(null); }} options={[{ value: 'expense', label: 'Spending' }, { value: 'income', label: 'Income' }]} />
+          </Field>
+        )}
+        <Field label="Inside" hint="Optional. Pick a category to make this a subcategory of it.">
+          <select value={parentId ?? ''} onChange={(e) => setParentId(e.target.value ? Number(e.target.value) : null)}>
+            <option value="">Nothing (a main category)</option>
+            {parents.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </Field>
+        {error && <p className="form-error">{error}</p>}
+      </form>
+    </Modal>
   );
 }
 

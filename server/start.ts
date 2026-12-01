@@ -13,6 +13,7 @@ import { syncedAccounts, trading212Config } from './investments.ts';
 import { syncTrading212Full } from './t212.ts';
 import { autoMatch } from './recurring.ts';
 import { backupAndCopy } from './backupcopy.ts';
+import { repairRepaymentDates } from './debts.ts';
 
 export interface StartOptions {
   dbFile: string;
@@ -85,6 +86,7 @@ export async function startServer(o: StartOptions): Promise<Running> {
   if (!o.quiet) {
     try { dailyBackup(); } catch (e: any) { log(`Backup failed: ${e.message}`); }
     timers.push(setInterval(() => { try { dailyBackup(); } catch { /* next time */ } }, 6 * 60 * 60 * 1000));
+    try { const n = repairRepaymentDates(db); if (n) log(`Moved ${n} debt repayment${n === 1 ? '' : 's'} in Bills and income to the debt's payment date`); } catch (e: any) { log(`Repayment dates: ${e.message}`); }
     try { autoMatch(db); } catch (e: any) { log(`Bill matching failed: ${e.message}`); }
     timers.push(setTimeout(syncAll, 1500));
     timers.push(setInterval(syncAll, 6 * 60 * 60 * 1000));

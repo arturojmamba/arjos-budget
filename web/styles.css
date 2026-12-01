@@ -1855,3 +1855,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 .inv-accounts tr.is-selected td { background: var(--accent-soft); }
 .inv-accounts .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
 .inv-accounts td .muted.small { display: block; margin-top: 2px; }
+
+/* Import: "Recorded as" filter beside the status filter, and the Remember-all header tick. */
+.inline-field { display: inline-flex; align-items: center; gap: 8px; }
+.inline-field select { width: auto; }
+.remember-all { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font: inherit; }
+.remember-all input { margin: 0; }

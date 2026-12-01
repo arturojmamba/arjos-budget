@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { api } from '../api.ts';
 import { money, shortDate } from '../format.ts';
-import { AccountSelect, Badge, Card, CategorySelect, Empty, Field, Modal, Money, Segmented, useApp, useConfirm, useData, usePaged } from '../components/ui.tsx';
+import { AccountSelect, Badge, Card, CategorySelect, Empty, Field, Modal, Money, NewCategoryModal, Segmented, useApp, useConfirm, useData, usePaged } from '../components/ui.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { navigate } from '../router.ts';
 
@@ -24,6 +24,26 @@ interface Preview {
 }
 interface ImportRecord { id: number; accountName: string; filename: string | null; importedAt: string; rowCount: number; created: number; matched: number; skipped: number }
 
+type RecordedAs = 'spending' | 'refund' | 'income' | 'transfer' | 'link' | 'pair' | 'move' | 'already' | 'skip';
+const RECORDED_AS: [RecordedAs, string][] = [
+  ['spending', 'Spending'], ['refund', 'Refund'], ['income', 'Income'], ['transfer', 'Transfer'], ['link', 'Link to existing'],
+  ['pair', 'Pair as one transfer'], ['move', 'Move to this card'], ['already', 'Already imported'], ['skip', 'Skip'],
+];
+/** What the "How to record it" column currently says for a row. */
+function recordedAs(r: Row): RecordedAs | null {
+  if (r.status === 'error') return null;
+  if (r.status === 'duplicate') return 'already';
+  if (r.action === 'skip') return 'skip';
+  if (r.action === 'link') return 'link';
+  if (r.action === 'merge_transfer') return 'pair';
+  if (r.action === 'move') return 'move';
+  if (r.kind === 'transfer') return 'transfer';
+  if (r.kind === 'income') return 'income';
+  return (r.amount ?? 0) > 0 ? 'refund' : 'spending';
+}
+/** A row whose Remember box is shown: it would make a new rule. */
+const canRemember = (r: Row) => r.action === 'create' && r.suggestionSource !== 'rule' && !!(r.categoryId || r.transferAccountId);
+
 const merchantKey = (s: string) => s.toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
 
 export function Import() {
@@ -37,6 +57,8 @@ export function Import() {
   const [rows, setRows] = useState<Row[]>([]);
   const [useAnchor, setUseAnchor] = useState(true);
   const [filter, setFilter] = useState<'all' | 'attention' | 'new' | 'dupes'>('all');
+  const [recordFilter, setRecordFilter] = useState<RecordedAs | ''>('');
+  const [newCategoryFor, setNewCategoryFor] = useState<{ index: number; kind: 'expense' | 'income' } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ created: number; matched: number; skipped: number; rulesCreated: number; late?: number; accountName?: string; accountType?: string } | null>(null);
@@ -142,12 +164,25 @@ export function Import() {
     }
   }
 
-  const visible = useMemo(() => rows.filter((r) => {
+  const byStatus = useMemo(() => rows.filter((r) => {
     if (filter === 'attention') return r.touched || r.status === 'error' || (r.action === 'create' && ((r.kind === 'transfer' && !r.transferAccountId) || (r.kind !== 'transfer' && !r.categoryId))) || r.status === 'possible_duplicate' || r.status === 'transfer_match';
     if (filter === 'new') return r.status === 'new';
     if (filter === 'dupes') return r.status === 'duplicate' || r.status === 'possible_duplicate';
     return true;
   }), [rows, filter]);
+  const visible = useMemo(() => byStatus.filter((r) => !recordFilter || recordedAs(r) === recordFilter), [byStatus, recordFilter]);
+  // Counts for the "Recorded as" filter, within the status filter, so each option says how many rows it would show.
+  const recordCounts = useMemo(() => {
+    const c = new Map<RecordedAs, number>();
+    for (const r of byStatus) { const k = recordedAs(r); if (k) c.set(k, (c.get(k) ?? 0) + 1); }
+    return c;
+  }, [byStatus]);
+  const rememberable = visible.filter(canRemember);
+  const allRemembered = rememberable.length > 0 && rememberable.every((r) => r.remember);
+  function rememberAll(on: boolean) {
+    const ids = new Set(rememberable.map((r) => r.index));
+    setRows((prev) => prev.map((r) => (ids.has(r.index) ? { ...r, remember: on } : r)));
+  }
 
   return (
     <div className="page">
@@ -241,8 +276,15 @@ export function Import() {
                 <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>
               ))}
             </div>
+            <label className="inline-field">
+              <span className="muted small">Recorded as</span>
+              <select value={recordFilter} onChange={(e) => setRecordFilter(e.target.value as RecordedAs | '')} aria-label="Recorded as">
+                <option value="">Anything</option>
+                {RECORDED_AS.filter(([k]) => recordCounts.has(k) || recordFilter === k).map(([k, l]) => <option key={k} value={k}>{l} ({recordCounts.get(k) ?? 0})</option>)}
+              </select>
+            </label>
             <span className="spacer" />
-            {uncategorised.length > 0 && <span className="muted small">{uncategorised.length} without a category (you can categorise later)</span>}
+            {uncategorised.length > 0 && <span className="muted small" title="You can categorise these later">{uncategorised.length} without a category</span>}
             <button className="btn btn-primary" disabled={busy || toImport.length === 0} onClick={commit}>
               <Icon name="check" size={16} /> Import {toImport.length} row{toImport.length === 1 ? '' : 's'}
             </button>
@@ -253,10 +295,16 @@ export function Import() {
             {visible.length === 0 ? <Empty icon="check" title="Nothing here" /> : (
               <table className="import-table">
                 <thead>
-                  <tr><th>Date</th><th>Description</th><th className="num">Amount</th><th>How to record it</th><th>Remember</th></tr>
+                  <tr><th>Date</th><th>Description</th><th className="num">Amount</th><th>How to record it</th>
+                    <th className="center">
+                      <label className="remember-all" title={rememberable.length === 0 ? 'Nothing shown here can be remembered' : `Tick or untick Remember on all ${rememberable.length} row${rememberable.length === 1 ? '' : 's'} shown, including any marked Suggested. Each ticked row becomes a rule for next time.`}>
+                        <span>Remember</span>
+                        <input type="checkbox" checked={allRemembered} disabled={rememberable.length === 0} onChange={(e) => rememberAll(e.target.checked)} aria-label="Remember all shown" />
+                      </label>
+                    </th></tr>
                 </thead>
                 <tbody>
-                  {visible.map((r) => <ImportRow key={r.index} r={r} accountId={accountId!} onChange={updateRow} source={r.filledFrom != null ? rows.find((x) => x.index === r.filledFrom) : undefined} />)}
+                  {visible.map((r) => <ImportRow key={r.index} r={r} accountId={accountId!} onChange={updateRow} onNewCategory={(kind) => setNewCategoryFor({ index: r.index, kind })} source={r.filledFrom != null ? rows.find((x) => x.index === r.filledFrom) : undefined} />)}
                 </tbody>
               </table>
             )}
@@ -264,13 +312,20 @@ export function Import() {
         </>
       )}
 
+      {newCategoryFor && (
+        <NewCategoryModal kind={newCategoryFor.kind} onClose={() => setNewCategoryFor(null)}
+          onCreated={(id) => {
+            const row = rows.find((x) => x.index === newCategoryFor.index);
+            updateRow(newCategoryFor.index, { categoryId: id, suggestionSource: row?.suggestionSource === 'smart' ? 'none' : row?.suggestionSource ?? 'none' }, true);
+          }} />
+      )}
       {!preview && <SkippedRows />}
       {!preview && <ImportHistory />}
     </div>
   );
 }
 
-function ImportRow({ r, accountId, onChange, source }: { r: Row; accountId: number; onChange: (index: number, patch: Partial<Row>, similar?: boolean) => void; source?: Row }) {
+function ImportRow({ r, accountId, onChange, onNewCategory, source }: { r: Row; accountId: number; onChange: (index: number, patch: Partial<Row>, similar?: boolean) => void; onNewCategory: (kind: 'expense' | 'income') => void; source?: Row }) {
   const skipped = r.action === 'skip';
   if (r.status === 'error') {
     return <tr className="row-error"><td colSpan={5}><Icon name="alert" size={14} /> Row {r.index + 1}: {r.error}</td></tr>;
@@ -327,7 +382,7 @@ function ImportRow({ r, accountId, onChange, source }: { r: Row; accountId: numb
               </span>
             ) : (
               <span className={!r.categoryId ? 'needs-soft' : ''}>
-                <CategorySelect kind={r.kind as 'expense' | 'income'} value={r.categoryId} onChange={(v) => onChange(r.index, { categoryId: v, suggestionSource: r.suggestionSource === 'smart' ? 'none' : r.suggestionSource }, true)} />
+                <CategorySelect kind={r.kind as 'expense' | 'income'} value={r.categoryId} onCreate={() => onNewCategory(r.kind as 'expense' | 'income')} onChange={(v) => onChange(r.index, { categoryId: v, suggestionSource: r.suggestionSource === 'smart' ? 'none' : r.suggestionSource }, true)} />
               </span>
             ))}
             {r.suggestionSource === 'rule' && <Badge tone="info">Rule</Badge>}
@@ -338,7 +393,7 @@ function ImportRow({ r, accountId, onChange, source }: { r: Row; accountId: numb
         )}
       </td>
       <td className="center">
-        {r.action === 'create' && r.suggestionSource !== 'rule' && (r.categoryId || r.transferAccountId) ? (
+        {canRemember(r) ? (
           <input type="checkbox" checked={!!r.remember} onChange={(e) => onChange(r.index, { remember: e.target.checked })} aria-label="Remember for next time" title="Create a rule for this merchant" />
         ) : null}
       </td>
@@ -465,6 +520,7 @@ function RestoreModal({ row, onClose }: { row: SkippedRow; onClose: () => void }
   const { refresh, toast } = useApp();
   const [kind, setKind] = useState<Kind>(row.amount < 0 ? 'expense' : 'income');
   const [categoryId, setCategoryId] = useState<number | null>(null);
+  const [addingCategory, setAddingCategory] = useState(false);
   const [transferAccountId, setTransfer] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   async function save() {
@@ -485,7 +541,8 @@ function RestoreModal({ row, onClose }: { row: SkippedRow; onClose: () => void }
         </Field>
         {kind === 'transfer'
           ? <Field label="Other account"><AccountSelect value={transferAccountId} onChange={setTransfer} filter={(a) => a.id !== row.accountId} /></Field>
-          : <Field label="Category"><CategorySelect kind={kind} value={categoryId} onChange={setCategoryId} noneLabel="Leave uncategorised" /></Field>}
+          : <Field label="Category"><CategorySelect kind={kind} value={categoryId} onChange={setCategoryId} onCreate={() => setAddingCategory(true)} noneLabel="Leave uncategorised" /></Field>}
+        {addingCategory && kind !== 'transfer' && <NewCategoryModal kind={kind} onClose={() => setAddingCategory(false)} onCreated={(id) => setCategoryId(id)} />}
         {error && <p className="form-error">{error}</p>}
       </div>
     </Modal>

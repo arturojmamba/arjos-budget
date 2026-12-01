@@ -156,9 +156,11 @@ export function upsertDebt(db: DB, accountId: number, i: DebtInput) {
 }
 
 /** Save details; for a split payment, `paidSoFar` resets the balance to total minus what's been paid. */
-export function saveDebt(db: DB, accountId: number, i: DebtInput & { paidSoFar?: number | null }) {
+export function saveDebt(db: DB, accountId: number, i: DebtInput & { paidSoFar?: number | null }, today = todayIso()) {
   tx(db, () => {
+    const before = db.prepare('SELECT * FROM debts WHERE account_id = ?').get(accountId) as DebtRow | undefined;
     upsertDebt(db, accountId, i);
+    syncRepaymentBill(db, accountId, before, today);
     if (i.debtType === 'pay_in_3' && i.paidSoFar != null) {
       assertPence(i.paidSoFar, 'Paid so far');
       if (i.paidSoFar < 0 || i.paidSoFar > i.originalBalance) throw new ValidationError('Paid so far must be between £0 and the total');
@@ -184,6 +186,80 @@ export function createDebt(db: DB, i: DebtInput & { name: string; owed?: number;
     if (i.addRepayment) addRepaymentToBills(db, id);
     return id;
   });
+}
+
+/** The next date on a day of the month, today or later (short months use their last day). */
+function nextOnDay(day: number, today: string): string {
+  let m = monthOf(today);
+  if (Math.min(day, daysInMonth(m)) < Number(today.slice(8, 10))) m = addMonths(m, 1);
+  return `${m}-${String(Math.min(day, daysInMonth(m))).padStart(2, '0')}`;
+}
+
+/**
+ * Keep the debt's repayment in Bills and income in step with its details: when you change the next
+ * payment date, how often, or the minimum on the debt, the repayment changes too. Payments already
+ * made stay where they are (the old schedule ends at the last one); the next one moves.
+ * Pay in 3 has its own schedule and isn't changed here.
+ */
+export function syncRepaymentBill(db: DB, debtId: number, before: DebtRow | undefined, today = todayIso()) {
+  const d = db.prepare('SELECT * FROM debts WHERE account_id = ?').get(debtId) as DebtRow | undefined;
+  if (!d || d.debt_type === 'pay_in_3') return false;
+  const r = db.prepare(
+    "SELECT * FROM recurring WHERE type = 'saving' AND transfer_account_id = ? AND active = 1 AND (end_date IS NULL OR end_date >= ?) ORDER BY id DESC LIMIT 1",
+  ).get(debtId, today) as any;
+  if (!r) return false;
+  const dayChanged = d.due_day != null && (before ? before.due_day !== d.due_day : true) && Number(r.start_date.slice(8, 10)) !== d.due_day;
+  const freqChanged = before ? before.frequency !== d.frequency && r.frequency !== d.frequency : false;
+  const amount = d.min_type === 'fixed' && !d.pays_in_full ? d.min_fixed : null;
+  const amountChanged = amount != null && amount > 0 && !r.variable && (before ? before.min_fixed !== d.min_fixed : true) && expectedAmountOn(db, r, today) !== amount;
+  let changed = false;
+  if (dayChanged || freqChanged) {
+    const start = d.due_day != null ? nextOnDay(d.due_day, today) : today;
+    const lastDone = (db.prepare("SELECT MAX(due_date) AS d FROM recurring_payments WHERE recurring_id = ? AND status IN ('paid','skipped')").get(r.id) as { d: string | null }).d;
+    if (!lastDone) {
+      // Nothing paid yet: just move it.
+      db.prepare("UPDATE recurring SET start_date = ?, frequency = ?, schedule = 'fixed' WHERE id = ?").run(start, d.frequency, r.id);
+      db.prepare('DELETE FROM recurring_payments WHERE recurring_id = ?').run(r.id);
+    } else {
+      // Keep what's been paid on the old schedule; the new one starts from the next payment.
+      db.prepare("UPDATE recurring SET end_date = ? WHERE id = ?").run(lastDone, r.id);
+      db.prepare('DELETE FROM recurring_payments WHERE recurring_id = ? AND due_date > ?').run(r.id, lastDone);
+      const amt = amount ?? expectedAmountOn(db, r, today) ?? r.amount;
+      createRecurring(db, {
+        name: r.name, type: 'saving', amount: amt, variable: !!r.variable, frequency: d.frequency, startDate: start,
+        accountId: r.account_id, transferAccountId: debtId, matchPattern: r.match_pattern ?? undefined, notes: r.notes ?? undefined,
+      });
+      return true;
+    }
+    changed = true;
+  }
+  if (amountChanged && amount != null) {
+    db.prepare('INSERT INTO recurring_amounts (recurring_id, effective_date, amount, detected) VALUES (?, ?, ?, 0)').run(r.id, dayChanged || freqChanged ? (db.prepare('SELECT start_date FROM recurring WHERE id = ?').get(r.id) as any).start_date : today, amount);
+    db.prepare("UPDATE recurring SET amount = ? WHERE id = ?").run(amount, r.id);
+    changed = true;
+  }
+  return changed;
+}
+
+function expectedAmountOn(db: DB, r: { id: number; amount: number }, date: string): number {
+  const row = db.prepare('SELECT amount FROM recurring_amounts WHERE recurring_id = ? AND effective_date <= ? ORDER BY effective_date DESC, id DESC LIMIT 1').get(r.id, date) as { amount: number } | undefined;
+  return row?.amount ?? r.amount;
+}
+
+/**
+ * Once, after updating: debts whose repayment in Bills and income kept an old date after the debt's
+ * next payment date was changed (before 1.21.0 the two weren't kept in step).
+ */
+export function repairRepaymentDates(db: DB, today = todayIso()) {
+  if (getSetting(db, 'repayment_dates_repaired', '') === '1') return 0;
+  let n = 0;
+  tx(db, () => {
+    for (const d of db.prepare("SELECT * FROM debts WHERE debt_type != 'pay_in_3' AND due_day IS NOT NULL").all() as unknown as DebtRow[]) {
+      if (syncRepaymentBill(db, d.account_id, { ...d, due_day: -1 } as DebtRow, today)) n++;
+    }
+    setSetting(db, 'repayment_dates_repaired', '1');
+  });
+  return n;
 }
 
 /** Put the monthly repayment on the Bills page so it shows as committed and is matched when paid. */
