@@ -3,6 +3,17 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.20.0",
+    "date": "2026-12-01",
+    "changes": [
+      "Investing now covers every investment account: total value, money put in and growth at the top, then each account",
+      "For providers Coil can't read (Moneybox, say): Update value, and Add money put in with a date, from one of your accounts or from outside Coil",
+      "If you'd typed an account's value in as its balance, Coil asks whether it's the value or money you put in",
+      "The ISA allowance adds up all your ISAs, with a line for each, and money transferred in from another ISA can be marked as not using this year's allowance",
+      "Each ISA has a Flexible ISA setting: on for Trading 212, off for others unless you turn it on"
+    ]
+  },
+  {
     "version": "1.19.0",
     "date": "2026-11-30",
     "changes": [

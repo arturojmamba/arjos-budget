@@ -50,16 +50,19 @@ export function contributions(db: DB, accountId: number): Contributions {
   }
 
   // The ledger: transfers into and out of the account, from its opening balance.
+  // Money put in that you recorded on the account itself ("outside Coil", paid_outside) always counts on
+  // its own date: it isn't part of the opening balance, even when it's dated before it.
   const moves = (db.prepare(
-    `SELECT t.id, t.date, p.amount FROM postings p JOIN transactions t ON t.id = p.transaction_id
+    `SELECT t.id, t.date, p.amount, t.paid_outside IS NOT NULL AS entry FROM postings p JOIN transactions t ON t.id = p.transaction_id
      WHERE p.account_id = ? AND t.kind = 'transfer' ORDER BY t.date, t.id`,
-  ).all(accountId) as { id: number; date: string; amount: number }[]);
+  ).all(accountId) as { id: number; date: string; amount: number; entry: number }[]);
   return {
     source: 'bank',
     putIn: (asOf = todayIso()) => {
       // Same as the account's ledger balance on that date: the opening balance, moved forward or back.
       let n = acc.anchor_balance;
       for (const m of moves) {
+        if (m.entry) { if (m.date <= asOf) n += m.amount; continue; }
         if (m.date > acc.anchor_date && m.date <= asOf) n += m.amount;
         else if (m.date > asOf && m.date <= acc.anchor_date) n -= m.amount;
       }
@@ -82,4 +85,23 @@ export function setEarlierYearTransfer(db: DB, reference: string, on: boolean) {
   const set = earlierYearTransfers(db);
   if (on) set.add(reference); else set.delete(reference);
   setSetting(db, EARLIER_YEAR_KEY, JSON.stringify([...set]));
+}
+
+// Flexible ISAs: money taken out can go back in the same tax year without using allowance.
+// Trading 212's ISA is flexible; many others (Moneybox, for one) aren't, so other ISAs start as not flexible.
+const FLEXIBLE_KEY = 'isa_flexible';
+
+export function isFlexibleIsa(db: DB, accountId: number): boolean {
+  let map: Record<string, boolean> = {};
+  try { map = JSON.parse(getSetting(db, FLEXIBLE_KEY, '{}')); } catch { /* default */ }
+  if (String(accountId) in map) return !!map[String(accountId)];
+  const a = db.prepare('SELECT sync_provider FROM accounts WHERE id = ?').get(accountId) as { sync_provider: string | null } | undefined;
+  return a?.sync_provider === 'trading212';
+}
+
+export function setFlexibleIsa(db: DB, accountId: number, on: boolean) {
+  let map: Record<string, boolean> = {};
+  try { map = JSON.parse(getSetting(db, FLEXIBLE_KEY, '{}')); } catch { /* default */ }
+  map[String(accountId)] = on;
+  setSetting(db, FLEXIBLE_KEY, JSON.stringify(map));
 }

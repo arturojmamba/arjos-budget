@@ -31,11 +31,12 @@ import { listDebts, debtPlan, saveDebtPlan, saveDebt, createDebt, deleteDebtDeta
 import { setValuation, deleteValuation, investmentHistory, trading212Config, syncedAccounts } from './investments.ts';
 import { resetTrading212, startSync, syncStatus, syncTrading212Full } from './t212.ts';
 import { saveShares } from './shares.ts';
-import { portfolio, holdingDetail } from './investing.ts';
+import { portfolio, holdingDetail, investmentAccounts } from './investing.ts';
 import { isaStatus, isaAllowanceSummary } from './isa.ts';
-import { setEarlierYearTransfer } from './contributions.ts';
+import { setEarlierYearTransfer, setFlexibleIsa } from './contributions.ts';
 import { payCycle } from './paycycle.ts';
 import { findDoubledPayments, mergeDoubledPayment } from './cardpayments.ts';
+import { addMoneyPutIn, updateMoneyPutIn, deleteMoneyPutIn, listMoneyPutIn, needsOpeningChoice, openingIsValue, openingIsPutIn } from './putin.ts';
 import { loadContext, simulate as simulatePurchase, type Context as AffordContext } from './afford.ts';
 import { validateInput, listPlans, getPlan, createPlan, updatePlan, setPlanStatus, deletePlan, confirmPurchase } from './purchases.ts';
 import { backupAndCopy, copyFolder, lastCopy, setCopyFolder, iCloudDrive, ICLOUD_SUBFOLDER } from './backupcopy.ts';
@@ -393,7 +394,14 @@ route('POST', '/api/payday/complete', ({ db, body }) => completePayday(db, body?
 route('POST', '/api/payday/reopen', ({ db, body }) => { reopenPayday(db, body?.cycle); return { ok: true }; });
 route('POST', '/api/payday/items', ({ db, body }) => ({ id: addPaydayItem(db, body?.text) }));
 route('DELETE', '/api/payday/items/:id', ({ db, params }) => { deletePaydayItem(db, id(params)); return { ok: true }; });
-route('GET', '/api/investing', ({ db }) => portfolio(db));
+route('GET', '/api/investing', ({ db, query }) => portfolio(db, int(query.get('account')) ?? undefined));
+route('GET', '/api/investing/accounts', ({ db }) => investmentAccounts(db));
+route('GET', '/api/accounts/:id/put-in', ({ db, params }) => ({ entries: listMoneyPutIn(db, id(params)), openingChoice: needsOpeningChoice(db, id(params)) }));
+route('POST', '/api/accounts/:id/put-in', ({ db, params, body }) => ({ id: addMoneyPutIn(db, id(params), body ?? {}) }));
+route('PUT', '/api/accounts/:id/put-in/:tx', ({ db, params, body }) => { updateMoneyPutIn(db, id(params), Number(params.tx), body ?? {}); return { ok: true }; });
+route('DELETE', '/api/accounts/:id/put-in/:tx', ({ db, params }) => { deleteMoneyPutIn(db, id(params), Number(params.tx)); return { ok: true }; });
+route('POST', '/api/accounts/:id/opening-is-value', ({ db, params }) => { openingIsValue(db, id(params)); return { ok: true }; });
+route('POST', '/api/accounts/:id/opening-is-put-in', ({ db, params }) => { openingIsPutIn(db, id(params)); return { ok: true }; });
 route('GET', '/api/investing/holding/:ticker', ({ db, params }) => holdingDetail(db, params.ticker));
 route('POST', '/api/t212/key', ({ db, body }) => {
   const host = needDesktop();
@@ -490,6 +498,7 @@ route('POST', '/api/t212/sync', ({ db, body }) => { startSync(db, trading212Conf
 route('GET', '/api/pay-cycle', ({ db }) => payCycle(db));
 route('GET', '/api/isa', ({ db }) => isaAllowanceSummary(db));
 route('GET', '/api/isa/details', ({ db }) => isaStatus(db));
+route('PUT', '/api/isa/flexible', ({ db, body }) => { setFlexibleIsa(db, Number(body?.accountId), body?.on === true); return isaStatus(db); });
 route('POST', '/api/isa/earlier-year', ({ db, body }) => {
   if (typeof body?.reference !== 'string' || !body.reference) throw new ValidationError('Which transfer?');
   setEarlierYearTransfer(db, body.reference, body.on === true);

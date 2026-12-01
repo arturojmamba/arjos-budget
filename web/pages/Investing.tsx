@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { api } from '../api.ts';
-import { amountsHidden, money, pct, privateLabel, shortDate, timeAgo } from '../format.ts';
-import { Badge, Card, Empty, Modal, Money, Segmented, Stat, useApp, useData, usePaged } from '../components/ui.tsx';
+import { amountsHidden, money, parseAmount, penceToInput, pct, privateLabel, shortDate, timeAgo } from '../format.ts';
+import { Badge, Card, Empty, Field, Modal, Money, Segmented, Stat, useApp, useConfirm, useData, usePaged } from '../components/ui.tsx';
 import { Donut, ValueLine } from '../components/charts.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { useT212 } from '../components/T212.tsx';
@@ -56,9 +56,62 @@ const signedPct = (n: number | null, digits = 1) => (n == null ? '–' : `${n > 
 
 type SortKey = 'value' | 'return' | 'name' | 'weight';
 
+interface InvAccount {
+  id: number; name: string; institution: string | null; colour: string; wrapper: string | null; synced: boolean;
+  value: number; valueDate: string | null; putIn: number; growth: number; openingChoice: { amount: number; date: string } | null;
+}
+interface InvAccounts { accounts: InvAccount[]; total: { value: number; putIn: number; growth: number } }
+
+/** Every investment account: a summary when there's more than one, then the chosen account. */
 export function Investing() {
+  const { data: inv, reload } = useData(() => api.get<InvAccounts>('/api/investing/accounts'), []);
+  const { params } = useRoute();
+  if (!inv) return <div className="page"><div className="skeleton" style={{ height: 120 }} /></div>;
+  if (!inv.accounts.length) {
+    return <div className="page"><Card><Empty icon="trending-up" title="No investment account yet">Add your ISA or other investments under Accounts. Tick “Get the value from Trading 212” for a Trading 212 account; for any other provider, record its value and the money you put in here.</Empty></Card></div>;
+  }
+  const want = Number(params.get('account'));
+  const a = inv.accounts.find((x) => x.id === want) ?? inv.accounts.find((x) => x.synced) ?? inv.accounts[0];
+  return (
+    <div className="page investing">
+      {inv.accounts.length > 1 && <AllInvestments inv={inv} selected={a.id} />}
+      {a.synced ? <TradingAccount key={a.id} accountId={a.id} onSynced={reload} /> : <ManualAccount key={a.id} a={a} onChange={reload} />}
+    </div>
+  );
+}
+
+function AllInvestments({ inv, selected }: { inv: InvAccounts; selected: number }) {
+  const { params } = useRoute();
+  return (
+    <Card title="All your investments" pad={false}>
+      <div className="stats inv-total">
+        <Stat label="Value" value={<Money value={inv.total.value} />} />
+        <Stat label="Money put in" value={<Money value={inv.total.putIn} />} />
+        <Stat label="Up or down overall" value={<Money value={inv.total.growth} sign />} tone={inv.total.growth >= 0 ? 'good' : 'bad'} sub="value vs money put in" />
+      </div>
+      <table className="report-table inv-accounts">
+        <thead><tr><th>Account</th><th className="num">Value</th><th className="num hide-sm">Money put in</th><th className="num">Up or down</th></tr></thead>
+        <tbody>
+          {inv.accounts.map((x) => (
+            <tr key={x.id} className={`clickable ${x.id === selected ? 'is-selected' : ''}`} aria-selected={x.id === selected}
+              onClick={() => setParams('/investing', { account: x.id, view: params.get('view') })}>
+              <td><span className="row gap nowrap"><i className="dot" style={{ background: x.colour }} /><strong>{x.name}</strong>{x.wrapper === 'isa' && <span className="tag">ISA</span>}</span>
+                <span className="muted small">{x.synced ? 'From Trading 212' : x.valueDate ? `Value from ${shortDate(x.valueDate)}` : 'Value not set yet'}</span></td>
+              <td className="num"><Money value={x.value} /></td>
+              <td className="num hide-sm"><Money value={x.putIn} /></td>
+              <td className={`num ${tone(x.growth)}`}><Money value={x.growth} sign /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
+  );
+}
+
+function TradingAccount({ accountId, onSynced }: { accountId: number; onSynced: () => void }) {
   const { meta } = useApp();
-  const { data, reload } = useData(() => api.get<Portfolio>('/api/investing'), []);
+  const { data, reload: reloadOwn } = useData(() => api.get<Portfolio>(`/api/investing?account=${accountId}`), [accountId]);
+  const reload = () => { reloadOwn(); onSynced(); };
   const t212 = useT212(reload);
   const [view, setView] = useState<'holding' | 'type' | 'pie' | 'currency'>('holding');
   const [sort, setSort] = useState<SortKey>('value');
@@ -78,10 +131,8 @@ export function Investing() {
     return h.sort(by[sort]);
   }, [data, sort]);
 
-  if (!data) return <div className="page"><div className="skeleton" style={{ height: 120 }} /></div>;
-  if (!data.account) {
-    return <div className="page"><Card><Empty icon="trending-up" title="No investment account yet">Add your Stocks & Shares ISA under Accounts and tick “Get the value from Trading 212” to see your holdings here.</Empty></Card></div>;
-  }
+  if (!data) return <div className="skeleton" style={{ height: 120 }} />;
+  if (!data.account) return null;
   const s = data.summary;
   const syncing = !!t212.status?.running;
   const noHoldings = data.holdings.length === 0;
@@ -90,7 +141,7 @@ export function Investing() {
   const donutItems = slices.map((x, i) => ({ label: x.label, value: x.value, colour: colourAt(i) }));
 
   return (
-    <div className="page investing">
+    <>
       <div className="inv-head">
         <div>
           <h2 className="inv-title">{data.account.name}</h2>
@@ -117,7 +168,7 @@ export function Investing() {
       </div>
 
       <div className="row gap">
-        <Segmented value={tab} onChange={(v) => setParams('/investing', { view: v === 'holdings' ? null : v })}
+        <Segmented value={tab} onChange={(v) => setParams('/investing', { account: params.get('account'), view: v === 'holdings' ? null : v })}
           options={[{ value: 'holdings', label: 'Holdings' }, { value: 'performance', label: 'Performance' }, { value: 'isa', label: 'ISA allowance' }]} />
       </div>
       {tab === 'performance' && <Performance onOpen={setOpen} />}
@@ -242,7 +293,7 @@ export function Investing() {
         </>
       ))}
       {open && <HoldingModal ticker={open} onClose={() => setOpen(null)} />}
-    </div>
+    </>
   );
 }
 
@@ -456,7 +507,8 @@ function Performance({ onOpen }: { onOpen: (t: string) => void }) {
 interface Isa {
   taxYear: string; start: string; end: string; allowance: number; used: number; remaining: number; over: number;
   paidIn: number; withdrawn: number; replaced: number; replaceable: number; daysLeft: number; monthsLeft: number; perMonthToFill: number;
-  source: 'trading212' | 'bank';
+  source: 'trading212' | 'bank'; notThisYear: number;
+  accounts: { id: number; name: string; institution: string | null; source: 'trading212' | 'bank'; flexible: boolean; paidIn: number; withdrawn: number; used: number; replaceable: number; notThisYear: number }[];
   matching: null | {
     matched: { date: string; bankDate: string; amount: number; type: string; from: string | null; fromSavings: boolean; lagDays: number }[];
     t212Only: { date: string; amount: number; type: string; note: string; reference: string; earlierYear: boolean }[];
@@ -469,6 +521,7 @@ function IsaAllowance() {
   const { data, reload } = useData<Isa>(() => api.get('/api/isa/details'), []);
   const [all, setAll] = useState(false);
   const setEarlier = async (reference: string, on: boolean) => { await api.post('/api/isa/earlier-year', { reference, on }); reload(); };
+  const setFlexible = async (accountId: number, on: boolean) => { await api.put('/api/isa/flexible', { accountId, on }); reload(); };
   if (!data) return <div className="loading" />;
   const m = data.matching;
   const share = Math.min(1, data.used / data.allowance);
@@ -483,16 +536,32 @@ function IsaAllowance() {
           </div>
           <div className="progress isa-progress"><span style={{ width: `${share * 100}%`, background: data.over ? 'var(--bad)' : 'var(--accent)' }} /></div>
           <div className="row small muted"><span>£0</span><span className="spacer" /><span>{money(data.allowance, { compact: true })}</span></div>
-          {data.over > 0 && <p className="tone-bad small">You've paid in {money(data.over)} more than the allowance. Contact Trading 212 about the excess.</p>}
+          {data.over > 0 && <p className="tone-bad small">You've paid in {money(data.over)} more than the allowance. Contact your ISA provider about the excess.</p>}
           <ul className="isa-facts">
             <li><span className="grow">Paid in this tax year</span><strong>{money(data.paidIn)}</strong></li>
+            {data.notThisYear > 0 && <li><span className="grow">Transferred in from other ISAs (doesn't use allowance)</span><strong>{money(data.notThisYear)}</strong></li>}
             <li><span className="grow">Taken out</span><strong>{money(data.withdrawn)}</strong></li>
             {data.withdrawn > 0 && <li><span className="grow">Put back since (doesn't use allowance)</span><strong>{money(data.replaced)}</strong></li>}
             {data.replaceable > 0 && <li className="tone-good"><span className="grow">Can still put back without using allowance</span><strong>{money(data.replaceable)}</strong></li>}
             <li><span className="grow">Days left in the tax year</span><strong>{data.daysLeft}</strong></li>
             <li><span className="grow">To use it all, a month from now on</span><strong>{money(data.perMonthToFill)}</strong></li>
           </ul>
-          <p className="muted small">{data.source === 'trading212' ? 'From Trading 212\'s own record of deposits and withdrawals. ' : 'From transfers on your bank statements (sync Trading 212 for exact figures). '}Your Trading 212 ISA is flexible: money you take out can go back in before 5 April without using allowance, and deposits after a withdrawal count as putting it back first. Growth and dividends never use allowance.</p>
+          {data.accounts.length > 0 && (
+            <ul className="isa-facts isa-accounts">
+              {data.accounts.map((x) => (
+                <li key={x.id}>
+                  <span className="grow">{x.name}
+                    <span className="muted small"> · {x.source === 'trading212' ? 'from Trading 212' : 'from what you recorded'}{x.notThisYear ? ` · ${money(x.notThisYear)} transferred in` : ''}</span>
+                    <label className="check isa-flex" title="In a flexible ISA, money taken out can go back in before 5 April without using allowance. Ask your provider if you're not sure.">
+                      <input type="checkbox" checked={x.flexible} onChange={(e) => setFlexible(x.id, e.target.checked)} /> Flexible ISA
+                    </label>
+                  </span>
+                  <strong>{money(x.used)}</strong>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="muted small">The allowance is shared by all your ISAs. In a flexible ISA, money you take out can go back in before 5 April without using allowance, and deposits after a withdrawal count as putting it back first. In one that isn't flexible, every deposit uses allowance. Growth and dividends never do. Using one entry you update as you pay in? Start a new one from 6 April, so next year's money counts in next year.</p>
           <p className="muted small" style={{ marginTop: 8 }}>From 6 April 2027 the overall allowance stays £20,000, but under-65s can put at most £12,000 of it into Cash ISAs. Stocks & Shares ISAs aren't affected.</p>
         </Card>
         {m && (
@@ -548,4 +617,196 @@ function PagedActivity({ items, render }: { items: any[]; render: (a: any, i: nu
   const { rows, pager } = usePaged(items, 8, String(items.length));
   if (items.length === 0) return <ul className="activity"><li className="muted">Nothing yet.</li></ul>;
   return <><ul className="activity">{rows.map((a, i) => render(a, i))}</ul>{pager}</>;
+}
+
+// ---------------------------------------------------------------------------
+// Accounts Coil can't read (Moneybox, say): you keep their value and the money you put in.
+
+interface PutInEntry { id: number; date: string; amount: number; outside: boolean; from: string | null; note: string | null; notThisYear: boolean }
+
+function ManualAccount({ a, onChange }: { a: InvAccount; onChange: () => void }) {
+  const { params } = useRoute();
+  const { toast, refresh } = useApp();
+  const { data, reload } = useData(() => api.get<{ entries: PutInEntry[]; openingChoice: InvAccount['openingChoice'] }>(`/api/accounts/${a.id}/put-in`), [a.id]);
+  const [valuing, setValuing] = useState(false);
+  const [editing, setEditing] = useState<PutInEntry | 'new' | null>(null);
+  const tab = params.get('view') === 'isa' && a.wrapper === 'isa' ? 'isa' : 'putin';
+  const changed = () => { reload(); onChange(); refresh(); };
+  async function openingIs(value: boolean) {
+    try {
+      await api.post(`/api/accounts/${a.id}/${value ? 'opening-is-value' : 'opening-is-put-in'}`, {});
+      toast(value ? `${money(choice!.amount)} kept as its value` : `${money(choice!.amount)} recorded as money put in`);
+      changed();
+    } catch (e: any) { toast(e.message, 'error'); }
+  }
+  const choice = data?.openingChoice ?? a.openingChoice;
+  return (
+    <>
+      <div className="inv-head">
+        <div>
+          <h2 className="inv-title">{a.name}</h2>
+          <span className="muted small">{a.institution ? `${a.institution} · ` : ''}{a.valueDate ? `Value from ${shortDate(a.valueDate)}` : 'Value not set yet'} · you keep this one up to date</span>
+        </div>
+        <button className="btn" onClick={() => setValuing(true)}><Icon name="refresh" size={16} /> Update value</button>
+      </div>
+
+      {choice && (
+        <div className="hint-box" role="note">
+          <Icon name="info" size={16} />
+          <span>
+            <strong>Is {money(choice.amount)} what it's worth, or the money you've put in?</strong> You entered it as the balance on {shortDate(choice.date)}. If it's the value (including any growth), Coil keeps it as the value and you record what you put in below.
+            <span className="row gap" style={{ marginTop: 8 }}>
+              <button className="btn btn-sm btn-primary" onClick={() => openingIs(true)}>It's the value</button>
+              <button className="btn btn-sm" onClick={() => openingIs(false)}>It's money I put in</button>
+            </span>
+          </span>
+        </div>
+      )}
+
+      <div className="stats">
+        <Stat label="Value" value={<Money value={a.value} />} sub={a.valueDate ? `on ${shortDate(a.valueDate)}` : 'Update it when you check the app'} />
+        <Stat label="Money put in" value={<Money value={a.putIn} />} sub={data ? `${data.entries.length} payment${data.entries.length === 1 ? '' : 's'} recorded` : undefined} />
+        <Stat label="Up or down overall" value={<Money value={a.growth} sign />} tone={a.growth >= 0 ? 'good' : 'bad'} sub="value vs money put in" />
+      </div>
+
+      {a.wrapper === 'isa' && (
+        <div className="row gap">
+          <Segmented value={tab} onChange={(v) => setParams('/investing', { account: a.id, view: v === 'isa' ? 'isa' : null })}
+            options={[{ value: 'putin', label: 'Money put in' }, { value: 'isa', label: 'ISA allowance' }]} />
+        </div>
+      )}
+      {tab === 'isa' ? <IsaAllowance /> : (
+        <Card title="Money put in" action={!choice ? <button className="btn btn-sm btn-primary" onClick={() => setEditing('new')}><Icon name="plus" size={15} /> Add money put in</button> : undefined} pad={false}>
+          {!data ? <div className="loading" /> : data.entries.length === 0 ? (
+            <div className="pad"><Empty icon="trending-up" title="Nothing recorded yet">Add what you've paid in, with the date. One entry you update as you pay in more is fine within a tax year; start a new one from 6 April.</Empty></div>
+          ) : <PutInList entries={data.entries} isa={a.wrapper === 'isa'} onEdit={setEditing} />}
+        </Card>
+      )}
+
+      {valuing && <ValueForm a={a} onClose={() => setValuing(false)} onDone={changed} />}
+      {editing && <PutInForm a={a} entry={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onDone={changed} />}
+    </>
+  );
+}
+
+/** 6 April to 5 April: 2026-05-10 → "2026/27". */
+const taxYearOf = (d: string) => { const y = Number(d.slice(0, 4)); const s = d >= `${y}-04-06` ? y : y - 1; return `${s}/${String(s + 1).slice(2)}`; };
+
+function PutInList({ entries, isa, onEdit }: { entries: PutInEntry[]; isa: boolean; onEdit: (e: PutInEntry) => void }) {
+  const { rows, pager } = usePaged(entries, 10, String(entries.length));
+  return (
+    <>
+      <table className="report-table">
+        <thead><tr><th>Date</th><th>From</th>{isa && <th className="hide-sm">Allowance</th>}<th className="num">Amount</th></tr></thead>
+        <tbody>
+          {rows.map((e) => (
+            <tr key={e.id} className="clickable" onClick={() => onEdit(e)}>
+              <td className="nowrap">{shortDate(e.date)}</td>
+              <td>{e.outside ? 'Outside Coil' : e.from ?? '–'}{e.note && <span className="muted small"> · {e.note}</span>}</td>
+              {isa && <td className="hide-sm small">{e.amount < 0 ? <span className="muted">Taken out</span> : e.notThisYear ? <span className="muted">Not this year's (transferred in)</span> : <span>{taxYearOf(e.date)} allowance</span>}</td>}
+              <td className={`num ${e.amount < 0 ? 'tone-bad' : ''}`}><Money value={e.amount} sign={e.amount < 0} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {pager}
+    </>
+  );
+}
+
+function PutInForm({ a, entry, onClose, onDone }: { a: InvAccount; entry: PutInEntry | null; onClose: () => void; onDone: () => void }) {
+  const { meta, accounts, toast } = useApp();
+  const [confirm, confirmNode] = useConfirm();
+  const [amount, setAmount] = useState(entry ? penceToInput(Math.abs(entry.amount)) : '');
+  const [date, setDate] = useState(entry?.date ?? meta.today);
+  const [from, setFrom] = useState<number | null>(null);
+  const [note, setNote] = useState(entry?.note ?? '');
+  const [notThisYear, setNotThisYear] = useState(entry?.notThisYear ?? false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const fixedTransfer = !!entry && !entry.outside;
+  const sources = accounts.filter((x: any) => !x.archived && x.id !== a.id && ['current', 'savings', 'pot', 'cash', 'investment'].includes(x.type));
+  async function save() {
+    const pence = fixedTransfer ? Math.abs(entry!.amount) : parseAmount(amount);
+    if (!pence || pence <= 0) return setError('Enter how much you put in');
+    setBusy(true); setError(null);
+    try {
+      const body = { date: fixedTransfer ? entry!.date : date, amount: pence, fromAccountId: from, note: note.trim() || null, notThisYear };
+      if (entry) await api.put(`/api/accounts/${a.id}/put-in/${entry.id}`, body);
+      else await api.post(`/api/accounts/${a.id}/put-in`, body);
+      toast(entry ? 'Saved' : `${money(pence)} recorded`);
+      onDone(); onClose();
+    } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+  }
+  async function remove() {
+    if (!entry || !(await confirm(`Delete this ${money(entry.amount)} payment? Money put in goes down by that much.`, { label: 'Delete' }))) return;
+    try { await api.del(`/api/accounts/${a.id}/put-in/${entry.id}`); toast('Deleted'); onDone(); onClose(); } catch (e: any) { toast(e.message, 'error'); }
+  }
+  return (
+    <Modal title={entry ? 'Money put in' : `Add money put in: ${a.name}`} onClose={onClose}
+      footer={<>
+        {entry?.outside && <button type="button" className="btn btn-ghost-danger" onClick={remove}><Icon name="trash" size={16} /> Delete</button>}
+        <span className="spacer" />
+        <button className="btn" onClick={onClose}>Cancel</button>
+        <button className="btn btn-primary" disabled={busy} onClick={save}>{entry ? 'Save' : 'Add it'}</button>
+      </>}>
+      {confirmNode}
+      <div className="form">
+        {fixedTransfer ? (
+          <p className="muted">{money(entry!.amount)} from {entry!.from} on {shortDate(entry!.date)}. It's a transfer on your statement: change it on Transactions.</p>
+        ) : (
+          <>
+            <div className="grid-2">
+              <Field label="Amount" hint={entry ? 'Paying in more? Update the total here, within the same tax year.' : undefined}>
+                <div className="amount-field"><span>£</span><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" autoFocus /></div>
+              </Field>
+              <Field label="Date"><input type="date" value={date} max={meta.today} onChange={(e) => e.target.value && setDate(e.target.value)} /></Field>
+            </div>
+            {!entry && (
+              <Field label="Where it came from" hint="Choose one of your accounts if the transfer is on its statement; otherwise outside Coil.">
+                <select value={from ?? ''} onChange={(e) => setFrom(e.target.value ? Number(e.target.value) : null)}>
+                  <option value="">Outside Coil (not from an account here)</option>
+                  {sources.map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+              </Field>
+            )}
+            <Field label="Note (optional)"><input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder="e.g. Monthly saves, 2026/27" /></Field>
+          </>
+        )}
+        {a.wrapper === 'isa' && (
+          <label className="check">
+            <input type="checkbox" checked={notThisYear} onChange={(e) => setNotThisYear(e.target.checked)} />
+            <span>Doesn't use this year's allowance<br /><span className="muted small">Money transferred in from another ISA. Money paid in during an earlier tax year doesn't need this: its date already puts it in that year.</span></span>
+          </label>
+        )}
+        {error && <p className="form-error">{error}</p>}
+      </div>
+    </Modal>
+  );
+}
+
+function ValueForm({ a, onClose, onDone }: { a: InvAccount; onClose: () => void; onDone: () => void }) {
+  const { meta, toast } = useApp();
+  const [value, setValue] = useState(penceToInput(a.value));
+  const [date, setDate] = useState(meta.today);
+  const [error, setError] = useState<string | null>(null);
+  async function save() {
+    const pence = parseAmount(value);
+    if (pence == null || pence < 0) return setError('Enter what it’s worth');
+    try { await api.post(`/api/accounts/${a.id}/valuations`, { date, value: pence }); toast('Value updated'); onDone(); onClose(); }
+    catch (e: any) { setError(e.message); }
+  }
+  return (
+    <Modal title={`What's ${a.name} worth?`} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={save}>Save value</button></>}>
+      <div className="form">
+        <p className="muted">The total in the {a.institution ?? 'provider\'s'} app, including any growth. Each value you save is kept, so you can see how it's doing over time.</p>
+        <div className="grid-2">
+          <Field label="Value"><div className="amount-field"><span>£</span><input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} autoFocus /></div></Field>
+          <Field label="As of"><input type="date" value={date} max={meta.today} onChange={(e) => e.target.value && setDate(e.target.value)} /></Field>
+        </div>
+        {error && <p className="form-error">{error}</p>}
+      </div>
+    </Modal>
+  );
 }

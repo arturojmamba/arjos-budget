@@ -15,7 +15,7 @@
 import { type DB } from './db.ts';
 import { addDays, daysBetween, monthOf, addMonths, todayIso } from './dates.ts';
 import { taxYear, ISA_ALLOWANCE } from './investments.ts';
-import { contributions, earlierYearTransfers } from './contributions.ts';
+import { contributions, earlierYearTransfers, isFlexibleIsa } from './contributions.ts';
 
 const SAVINGS_TYPES = new Set(['savings', 'pot', 'investment']);
 const MATCH_DAYS = 5;
@@ -23,11 +23,14 @@ const MATCH_DAYS = 5;
 interface T212Event { date: string; type: string; amount: number; reference: string; earlierYear?: boolean }
 interface BankMove { transactionId: number; date: string; amount: number; account: string | null; accountType: string | null; description: string }
 
-/** Work through the year's deposits and withdrawals in order (flexible ISA rules). */
-export function flexibleUse(events: { date: string; amount: number }[]) {
+/**
+ * Work through the year's deposits and withdrawals in order. In a flexible ISA, money taken out can go
+ * back in without using allowance; in one that isn't flexible, every deposit uses allowance.
+ */
+export function flexibleUse(events: { date: string; amount: number }[], flexible = true) {
   let replaceable = 0, used = 0, paidIn = 0, withdrawn = 0, replaced = 0;
   for (const e of [...events].sort((a, b) => a.date.localeCompare(b.date))) {
-    if (e.amount < 0) { replaceable += -e.amount; withdrawn += -e.amount; continue; }
+    if (e.amount < 0) { if (flexible) replaceable += -e.amount; withdrawn += -e.amount; continue; }
     paidIn += e.amount;
     const r = Math.min(replaceable, e.amount);
     replaceable -= r; replaced += r;
@@ -38,7 +41,7 @@ export function flexibleUse(events: { date: string; amount: number }[]) {
 
 export function isaStatus(db: DB, today = todayIso()) {
   const ty = taxYear(today);
-  const isaAccounts = db.prepare("SELECT id, name FROM accounts WHERE wrapper = 'isa' AND archived = 0 ORDER BY id").all() as { id: number; name: string }[];
+  const isaAccounts = db.prepare("SELECT id, name, institution FROM accounts WHERE wrapper = 'isa' AND archived = 0 ORDER BY sort_order, id").all() as { id: number; name: string; institution: string | null }[];
   const earlier = earlierYearTransfers(db);
 
   const accounts = isaAccounts.map((a) => {
@@ -56,9 +59,15 @@ export function isaStatus(db: DB, today = todayIso()) {
        WHERE p.account_id = ? AND t.kind = 'transfer' AND t.date BETWEEN ? AND ? ORDER BY t.date`,
     ).all(a.id, ty.start, ty.end) as unknown as BankMove[];
 
-    // Earlier-year transfers are money put in, but not paid in this tax year.
-    const flex = flexibleUse(c.flows(ty.start, ty.end).filter((f) => !(f.type === 'transfer' && earlier.has(f.reference))).map((f) => ({ date: f.date, amount: f.amount })));
-    return { id: a.id, name: a.name, source: fromT212 ? 'trading212' as const : 'bank' as const, ...flex, events, bank };
+    // Money transferred in from another ISA (earlier years' money) is put in, but doesn't use this year's allowance.
+    const year = c.flows(ty.start, ty.end);
+    const notThisYear = year.filter((f) => f.amount > 0 && earlier.has(f.reference));
+    const flexible = isFlexibleIsa(db, a.id);
+    const flex = flexibleUse(year.filter((f) => !earlier.has(f.reference)).map((f) => ({ date: f.date, amount: f.amount })), flexible);
+    return {
+      id: a.id, name: a.name, institution: a.institution, source: fromT212 ? 'trading212' as const : 'bank' as const, flexible, ...flex,
+      notThisYear: notThisYear.reduce((n, f) => n + f.amount, 0), events, bank,
+    };
   });
 
   const used = accounts.reduce((n, a) => n + a.used, 0);
@@ -76,7 +85,8 @@ export function isaStatus(db: DB, today = todayIso()) {
     replaceable: accounts.reduce((n, a) => n + a.replaceable, 0),
     daysLeft, monthsLeft, perMonthToFill: Math.ceil(remaining / monthsLeft),
     source: main?.source ?? 'bank',
-    accounts: accounts.map((a) => ({ id: a.id, name: a.name, source: a.source, paidIn: a.paidIn, withdrawn: a.withdrawn, used: a.used, replaceable: a.replaceable })),
+    notThisYear: accounts.reduce((n, a) => n + a.notThisYear, 0),
+    accounts: accounts.map((a) => ({ id: a.id, name: a.name, institution: a.institution, source: a.source, flexible: a.flexible, paidIn: a.paidIn, withdrawn: a.withdrawn, used: a.used, replaceable: a.replaceable, notThisYear: a.notThisYear })),
     matching: main && main.source === 'trading212' ? matchDeposits(main.events, main.bank) : null,
   };
 }

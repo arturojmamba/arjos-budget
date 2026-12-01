@@ -6,6 +6,8 @@ import { type DB } from './db.ts';
 import { ValidationError } from './money.ts';
 import { syncedAccounts } from './investments.ts';
 import { contributions } from './contributions.ts';
+import { listAccounts } from './queries.ts';
+import { needsOpeningChoice } from './putin.ts';
 
 interface PositionRow {
   ticker: string; name: string | null; isin: string | null; currency: string | null; quantity: number; quantity_in_pies: number | null;
@@ -231,5 +233,22 @@ export function holdingDetail(db: DB, ticker: string, accountId?: number) {
       buys: filled.filter((o) => o.side !== 'SELL').length,
       autoinvest: filled.filter((o) => o.via === 'AUTOINVEST').length,
     },
+  };
+}
+
+/** Every investment account: what it's worth, what you've put in, and the difference. */
+export function investmentAccounts(db: DB) {
+  const list = listAccounts(db).filter((a) => a.type === 'investment');
+  const rows = list.map((a) => {
+    const putIn = a.contributed ?? 0;
+    return {
+      id: a.id, name: a.name, institution: a.institution, colour: a.colour, wrapper: a.wrapper ?? null,
+      synced: a.syncProvider === 'trading212', value: a.balance, valueDate: a.valuationDate ?? null, putIn, growth: a.balance - putIn,
+      openingChoice: needsOpeningChoice(db, a.id),
+    };
+  });
+  return {
+    accounts: rows,
+    total: { value: rows.reduce((n, r) => n + r.value, 0), putIn: rows.reduce((n, r) => n + r.putIn, 0), growth: rows.reduce((n, r) => n + r.growth, 0) },
   };
 }

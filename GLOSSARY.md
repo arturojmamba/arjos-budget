@@ -84,3 +84,17 @@ _Avoid_: Score, rating
 **Free to spend minimum**:
 How much Free to spend a month must keep for a purchase to count as comfortable: 10% of that month's income unless you change it.
 _Avoid_: Buffer (that's the Payday plan's leftover)
+
+## Investments you keep up to date
+
+**Value**:
+What an investment account is worth on a date (Update value, or Trading 212's figure). Each one is kept.
+
+**Money put in** (on an account Coil can't read):
+What you record paying in: a date and an amount, from one of your accounts (a transfer) or from outside Coil. Growth is value minus money put in.
+
+**Not this year's allowance**:
+Money transferred into an ISA from another ISA: it's money put in but doesn't use this tax year's allowance. Money paid in during an earlier tax year doesn't need marking: its date puts it in that year.
+
+**Flexible ISA**:
+An ISA where money taken out can go back in the same tax year without using allowance. Trading 212's is; Moneybox's isn't.
