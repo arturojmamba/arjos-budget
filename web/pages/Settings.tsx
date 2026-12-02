@@ -14,7 +14,7 @@ import { money, shortDate } from '../format.ts';
 type TabKey = 'profile' | 'appearance' | 'display' | 'lock' | 'notifications' | 'budgeting' | 'trading212' | 'data' | 'about' | 'whatsnew' | 'guide';
 const TABS: { key: TabKey; label: string; icon: string; hint: string }[] = [
   { key: 'profile', label: 'Profile', icon: 'heart', hint: 'Your name and picture' },
-  { key: 'appearance', label: 'Appearance', icon: 'sparkles', hint: 'Theme, colour, text size and layout' },
+  { key: 'appearance', label: 'Appearance', icon: 'sparkles', hint: 'Theme and colour' },
   { key: 'display', label: 'Numbers & privacy', icon: 'eye', hint: 'Pence, start page and hiding amounts' },
   { key: 'lock', label: 'Passcode', icon: 'lock', hint: 'Ask for a passcode when the app opens' },
   { key: 'notifications', label: 'Notifications', icon: 'bell', hint: 'Bills, payday, your week and budgets' },
@@ -526,20 +526,6 @@ function AppearanceCard() {
         </div>
       </div>
       <AppearancePreview />
-    </Card>
-    <Card title="Layout">
-      <div className="pref-row">
-        <div><strong>Text size</strong></div>
-        <Segmented value={a.textSize} onChange={(v) => set('textSize', v)} options={[{ value: 'small', label: 'Small' }, { value: 'normal', label: 'Normal' }, { value: 'large', label: 'Large' }]} />
-      </div>
-      <div className="pref-row">
-        <div><strong>Density</strong><span className="muted small">Compact fits more on screen.</span></div>
-        <Segmented value={a.density} onChange={(v) => set('density', v)} options={[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} />
-      </div>
-      <div className="pref-row">
-        <div><strong>Reduce motion</strong><span className="muted small">Turns off animations.</span></div>
-        <Toggle checked={a.reduceMotion} onChange={(v) => set('reduceMotion', v)} label="Reduce motion" />
-      </div>
     </Card>
     </>
   );

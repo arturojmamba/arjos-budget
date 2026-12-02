@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.2",
+    "date": "2026-12-02",
+    "changes": [
+      "Overview: Biggest spends is no longer cut off when the month card has a lot in it; the card grows to show at least three",
+      "Settings: the Layout options (text size, density, reduce motion) are gone, and everything uses the normal size. Animations still turn off if your computer is set to reduce motion"
+    ]
+  },
+  {
     "version": "1.21.1",
     "date": "2026-12-02",
     "changes": [

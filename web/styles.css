@@ -962,15 +962,10 @@ kbd { font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding
 @media (max-width: 760px) { .tl-head { grid-template-columns: 1fr; } }
 
 /* ---------- Personalisation ---------- */
-:root.density-compact .card-pad { padding: 14px 16px; }
-:root.density-compact .page { gap: 12px; }
-:root.density-compact .stat { padding: 12px 14px; }
-:root.density-compact .txn-main { padding-top: 6px; padding-bottom: 6px; }
-:root.density-compact .acct-main { padding: 5px 0; }
-:root.density-compact .due { padding-top: 5px; padding-bottom: 5px; }
-:root.text-small { zoom: 0.92; }
-:root.text-large { zoom: 1.1; }
-:root.reduce-motion *, :root.reduce-motion *::before, :root.reduce-motion *::after { animation: none !important; transition: none !important; }
+/* Animations follow the computer's own Reduce motion setting. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
 .avatar { border-radius: 50%; object-fit: cover; display: inline-block; flex-shrink: 0; background: var(--accent-soft); }
 .avatar-initials { display: inline-grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 700; flex-shrink: 0; }
 .brand .avatar, .brand .brand-mark { width: 32px; height: 32px; }
@@ -1478,7 +1473,6 @@ button.viz-key:hover { background: var(--surface-2); color: var(--text); }
 .lock-pad .lock-aux:disabled { opacity: .35; }
 .lock-forgot { margin-top: 26px; }
 .lock-help { margin: 10px 0 0; font-size: 13px; color: var(--text-2); line-height: 1.5; }
-.reduce-motion .lock-dots.shake { animation: none; }
 .passcode-form { display: grid; gap: 10px; max-width: 360px; margin: 12px 0; }
 .profile-row { display: flex; align-items: center; gap: 6px; }
 .profile-row .profile-chip { flex: 1; min-width: 0; }
@@ -1690,7 +1684,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 .pace-rings.draw .pr-head { transform-box: view-box; transform-origin: 50% 50%; animation: head-ride 650ms var(--ease-out) 90ms both; }
 @keyframes ring-draw { from { stroke-dashoffset: var(--len); } }
 @keyframes head-ride { from { transform: rotate(var(--from)); opacity: 0; } 15% { opacity: 1; } }
-:root.reduce-motion .loading { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .loading { opacity: 1; } }
 
 /* ---------- Phase 6: polish ---------- */
 /* The hero's sentence is the answer: never cut it short. */
@@ -1861,3 +1855,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 .inline-field select { width: auto; }
 .remember-all { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font: inherit; }
 .remember-all input { margin: 0; }
+
+/* When the plan card beside it is taller, the spending line sits at the bottom so both cards end level. */
+.spend-card { display: flex; flex-direction: column; }
+.spend-card > .spark-wrap { margin-top: auto; }

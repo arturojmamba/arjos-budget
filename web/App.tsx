@@ -250,7 +250,7 @@ export function App() {
 
 export { navigate };
 
-/** Theme, accent, density and size are applied to <html>; also cached so the next load paints correctly at once. */
+/** Theme and accent are applied to <html>; also cached so the next load paints correctly at once. */
 export function applyAppearance(a: Appearance, p?: Profile) {
   const r = document.documentElement;
   if (a.theme === 'system') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', a.theme);
@@ -259,10 +259,6 @@ export function applyAppearance(a: Appearance, p?: Profile) {
   r.style.setProperty('--accent-ink', contrast(a.accent, '#0f1a2e') >= contrast(a.accent, '#ffffff') ? '#0f1a2e' : '#ffffff');
   r.style.setProperty('--accent-text-light', readableOn(a.accent, '#fffdf8', '#000000'));
   r.style.setProperty('--accent-text-dark', readableOn(a.accent, '#111c30', '#ffffff'));
-  r.classList.toggle('density-compact', a.density === 'compact');
-  r.classList.toggle('text-small', a.textSize === 'small');
-  r.classList.toggle('text-large', a.textSize === 'large');
-  r.classList.toggle('reduce-motion', a.reduceMotion);
   setShowPence(a.showPence);
   const title = `${APP_NAME} · Personal finance`;
   document.title = title;

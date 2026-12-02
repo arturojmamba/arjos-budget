@@ -259,7 +259,7 @@ function SpendingByCategory({ s, month }: { s: Summary; month: string }) {
   const hiddenTotal = cats.slice(CAT_LIMIT).reduce((t, c) => t + c.amount, 0);
 
   return (
-    <Card title="Spending by category">
+    <Card className="spend-card" title="Spending by category">
       {!view ? <div className="loading" /> : cats.length === 0 ? (
         <Empty icon="shopping-bag" title={`No spending recorded in ${monthLabel(m)}`} />
       ) : (
@@ -408,12 +408,19 @@ function useFitList(total: number, fallback = 3) {
     if (!el) return;
     const measure = () => {
       const card = el.closest<HTMLElement>('.fit-row');
-      if (!card || !getComputedStyle(card).contain.includes('size')) { setSize(Math.min(total, fallback)); return; }
+      if (!card || !getComputedStyle(card).contain.includes('size')) { if (card) card.style.minHeight = ''; setSize(Math.min(total, fallback)); return; }
       const li = el.querySelector('li');
       const rowH = li?.getBoundingClientRect().height || 26;
       const gap = 8;
+      // The card takes its neighbour's height, but never so short that the list is cut off: make it tall
+      // enough for at least `fallback` rows (everything above the list stays the same height, so this is stable).
+      const want = Math.min(total, fallback);
+      const above = card.getBoundingClientRect().height - el.clientHeight;
+      const needed = Math.ceil(above + 8 + want * rowH + (want - 1) * gap);
+      const minH = `${Math.max(360, needed)}px`;
+      if (card.style.minHeight !== minH) card.style.minHeight = minH;
       const room = el.clientHeight - 8;
-      const n = Math.max(1, Math.min(total, Math.floor((room + gap) / (rowH + gap))));
+      const n = Math.max(want, Math.min(total, Math.floor((room + gap) / (rowH + gap))));
       setSize((cur) => (cur === n ? cur : n));
     };
     measure();
