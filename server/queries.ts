@@ -460,12 +460,16 @@ export function monthSummary(db: DB, month: string) {
   const lastDay = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
   const today = todayIso();
   const asOf = lastDay < today ? lastDay : today;
-  const accounts = listAccounts(db, { asOf });
-  const assets = accounts.filter((a) => !a.isLiability).reduce((s, a) => s + a.balance, 0);
-  const liabilities = accounts.filter((a) => a.isLiability).reduce((s, a) => s + a.balance, 0); // negative
-  const savings = accounts.filter((a) => a.type === 'savings' || a.type === 'pot').reduce((s, a) => s + a.balance, 0);
-  const investments = accounts.filter((a) => a.type === 'investment').reduce((s, a) => s + a.balance, 0);
-  const cash = accounts.filter((a) => a.type === 'current' || a.type === 'cash').reduce((s, a) => s + a.balance, 0);
+  // Totals count archived accounts too, at what they held on the date: a debt you've since paid off and
+  // archived was still owed back then. Closed accounts sit at £0, so they change nothing today. This matches
+  // netWorthAt (used for "on last month") and the net worth report. The list itself hides archived accounts.
+  const everyAccount = listAccounts(db, { asOf, includeArchived: true });
+  const accounts = everyAccount.filter((a) => !a.archived);
+  const assets = everyAccount.filter((a) => !a.isLiability).reduce((s, a) => s + a.balance, 0);
+  const liabilities = everyAccount.filter((a) => a.isLiability).reduce((s, a) => s + a.balance, 0); // negative
+  const savings = everyAccount.filter((a) => a.type === 'savings' || a.type === 'pot').reduce((s, a) => s + a.balance, 0);
+  const investments = everyAccount.filter((a) => a.type === 'investment').reduce((s, a) => s + a.balance, 0);
+  const cash = everyAccount.filter((a) => a.type === 'current' || a.type === 'cash').reduce((s, a) => s + a.balance, 0);
 
   const prevNetWorth = netWorthAt(db, `${addMonths(month, -1)}-${String(daysInMonth(addMonths(month, -1))).padStart(2, '0')}`);
 

@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.1",
+    "date": "2026-12-02",
+    "changes": [
+      "Overview: net worth for past months now counts debts you've since paid off and archived, so it matches \"on last month\" and the net worth report"
+    ]
+  },
+  {
     "version": "1.21.0",
     "date": "2026-12-01",
     "changes": [
