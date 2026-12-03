@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, qs, type Transaction } from '../api.ts';
 import { amountsHidden, dayLabel, money, monthLabel, shortDate, niceName } from '../format.ts';
-import { AccountSelect, Bubble, CategorySelect, Empty, LoadError, Money, amountClass, useApp, useConfirm, Badge, Progress } from '../components/ui.tsx';
+import { AccountSelect, Bubble, CategorySelect, Empty, LoadError, Money, amountClass, useApp, useConfirm, Badge, Progress, MenuButton } from '../components/ui.tsx';
 import { TransactionForm } from '../components/TransactionForm.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { setParams } from '../router.ts';
@@ -123,6 +123,9 @@ export function Transactions({ params }: { params: URLSearchParams }) {
     refresh();
   }
 
+  // Account, category, type and Needs category sit behind Filters; the count shows how many are on.
+  const activeFilters = [f.accountId, f.categoryId, f.kind, f.uncategorised].filter(Boolean).length;
+  const [showFilters, setShowFilters] = useState(activeFilters > 0);
   const filtered = !!(f.month !== meta.currentMonth || f.accountId || f.categoryId || f.kind || f.search || f.merchant || f.uncategorised || f.budgetId || f.from || f.period || f.linked);
   const catName = categories.find((c) => c.id === f.categoryId)?.name;
   const budgetName = useBudgetName(f.budgetId);
@@ -139,16 +142,45 @@ export function Transactions({ params }: { params: URLSearchParams }) {
           <option value="all">All months</option>
           {meta.months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
         </select>
-        <AccountSelect allowAll value={f.accountId} onChange={(v) => update({ accountId: v })} />
-        <CategorySelect value={f.categoryId} onChange={(v) => update({ categoryId: v, uncategorised: false })} noneLabel="All categories" />
-        <select value={f.kind} onChange={(e) => update({ kind: e.target.value })} aria-label="Type">
-          <option value="">All types</option>
-          <option value="expense">Spending</option>
-          <option value="income">Income</option>
-          <option value="saving">Savings</option>
-          <option value="transfer">Transfers</option>
-        </select>
+        <button type="button" className={`btn filters-btn ${showFilters ? 'on' : ''}`} aria-expanded={showFilters} aria-controls="txn-filters" onClick={() => setShowFilters((v) => !v)}>
+          <Icon name="filter" size={15} /> Filters{activeFilters > 0 && <span className="count-pill">{activeFilters}</span>}
+        </button>
+        <span className="spacer" />
+        <MenuButton label="More options">
+          {(close) => (
+            <>
+              <a className="menu-item" role="menuitem" href={`/api/export/transactions.csv${qs({ ...f, month: monthQ })}`} onClick={close}
+                title="Download every transaction these filters show, across all pages">
+                <Icon name="download" size={15} /> Export as CSV
+              </a>
+              <div className="menu-sep" />
+              <div className="menu-label">Show per page</div>
+              {PAGE_SIZES.map((n) => (
+                <button key={n} type="button" className="menu-item" role="menuitemradio" aria-checked={pageSize === n} onClick={() => { setPageSize(n); close(); }}>
+                  <span className="menu-check">{pageSize === n && <Icon name="check" size={14} />}</span>{n === 0 ? 'All' : n}
+                </button>
+              ))}
+            </>
+          )}
+        </MenuButton>
       </div>
+      {showFilters && (
+        <div className="filters-panel" id="txn-filters">
+          <AccountSelect allowAll value={f.accountId} onChange={(v) => update({ accountId: v })} />
+          <CategorySelect value={f.categoryId} onChange={(v) => update({ categoryId: v, uncategorised: false })} noneLabel="All categories" />
+          <select value={f.kind} onChange={(e) => update({ kind: e.target.value })} aria-label="Type">
+            <option value="">All types</option>
+            <option value="expense">Spending</option>
+            <option value="income">Income</option>
+            <option value="saving">Savings</option>
+            <option value="transfer">Transfers</option>
+          </select>
+          <label className="chip-toggle">
+            <input type="checkbox" checked={f.uncategorised} onChange={(e) => update({ uncategorised: e.target.checked, categoryId: null })} />
+            Needs category
+          </label>
+        </div>
+      )}
 
       {(f.period || f.linked) && <PlanFilterNote f={f} onClear={() => setParams('/transactions', {})} />}
       <div className="list-summary">
@@ -156,23 +188,9 @@ export function Transactions({ params }: { params: URLSearchParams }) {
           <input type="checkbox" checked={allOnPageSelected} onChange={() => setSelected(allOnPageSelected ? new Set() : new Set(items.map((t) => t.id)))} disabled={items.length === 0} />
         </label>
         <span>{total.toLocaleString('en-GB')} transaction{total === 1 ? '' : 's'}{f.merchant ? ` at ${f.merchant}` : ''}{catName ? ` in ${catName}` : ''}{budgetName ? ` in your ${budgetName} budget` : ''}{f.from && f.to ? ` from ${shortDate(f.from)} to ${shortDate(f.to)}` : ''}</span>
-        <label className="chip-toggle">
-          <input type="checkbox" checked={f.uncategorised} onChange={(e) => update({ uncategorised: e.target.checked, categoryId: null })} />
-          Needs category
-        </label>
         {f.search && monthQ && <button className="link-btn" onClick={() => update({ month: 'all' })}>Search all months</button>}
         {f.merchant && <button className="link-btn" onClick={() => update({ merchant: '' })}>All places</button>}
         {filtered && <button className="link-btn" onClick={() => setParams('/transactions', {})}>Clear filters</button>}
-        <span className="spacer" />
-        <label className="page-size">Show
-          <select value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} aria-label="Transactions per page">
-            {PAGE_SIZES.map((n) => <option key={n} value={n}>{n === 0 ? 'All' : n}</option>)}
-          </select>
-          per page
-        </label>
-        <a className="btn btn-sm" href={`/api/export/transactions.csv${qs({ ...f, month: monthQ })}`} title="Download every transaction these filters show, across all pages">
-          <Icon name="download" size={14} /> Export
-        </a>
       </div>
 
       <div className="cols-main-side">

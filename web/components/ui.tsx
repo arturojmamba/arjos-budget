@@ -400,3 +400,27 @@ export function useCurrentPageAdd(): PageAdd | null {
   }, []);
   return pageAdd;
 }
+
+/** A small "more" menu: a button that opens a list of secondary actions. Closes on a pick, a click outside or Escape. */
+export function MenuButton({ label, icon = 'dots', children, className = '' }: {
+  label: string; icon?: string; className?: string; children: (close: () => void) => React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); (ref.current?.querySelector('button') as HTMLButtonElement | null)?.focus(); } };
+    document.addEventListener('mousedown', away);
+    window.addEventListener('keydown', key, true);
+    return () => { document.removeEventListener('mousedown', away); window.removeEventListener('keydown', key, true); };
+  }, [open]);
+  return (
+    <div className={`menu-wrap ${className}`} ref={ref}>
+      <button type="button" className={`icon-btn menu-trigger ${open ? 'on' : ''}`} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <Icon name={icon} size={18} />
+      </button>
+      {open && <div className="menu" role="menu">{children(() => setOpen(false))}</div>}
+    </div>
+  );
+}

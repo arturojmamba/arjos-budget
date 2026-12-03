@@ -352,6 +352,20 @@ textarea { resize: vertical; }
 .search input { padding-left: 34px !important; border-radius: 999px !important; }
 .search .icon-btn { position: absolute; right: 6px; }
 .toolbar select { border-radius: 999px; }
+.filters-btn { border-radius: 999px; }
+.filters-btn.on { border-color: var(--accent); background: var(--accent-soft); }
+.count-pill { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 700; }
+.filters-panel { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.filters-panel select { width: auto; min-width: 150px; max-width: 220px; border-radius: 999px; }
+/* Secondary-actions menu (MenuButton) */
+.menu-wrap { position: relative; }
+.menu-trigger.on { background: var(--surface-2); color: var(--text); }
+.menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 200px; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-lg); display: flex; flex-direction: column; }
+.menu-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 13.5px; text-align: left; text-decoration: none; cursor: pointer; }
+.menu-item:hover, .menu-item:focus-visible { background: var(--surface-2); }
+.menu-check { display: inline-grid; place-items: center; width: 15px; color: var(--accent-text); }
+.menu-sep { height: 1px; margin: 6px 4px; background: var(--border); }
+.menu-label { padding: 4px 10px 2px; font-size: 11.5px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; }
 .list-summary { display: flex; gap: 18px; align-items: center; font-size: 13px; font-weight: 550; flex-wrap: wrap; }
 .bulk-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--info-soft); border-radius: 10px; flex-wrap: wrap; }
 .bulk-bar select { width: 220px; }
