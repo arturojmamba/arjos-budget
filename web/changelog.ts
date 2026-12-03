@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.11",
+    "date": "2026-12-03",
+    "changes": [
+      "Import: if something changed after the preview, a row is only linked, moved to this card or paired as one transfer when the preview would still offer it; otherwise you're asked to preview again"
+    ]
+  },
+  {
     "version": "1.21.10",
     "date": "2026-12-03",
     "changes": [
