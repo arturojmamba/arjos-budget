@@ -8,7 +8,7 @@ Made for UK banking: pay on the last working day funds the next month, bank holi
 
 ## What it does
 
-- **Import bank statements** (Lloyds, Amex, Chase, Starling, or any CSV) and categorise them automatically
+- **Import bank statements** and categorise them automatically
 - **Track bills and income**, with price-rise alerts and shared bills
 - **Plan payday:** cover bills, set budgets, move money to goals
 - **Budgets, savings goals and debts**, with payoff plans
