@@ -288,6 +288,21 @@ export function savingDirection(t: Transaction): 'in' | 'out' | null {
   return null;
 }
 
+/** Who owes you part of a payment, or whose share a payment in pays back. */
+function owedLine(t: Transaction): React.ReactNode {
+  if (t.paysBack) return <span title={`For ${t.paysBack.forDescription}, ${shortDate(t.paysBack.forDate)}`}>Paid back by {t.paysBack.name}</span>;
+  const owed = (t.owed ?? []).filter((o) => o.paid > 0 || !o.forgiven);
+  if (!owed.length) return null;
+  const say = (o: NonNullable<Transaction['owed']>[number]) =>
+    o.remaining === 0 ? `${o.name} paid back ${money(o.paid)}`
+      : o.paid > 0 ? `${o.name} paid back ${money(o.paid)}, owes ${money(o.remaining)}`
+      : `${o.name} owes ${money(o.remaining)}`;
+  const full = owed.map(say).join(' · ');
+  if (owed.length <= 2) return <span title={full}>{full}</span>;
+  const due = owed.reduce((s, o) => s + (o.forgiven ? 0 : o.remaining), 0);
+  return <span title={full}>{due ? `${money(due)} expected back from ${owed.filter((o) => o.remaining && !o.forgiven).length} people` : `Paid back by all ${owed.length}`}</span>;
+}
+
 export function TxnRow({ t, accountId, onClick, selectable, selected, onSelect, showDate }: {
   t: Transaction; accountId?: number | null; onClick?: () => void; selectable?: boolean; selected?: boolean; onSelect?: () => void; showDate?: boolean;
 }) {
@@ -326,6 +341,8 @@ export function TxnRow({ t, accountId, onClick, selectable, selected, onSelect, 
       </>
     );
     bubble = <Bubble colour={cat?.colour ?? parent?.colour ?? '#94a3b8'} icon={cat?.icon ?? parent?.icon ?? null} label={t.description} />;
+    const shared = owedLine(t);
+    if (shared) subtitle = <>{subtitle}<span className="sep">·</span>{shared}</>;
   }
   const isRepayment = t.kind === 'transfer' && t.postings.some((p) => p.amount > 0 && p.accountIsLiability);
   const saving = savingDirection(t);

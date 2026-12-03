@@ -8,6 +8,7 @@ import { PRESETS, applyMapping, detectPreset, findHeaderRow, guessMapping, type 
 import { loadRules, suggest } from './categorise.ts';
 import { smartCategory } from './smart.ts';
 import { lateArrivals } from '../debts.ts';
+import { guessPayback, linkPayback, releasePaybacks } from '../owed.ts';
 /** A transaction's total on one account: a split purchase is one bank row however many categories it's in. */
 const TOTAL_ON_ACCOUNT = '(SELECT SUM(p2.amount) FROM postings p2 WHERE p2.transaction_id = t.id AND p2.account_id = p.account_id)';
 
@@ -38,6 +39,8 @@ export interface PreviewRow {
   suggestionSource: 'rule' | 'history' | 'smart' | 'match' | 'none';
   /** For smart suggestions: the word that matched (e.g. "mcdonald"). */
   smartMatch?: string;
+  /** Money in that looks like someone paying back their share of a payment. */
+  paysBack?: { owedId: number; name: string; forDescription: string; forDate: string };
 }
 
 export interface PreviewResult {
@@ -232,6 +235,19 @@ export function previewImport(db: DB, input: PreviewInput): PreviewResult {
     });
   }
 
+  // 6. Money in from someone who owes you their share of a payment (their name in it, no more than
+  // they still owe). Oldest first, so a part payment doesn't take what an earlier, fuller one pays.
+  if (!isLiability(account.type)) {
+    const taken = new Map<number, number>();
+    const incoming = rows.filter((r) => r.action === 'create' && r.kind !== 'transfer' && r.amount! > 0).sort((x, y) => x.date!.localeCompare(y.date!) || x.index - y.index);
+    for (const r of incoming) {
+      const back = guessPayback(db, `${r.description} ${r.bankDescription}`, r.amount!, r.date!, taken);
+      if (!back) continue;
+      Object.assign(r, { kind: 'expense', categoryId: back.categoryId, suggestionSource: 'match', smartMatch: undefined,
+        paysBack: { owedId: back.owedId, name: back.name, forDescription: back.forDescription, forDate: back.forDate } });
+    }
+  }
+
   const summary = { new: 0, duplicate: 0, possible_duplicate: 0, transfer_match: 0, error: 0 };
   for (const r of rows) summary[r.status]++;
   const dated = raw.filter((r) => r.date) as (RawRow & { date: string })[];
@@ -322,6 +338,8 @@ export interface CommitRow {
   matchPostingId?: number | null;
   /** Create a rule so future rows from this merchant are handled the same way. */
   remember?: boolean;
+  /** Link this row as someone paying back what they owe (from the preview's paysBack). */
+  owedId?: number | null;
   /** Preview status; rows skipped by choice (not exact duplicates) are kept so they can be restored. */
   status?: RowStatus;
 }
@@ -417,16 +435,23 @@ export function commitImport(db: DB, input: CommitInput) {
               ];
             })()
           : [{ accountId: input.accountId, amount: row.amount, categoryId: row.categoryId, importHash: row.hash, bankDescription: row.bankDescription }];
-      createTransaction(db, {
+      // A pay-back is created as plain money in, then linked (which files it with the payment).
+      const payback = row.owedId != null && row.kind !== 'transfer' && row.amount > 0;
+      const txnId = createTransaction(db, {
         date: row.date,
         description: row.description || row.bankDescription,
-        kind: row.kind,
-        postings,
+        kind: payback ? 'income' : row.kind,
+        postings: payback ? [{ ...postings[0], categoryId: null }] : postings,
         importBatchId: batchId,
       });
       created++;
+      if (payback) {
+        try { linkPayback(db, row.owedId!, txnId); } catch (e) {
+          throw new ValidationError(`Row ${row.index + 1}: ${(e as Error).message} — preview again`);
+        }
+      }
 
-      if (row.remember && (row.categoryId || row.transferAccountId)) {
+      if (row.remember && !payback && (row.categoryId || row.transferAccountId)) {
         const pattern = rulePatternFor(row.bankDescription.split(' | ')[0]);
         const exists = db.prepare('SELECT 1 FROM rules WHERE pattern = ? AND IFNULL(account_id, 0) = ?').get(pattern.toLowerCase(), input.accountId);
         if (pattern && !exists) {
@@ -456,6 +481,8 @@ export function undoImport(db: DB, batchId: number) {
   tx(db, () => {
     const batch = db.prepare('SELECT * FROM import_batches WHERE id = ?').get(batchId) as any;
     if (!batch) throw new ValidationError('Import not found');
+    const ids = db.prepare('SELECT id FROM transactions WHERE import_batch_id = ?').all(batchId) as { id: number }[];
+    for (const t of ids) releasePaybacks(db, t.id);
     db.prepare('DELETE FROM transactions WHERE import_batch_id = ?').run(batchId);
     db.prepare('DELETE FROM import_batches WHERE id = ?').run(batchId);
   });

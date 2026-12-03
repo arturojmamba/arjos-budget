@@ -13,6 +13,7 @@ interface Row {
   status: 'new' | 'duplicate' | 'possible_duplicate' | 'transfer_match' | 'error'; error?: string;
   match?: { transactionId: number; postingId: number; date: string; description: string; accountName: string; fromAccountName?: string };
   action: Action; kind: Kind; categoryId: number | null; transferAccountId: number | null; suggestionSource: string; smartMatch?: string; remember?: boolean;
+  paysBack?: { owedId: number; name: string; forDescription: string; forDate: string };
   /** Category copied from the row with this index (same place). Changing that row again updates this one too. */
   filledFrom?: number | null;
   /** Edited during this import: stays in "Needs attention" so a misclick can still be put right. */
@@ -155,7 +156,8 @@ export function Import() {
         rows: rows.filter((r) => r.status !== 'error' && r.date && r.amount !== null && r.hash).map((r) => ({
           index: r.index, date: r.date, description: r.description, bankDescription: r.bankDescription, amount: r.amount, hash: r.hash,
           action: r.action, kind: r.kind, categoryId: r.kind === 'transfer' ? null : r.categoryId, transferAccountId: r.kind === 'transfer' ? r.transferAccountId : null,
-          matchTransactionId: r.match?.transactionId ?? null, matchPostingId: r.match?.postingId ?? null, remember: !!r.remember, status: r.status,
+          matchTransactionId: r.match?.transactionId ?? null, matchPostingId: r.match?.postingId ?? null, remember: !!r.remember && !r.paysBack, status: r.status,
+          owedId: r.paysBack && r.kind === 'expense' && r.action === 'create' ? r.paysBack.owedId : null,
         })),
       });
       setResult(res);
@@ -391,9 +393,10 @@ function ImportRow({ r, accountId, onChange, onNewCategory, source }: { r: Row; 
               </span>
             ) : (
               <span className={!r.categoryId ? 'needs-soft' : ''}>
-                <CategorySelect kind={r.kind as 'expense' | 'income'} value={r.categoryId} onCreate={() => onNewCategory(r.kind as 'expense' | 'income')} onChange={(v) => onChange(r.index, { categoryId: v, suggestionSource: r.suggestionSource === 'smart' ? 'none' : r.suggestionSource }, true)} />
+                <CategorySelect kind={r.kind as 'expense' | 'income'} value={r.categoryId} onCreate={() => onNewCategory(r.kind as 'expense' | 'income')} onChange={(v) => onChange(r.index, { categoryId: v, paysBack: undefined, suggestionSource: r.suggestionSource === 'smart' ? 'none' : r.suggestionSource }, true)} />
               </span>
             ))}
+            {r.paysBack && r.kind === 'expense' && <span title={`Counts as ${r.paysBack.name} paying you back for ${r.paysBack.forDescription}. Change the category to import it as plain money in.`}><Badge tone="info">{r.paysBack.name} paying back</Badge></span>}
             {r.suggestionSource === 'rule' && <Badge tone="info">Rule</Badge>}
             {r.suggestionSource === 'history' && <Badge>Like last time</Badge>}
             {r.suggestionSource === 'smart' && r.filledFrom == null && <span title={`Recognised “${r.smartMatch ?? r.description}”. Change it if it's wrong; tick Remember to make it a rule.`}><Badge>Suggested</Badge></span>}

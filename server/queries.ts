@@ -1,4 +1,5 @@
 import type { DB } from './db.ts';
+import { owedFor, paybacksFor, type OwedView } from './owed.ts';
 import { contributions, type ContributionSource } from './contributions.ts';
 import { isLiability, LIABILITY_TYPES } from './ledger.ts';
 import { addMonths, monthOf, todayIso, daysInMonth } from './dates.ts';
@@ -169,6 +170,10 @@ export interface TransactionView {
   importBatchId: number | null;
   /** A debt repayment made outside your accounts (cash, in kind): it has only the debt's side. */
   paidOutside: 'cash' | 'in_kind' | 'other' | null;
+  /** People who owe you part of this payment. */
+  owed: OwedView[];
+  /** Money in that pays someone's share of a payment back. */
+  paysBack: { owedId: number; name: string; forTransactionId: number; forDescription: string; forDate: string } | null;
   postings: {
     id: number;
     accountId: number;
@@ -326,10 +331,14 @@ function hydrate(db: DB, txns: any[]): TransactionView[] {
     if (!byTxn.has(p.transaction_id)) byTxn.set(p.transaction_id, []);
     byTxn.get(p.transaction_id)!.push(p);
   }
+  const owed = owedFor(db, ids);
+  const paysBack = paybacksFor(db, ids);
   return txns.map((t) => ({
     id: t.id,
     date: t.date,
     period: t.period,
+    owed: owed.get(t.id) ?? [],
+    paysBack: paysBack.get(t.id) ?? null,
     description: t.description,
     merchant: t.merchant,
     kind: t.kind,

@@ -1848,3 +1848,15 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 .split-parts li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
 .split-foot { display: flex; align-items: center; gap: 8px; }
 .split-link { align-self: flex-start; font-size: 12.5px; }
+.split-links { display: flex; gap: 16px; }
+
+/* Owed to you (Debts) */
+.owed-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; }
+.owed-list li { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--border); }
+.owed-list li:first-child { border-top: 0; }
+.owed-text { flex: 1; min-width: 0; }
+.owed-pick { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.owed-pick-row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.owed-pick-row:hover:not(:disabled) { background: var(--surface-2); }
+.owed-pick-row > span:first-child { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.owed-pick-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

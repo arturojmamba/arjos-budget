@@ -35,6 +35,7 @@ import { listDebts, debtPlan, saveDebtPlan, saveDebt, createDebt, deleteDebtDeta
 import { setValuation, deleteValuation, investmentHistory, trading212Config, syncedAccounts } from './investments.ts';
 import { resetTrading212, startSync, syncStatus, syncTrading212Full } from './t212.ts';
 import { saveShares } from './shares.ts';
+import { setOwed, linkPayback, unlinkPayback, forgiveOwed, outstandingOwed, paymentsInFor } from './owed.ts';
 import { portfolio, holdingDetail, investmentAccounts } from './investing.ts';
 import { isaStatus, isaAllowanceSummary } from './isa.ts';
 import { setEarlierYearTransfer, setFlexibleIsa } from './contributions.ts';
@@ -263,6 +264,12 @@ route('PUT', '/api/transactions/:id', ({ db, params, body }) => {
   return { ok: true };
 });
 route('DELETE', '/api/transactions/:id', ({ db, params }) => { deleteTransaction(db, id(params)); return { ok: true }; });
+route('PUT', '/api/transactions/:id/owed', ({ db, params, body }) => { setOwed(db, id(params), body.people ?? []); return { ok: true }; });
+route('GET', '/api/owed', ({ db }) => ({ items: outstandingOwed(db) }));
+route('GET', '/api/owed/:id/payments-in', ({ db, params }) => ({ items: paymentsInFor(db, id(params)) }));
+route('POST', '/api/owed/:id/link', ({ db, params, body }) => { linkPayback(db, id(params), Number(body.transactionId)); return { ok: true }; });
+route('DELETE', '/api/transactions/:id/payback', ({ db, params }) => { unlinkPayback(db, id(params)); return { ok: true }; });
+route('POST', '/api/owed/:id/forgive', ({ db, params, body }) => { forgiveOwed(db, id(params), body.forgive !== false); return { ok: true }; });
 route('POST', '/api/transactions/bulk-categorise', ({ db, body }) => {
   if (!Array.isArray(body.ids)) throw new ValidationError('ids required');
   bulkCategorise(db, body.ids.map(Number), body.categoryId ?? null);

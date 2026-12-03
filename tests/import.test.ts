@@ -312,3 +312,25 @@ test('a split purchase is still one bank row: re-imports and hand-entered splits
   assert.equal(chemist.total, 1);
   assert.equal(chemist.items[0].postings.length, 2, 'still split after linking');
 });
+
+test('money in from someone who owes you is suggested as their pay-back, and undo releases it', async () => {
+  const { setOwed } = await import('../server/owed.ts');
+  const { getTransaction } = await import('../server/queries.ts');
+  const { db, acc, cat } = setup();
+  const id = acc('Northbank Current');
+  const meal = createTransaction(db, simpleToPostings({ kind: 'expense', date: '2026-10-28', description: 'Pizza place', accountId: id, amount: 6000, categoryId: cat('Eating Out') }));
+  setOwed(db, meal, [{ name: 'Sam', amount: 2000 }]);
+  const csv = `Transaction Date,Transaction Type,Sort Code,Account Number,Transaction Description,Debit Amount,Credit Amount,Balance\n04/11/2026,FPI,'11-22-33,12345678,FROM SAM TAYLOR,,5.00,25.00\n03/11/2026,FPI,'11-22-33,12345678,FROM SAM TAYLOR,,20.00,20.00\n`;
+  const p = previewImport(db, { accountId: id, csv });
+  const rows = [...p.rows].sort((a, b) => a.date!.localeCompare(b.date!));
+  assert.equal(rows[0].paysBack?.name, 'Sam');
+  assert.equal(rows[0].categoryId, cat('Eating Out'));
+  assert.equal(rows[1].paysBack, undefined, 'nothing left owed after the first');
+  const res = commitAll(db, id, p, Object.fromEntries(p.rows.map((r) => [r.index, { owedId: r.paysBack?.owedId ?? null }])));
+  const t = getTransaction(db, meal)!;
+  assert.equal(t.owed[0].remaining, 0);
+  const back = t.owed[0].payments[0].transactionId;
+  assert.equal(getTransaction(db, back)!.period, '2026-10');
+  undoImport(db, res.batchId);
+  assert.equal(getTransaction(db, meal)!.owed[0].remaining, 2000);
+});

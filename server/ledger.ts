@@ -2,6 +2,7 @@ import { type DB, tx, getSetting } from './db.ts';
 import { landsLate, yourPay, isYourPay } from './paycycle.ts';
 import { assertPence, ValidationError, type Pence } from './money.ts';
 import { isIsoDate, monthOf, addMonths, daysInMonth } from './dates.ts';
+import { releasePaybacks, syncPaybacks } from './owed.ts';
 
 export type Kind = 'expense' | 'income' | 'transfer';
 
@@ -245,12 +246,17 @@ export function updateTransaction(db: DB, id: number, input: TransactionInput) {
       };
     });
     insertPostings(db, id, postings);
+    syncPaybacks(db, id);
   });
 }
 
 export function deleteTransaction(db: DB, id: number) {
-  const res = db.prepare('DELETE FROM transactions WHERE id = ?').run(id);
-  if (res.changes === 0) throw new ValidationError('Transaction not found');
+  tx(db, () => {
+    // Money people paid back for it goes back to being plain money in.
+    releasePaybacks(db, id);
+    const res = db.prepare('DELETE FROM transactions WHERE id = ?').run(id);
+    if (res.changes === 0) throw new ValidationError('Transaction not found');
+  });
 }
 
 /**

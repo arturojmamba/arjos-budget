@@ -8,7 +8,7 @@ import { openDb, setSetting } from '../server/db.ts';
 import { getAppearance, getProfile } from '../server/personal.ts';
 
 /** Undo the parts of later migrations that add tables or columns, to rewind a database to version 14. */
-const UNDO_LATER = 'DROP TABLE purchase_plans; ALTER TABLE debts DROP COLUMN credit_limit; ALTER TABLE transactions DROP COLUMN paid_outside; ALTER TABLE recurring DROP COLUMN contract_end; ALTER TABLE recurring DROP COLUMN to_cancel;';
+const UNDO_LATER = 'DROP TABLE purchase_plans; ALTER TABLE debts DROP COLUMN credit_limit; ALTER TABLE transactions DROP COLUMN paid_outside; ALTER TABLE recurring DROP COLUMN contract_end; ALTER TABLE recurring DROP COLUMN to_cancel; DROP TABLE owed_payments; DROP TABLE owed;';
 
 test('the Coil restyle: the old default coral and name move over, your own choices stay', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coil-'));

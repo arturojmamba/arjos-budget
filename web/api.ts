@@ -18,6 +18,18 @@ export interface Transaction {
   notes: string | null; importBatchId: number | null; postings: Posting[];
   /** A debt repayment made outside your accounts (cash, or paying for something instead). */
   paidOutside?: 'cash' | 'in_kind' | 'other' | null;
+  /** People who owe you part of this payment. */
+  owed?: Owed[];
+  /** Money in that pays someone's share of a payment back. */
+  paysBack?: { owedId: number; name: string; forTransactionId: number; forDescription: string; forDate: string } | null;
+}
+export interface Owed {
+  id: number; transactionId: number; name: string; amount: number; paid: number; remaining: number; forgiven: boolean;
+  payments: { id: number; transactionId: number; date: string; amount: number }[];
+}
+/** Someone who still owes you, from GET /api/owed. */
+export interface OwedItem {
+  id: number; name: string; amount: number; paid: number; remaining: number; transactionId: number; date: string; description: string; categoryName: string | null;
 }
 export interface CategoryTotal { categoryId: number | null; name: string; colour: string; isFixed: boolean; amount: number }
 export interface Summary {

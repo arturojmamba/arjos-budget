@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api, qs } from '../api.ts';
+import { api, qs, type OwedItem } from '../api.ts';
 import { addMonths, money, monthLabel, parseAmount, penceToInput, pct, shortDate } from '../format.ts';
 import { AccountSelect, Badge, Card, Field, Modal, Money, Progress, Segmented, Stat, useApp, useConfirm, useData, usePageAdd, LoadError } from '../components/ui.tsx';
 import { Icon } from '../components/Icon.tsx';
@@ -85,6 +85,8 @@ export function Debts() {
         empty="Nothing to pay. Track a Klarna, PayPal or Clearpay plan here." items={bnpl} onEdit={setEditing} />
       <DebtSection title="Loans and other debts" sub={loans.length > 1 ? `${money(owedIn(loans))} owed` : undefined}
         empty="No loans. Add a loan, car finance or money you owe someone with Add debt at the top." items={loans} onEdit={setEditing} />
+
+      <OwedToYou />
 
       <Timeline />
       <PayoffPlanIfUseful hasDebts={items.some((i) => i.details && !i.details.paysInFull && i.owed > 0)} />
@@ -929,6 +931,81 @@ function PayoffPlanIfUseful({ hasDebts }: { hasDebts: boolean }) {
 interface Doubled { keepId: number; dropId: number; amount: number; bankAccount: string; bankDate: string; bankDescription: string; filedTo: string; paidTo: string; cardDate: string; guessedFrom: string }
 
 /** Card payments recorded twice (once from the bank statement, once from the card's): Coil finds them, you confirm. */
+/** People who owe you their share of something you paid for, oldest first. */
+function OwedToYou() {
+  const { toast, refresh } = useApp();
+  const [confirm, confirmNode] = useConfirm();
+  const { data, reload } = useData<{ items: OwedItem[] }>(() => api.get('/api/owed'), []);
+  const [paying, setPaying] = useState<OwedItem | null>(null);
+  if (!data?.items.length) return null;
+  const items = data.items;
+  const total = items.reduce((s, o) => s + o.remaining, 0);
+  async function forget(o: OwedItem) {
+    if (!(await confirm(`Stop waiting for ${o.name}'s ${money(o.remaining)}? It stays counted as your spending on ${o.description}.`, { label: 'Forget it' }))) return;
+    try {
+      await api.post(`/api/owed/${o.id}/forgive`, {});
+      toast(`Stopped waiting for ${o.name}`);
+      reload(); refresh();
+    } catch (e: any) { toast(e.message, 'error'); }
+  }
+  return (
+    <Card title="Owed to you" action={items.length > 1 ? <span className="muted small">{money(total)} from {new Set(items.map((o) => o.name.toLowerCase())).size} {new Set(items.map((o) => o.name.toLowerCase())).size === 1 ? 'person' : 'people'}</span> : undefined}>
+      <p className="muted small">Shares of things you paid for. Your spending comes down when they pay you back.</p>
+      <ul className="owed-list">
+        {items.map((o) => (
+          <li key={o.id}>
+            <span className="owed-text">
+              <strong>{o.name}</strong> owes <strong>{money(o.remaining)}</strong>
+              <span className="muted small"> for {o.description}, {shortDate(o.date)}{o.paid > 0 ? ` (paid ${money(o.paid)} of ${money(o.amount)})` : ''}</span>
+            </span>
+            <button className="btn btn-sm" onClick={() => setPaying(o)}>Paid back</button>
+            <button className="btn btn-sm btn-ghost" onClick={() => forget(o)}>Forget it</button>
+          </li>
+        ))}
+      </ul>
+      {paying && <PaidBack o={paying} onClose={() => setPaying(null)} onDone={() => { setPaying(null); reload(); refresh(); }} />}
+      {confirmNode}
+    </Card>
+  );
+}
+
+/** Pick the money in that was their pay-back. */
+function PaidBack({ o, onClose, onDone }: { o: OwedItem; onClose: () => void; onDone: () => void }) {
+  const { toast } = useApp();
+  const { data, error } = useData<{ items: { id: number; date: string; description: string; amount: number; accountName: string; likely: boolean }[] }>(
+    () => api.get(`/api/owed/${o.id}/payments-in`), [o.id]);
+  const [busy, setBusy] = useState(false);
+  async function link(transactionId: number) {
+    setBusy(true);
+    try {
+      await api.post(`/api/owed/${o.id}/link`, { transactionId });
+      toast(`Linked ${o.name}'s pay-back`);
+      onDone();
+    } catch (e: any) { toast(e.message, 'error'); } finally { setBusy(false); }
+  }
+  return (
+    <Modal title={`${o.name} paid you back`} onClose={onClose} footer={<><span className="spacer" /><button className="btn" onClick={onClose}>Cancel</button></>}>
+      <p className="muted small">Choose the payment that came in from {o.name}. It comes off what you spent on {o.description}, in {monthLabel(o.date.slice(0, 7))}.</p>
+      {error ? <p className="form-error">{error}</p>
+        : !data ? <div className="loading" />
+        : !data.items.length ? <p className="muted">No money in since {shortDate(o.date)} of {money(o.remaining)} or less. Once it reaches your account and you import it, it'll show here (or be suggested on import).</p>
+        : (
+          <ul className="owed-pick">
+            {data.items.map((t) => (
+              <li key={t.id}>
+                <button type="button" className="owed-pick-row" disabled={busy} onClick={() => link(t.id)}>
+                  <span><span className="owed-pick-desc">{t.description}</span><span className="muted small">{shortDate(t.date)} · {t.accountName}</span></span>
+                  {t.likely && <Badge tone="info">Has their name</Badge>}
+                  <span className="tone-good">{money(t.amount)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+    </Modal>
+  );
+}
+
 function DoubledPayments() {
   const { toast, refresh } = useApp();
   const { data, reload } = useData<Doubled[]>(() => api.get('/api/card-payments/doubled'), []);

@@ -539,6 +539,30 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE recurring ADD COLUMN to_cancel INTEGER NOT NULL DEFAULT 0;
   `,
+  // v21 — People who owe you part of a payment, and their payments back. A pay-back becomes a
+  // refund in the payment's category and month; what it was before is kept so it can be unlinked.
+  `
+  CREATE TABLE owed (
+    id INTEGER PRIMARY KEY,
+    transaction_id INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    forgiven_at TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX owed_txn ON owed(transaction_id);
+  CREATE TABLE owed_payments (
+    id INTEGER PRIMARY KEY,
+    owed_id INTEGER NOT NULL REFERENCES owed(id) ON DELETE CASCADE,
+    transaction_id INTEGER NOT NULL UNIQUE REFERENCES transactions(id) ON DELETE CASCADE,
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    was_kind TEXT NOT NULL,
+    was_category_id INTEGER,
+    was_period TEXT NOT NULL
+  );
+  CREATE INDEX owed_payments_owed ON owed_payments(owed_id);
+  `,
 ];
 
 export function openDb(file: string): DB {

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { api, qs, type Transaction } from '../api.ts';
-import { money, parseAmount, penceToInput, monthLabel, addMonths, looksLikeTransfer } from '../format.ts';
+import { api, qs, type Transaction, type OwedItem } from '../api.ts';
+import { money, parseAmount, penceToInput, monthLabel, addMonths, looksLikeTransfer, shortDate } from '../format.ts';
 import { AccountSelect, CategorySelect, Field, Modal, Segmented, useApp, useConfirm } from './ui.tsx';
 import { Icon } from './Icon.tsx';
 import { OutsideRepaymentForm } from './OutsideRepayment.tsx';
@@ -60,6 +60,12 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
   const [showMore, setShowMore] = useState(!!period || !!transaction?.notes);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Split with people: who owes you part of it. Your spending only drops when they pay you back.
+  const [people, setPeople] = useState<Person[] | null>(() =>
+    transaction?.owed?.length ? transaction.owed.map((o) => ({ id: o.id, name: o.name, amount: penceToInput(o.amount), paid: o.paid })) : null);
+  // Money in: whose share of a payment it pays back.
+  const [owedList, setOwedList] = useState<OwedItem[]>([]);
+  const [payFor, setPayFor] = useState<number | null>(null);
 
   const isTransfer = mode === 'transfer' || mode === 'repayment';
 
@@ -79,6 +85,16 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
   }, [description, mode, accountId, refund, picked]); // eslint-disable-line
   const month = date.slice(0, 7);
 
+  const canOwe = mode === 'expense' && !refund;
+  const incoming = !isTransfer && (mode === 'income' ? !refund : refund) && !transaction?.paysBack
+    && !(transaction && transaction.postings.length > 1) && !parts;
+  useEffect(() => {
+    if (!incoming || owedList.length) return;
+    api.get<{ items: OwedItem[] }>('/api/owed').then((r) => setOwedList(r.items)).catch(() => { /* optional */ });
+  }, [incoming]); // eslint-disable-line
+  const pence = parseAmount(amount);
+  const payable = owedList.filter((o) => o.date <= date && (!pence || o.remaining >= pence) && o.transactionId !== transaction?.id);
+
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -96,6 +112,15 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
       if (r.blanks && r.left <= 0) return setError('The parts already add up to the total: remove the empty one');
       splits = parts.map((x) => ({ categoryId: x.categoryId, amount: parseAmount(x.amount) ?? r.left }));
     }
+    let owed: { id?: number; name: string; amount: number }[] | null = null;
+    if (people && canOwe) {
+      const r = peopleTotals(people, pence);
+      if (r.unnamed) return setError('Add a name for each person');
+      if (r.bad) return setError('Enter how much each person owes');
+      if (r.yours <= 0) return setError('Other people owe more than the whole payment: leave your own share');
+      owed = people.map((x) => ({ id: x.id, name: x.name.trim(), amount: parseAmount(x.amount)! }));
+    }
+    const hadOwed = !!transaction?.owed?.length;
     const body = {
       kind: isTransfer ? 'transfer' : mode,
       date, description: description.trim(), accountId, amount: pence,
@@ -108,8 +133,11 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
     };
     setSaving(true);
     try {
+      let id = transaction?.id;
       if (transaction) await api.put(`/api/transactions/${transaction.id}`, body);
-      else await api.post('/api/transactions', body);
+      else id = (await api.post<{ id: number }>('/api/transactions', body)).id;
+      if (owed || hadOwed) await api.put(`/api/transactions/${id}/owed`, { people: owed ?? [] });
+      if (payFor && incoming && payable.some((o) => o.id === payFor)) await api.post(`/api/owed/${payFor}/link`, { transactionId: id });
       localStorageSet(LAST_ACCOUNT_KEY, String(accountId));
       toast(transaction ? 'Transaction updated' : 'Transaction added');
       refresh();
@@ -118,6 +146,18 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
       setError(err.message);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function unlink() {
+    if (!transaction) return;
+    try {
+      await api.del(`/api/transactions/${transaction.id}/payback`);
+      toast('No longer counted as a pay-back');
+      refresh();
+      onClose();
+    } catch (err: any) {
+      setError(err.message);
     }
   }
 
@@ -193,10 +233,37 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
               <span className="muted tiny">{suggested.source === 'rule' ? 'From your rules' : suggested.source === 'history' ? 'Like last time' : 'Suggested from the name'}. Change it if it's wrong.</span>
             )}
           </Field>
-            <button type="button" className="link-btn split-link" onClick={() => { setParts([{ categoryId, amount: '' }, { categoryId: null, amount: '' }]); setPicked(true); setSuggested(null); }}>
-              Split across categories
-            </button>
+            <span className="split-links">
+              <button type="button" className="link-btn split-link" onClick={() => { setParts([{ categoryId, amount: '' }, { categoryId: null, amount: '' }]); setPicked(true); setSuggested(null); }}>
+                Split across categories
+              </button>
+              {canOwe && !people && <button type="button" className="link-btn split-link" onClick={() => setPeople([{ name: '', amount: '', paid: 0 }])}>Split with people</button>}
+            </span>
           </div>
+        )}
+        {canOwe && parts && !people && (
+          <button type="button" className="link-btn split-link" onClick={() => setPeople([{ name: '', amount: '', paid: 0 }])}>Split with people</button>
+        )}
+        {canOwe && people && (
+          <PeopleParts people={people} setPeople={setPeople} total={pence} onRemove={() => { setPeople(null); setError(null); }} />
+        )}
+        {transaction?.paysBack && (
+          <p className="hint-box"><Icon name="info" size={16} />
+            <span>{transaction.paysBack.name} paying you back for {transaction.paysBack.forDescription} ({shortDate(transaction.paysBack.forDate)}). It takes their share off that payment's category, in that payment's month. <button type="button" className="link-btn" onClick={unlink}>Not a pay-back</button></span>
+          </p>
+        )}
+        {incoming && payable.length > 0 && (
+          <Field label="Paid back for" hint={(() => {
+            const o = payable.find((x) => x.id === payFor);
+            return o ? `Counts as money back on ${o.categoryName ?? 'that payment'} in ${monthLabel(o.date.slice(0, 7))}, instead of the category above.` : 'Someone paying you back their share: it comes off what you spent on it, in that month.';
+          })()}>
+            <select value={payFor ?? ''} onChange={(e) => setPayFor(e.target.value ? Number(e.target.value) : null)}>
+              <option value="">Nothing: plain money in</option>
+              {payable.map((o) => (
+                <option key={o.id} value={o.id}>{o.name}: {o.description}, {shortDate(o.date)} ({money(o.remaining)} owed)</option>
+              ))}
+            </select>
+          </Field>
         )}
         {mode === 'expense' && !parts && categoryId != null && looksLikeTransfer(categories.find((c) => c.id === categoryId)?.name ?? '') && (
           <p className="hint-box hint-warn"><Icon name="alert" size={16} />
@@ -232,6 +299,56 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
 }
 
 interface Part { categoryId: number | null; amount: string }
+interface Person { id?: number; name: string; amount: string; paid: number }
+
+function peopleTotals(people: Person[], total: number | null) {
+  let owed = 0, bad = false, unnamed = false;
+  for (const x of people) {
+    if (!x.name.trim()) unnamed = true;
+    const p = parseAmount(x.amount);
+    if (!p || p <= 0) bad = true; else owed += p;
+  }
+  return { owed, yours: (total ?? 0) - owed, bad, unnamed };
+}
+
+function PeopleParts({ people, setPeople, total, onRemove }: {
+  people: Person[]; setPeople: (p: Person[]) => void; total: number | null; onRemove: () => void;
+}) {
+  const r = peopleTotals(people, total);
+  const set = (i: number, x: Partial<Person>) => setPeople(people.map((p, j) => (j === i ? { ...p, ...x } : p)));
+  const anyPaid = people.some((p) => p.paid > 0);
+  return (
+    <div className="field">
+      <span className="field-label">Split with people</span>
+      <ul className="split-parts">
+        {people.map((x, i) => (
+          <li key={x.id ?? `new${i}`}>
+            <input value={x.name} onChange={(e) => set(i, { name: e.target.value })} placeholder="Name" aria-label={`Person ${i + 1} name`} autoFocus={!x.name && i === people.length - 1} />
+            <span className="amount-field compact"><span>£</span>
+              <input inputMode="decimal" value={x.amount} onChange={(e) => set(i, { amount: e.target.value })} aria-label={`What ${x.name || `person ${i + 1}`} owes`} placeholder="0.00" />
+            </span>
+            <button type="button" className="icon-btn" onClick={() => setPeople(people.filter((_, j) => j !== i))} disabled={x.paid > 0 || people.length <= 1}
+              aria-label={`Remove ${x.name || `person ${i + 1}`}`} title={x.paid > 0 ? 'They have paid you back already' : undefined}>
+              <Icon name="x" size={14} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="split-foot">
+        <button type="button" className="link-btn" onClick={() => setPeople([...people, { name: '', amount: '', paid: 0 }])}><Icon name="plus" size={14} /> Add a person</button>
+        <span className="spacer" />
+        <span className={`small ${total && r.owed && r.yours <= 0 ? 'tone-warn' : 'muted'}`}>
+          {!total ? 'Enter the total first'
+            : !r.owed ? 'Enter what each person owes'
+            : r.yours <= 0 ? 'Leave a share for yourself'
+            : `Your share: ${money(r.yours)}`}
+        </span>
+      </div>
+      <p className="muted tiny">Your spending drops when they pay you back, not before.</p>
+      {!anyPaid && <button type="button" className="link-btn split-link" onClick={onRemove}>Don't split with people</button>}
+    </div>
+  );
+}
 
 /** What's still to split, how many parts are blank (one may be, to take the rest), and whether any amount is invalid. */
 function splitTotals(parts: Part[], total: number | null) {
