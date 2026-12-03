@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, qs } from '../api.ts';
 import { money, monthLabel, pct, shortDate, amountsHidden, niceName } from '../format.ts';
-import { Badge, Bubble, Card, Empty, Field, Money, Segmented, Stat, useApp, useData, useFitRows, usePaged } from '../components/ui.tsx';
+import { Badge, Bubble, Card, Empty, Field, Money, Segmented, Stat, useApp, useData, useFitRows, usePaged, rowActivate } from '../components/ui.tsx';
 import { IncomeSpendBars } from '../components/charts.tsx';
 import { LineChart, Spark, StackedBars, Waterfall, useHidden } from '../components/viz.tsx';
 import { Icon, CatGlyph } from '../components/Icon.tsx';
@@ -96,14 +96,15 @@ function WeekTab({ week, onWeek }: { week: string | null; onWeek: (w: string | n
 
       <p className="week-lede">
         {data.count === 0 ? <>No spending recorded {data.current ? 'yet this week' : 'this week'}.</> : <>
-          {data.current ? "You've spent " : 'You spent '}<strong><Money value={data.spent} /></strong>{data.current ? ' so far this week' : ''}, {versus(data.spent, data.last.spent, lastLabel)}.
-          {data.typical && <> Day-to-day spending was <Money value={data.dayToDay} />, {versus(data.dayToDay, data.current ? Math.round(data.typical.dayToDay * data.elapsed / 7) : data.typical.dayToDay, data.current ? 'a typical week by now' : 'a typical week')}.</>}
+          {/* The totals are in the tiles below; the sentence says only how they compare. */}
+          {data.current ? "So far this week you've spent " : 'You spent '}{versus(data.spent, data.last.spent, lastLabel)}.
+          {data.typical && <> Day-to-day spending {data.current ? 'is' : 'was'} {versus(data.dayToDay, data.current ? Math.round(data.typical.dayToDay * data.elapsed / 7) : data.typical.dayToDay, data.current ? 'a typical week by now' : 'a typical week')}.</>}
         </>}
       </p>
 
       <div className="stats">
         <Stat label="Spent" value={<Money value={data.spent} />} sub={<>{money(data.last.spent)} {lastLabel}</>} />
-        <Stat label="Day-to-day" value={<Money value={data.dayToDay} />} sub={<>Everything except fixed costs{data.typical ? <> · typical week {money(data.typical.dayToDay)}</> : null}</>} />
+        <Stat label="Day-to-day" value={<Money value={data.dayToDay} />} sub={data.typical ? <>Typical week {money(data.typical.dayToDay)}</> : 'Everything except fixed costs'} />
         <Stat label="Bills and fixed costs" value={<Money value={data.fixed} />}
           sub={data.fixedOther > 0
             ? <>{data.fixedFromBills > 0 ? <><Money value={data.fixedFromBills} /> from bills · </> : null}<Money value={data.fixedOther} /> other fixed costs</>
@@ -123,10 +124,10 @@ function WeekTab({ week, onWeek }: { week: string | null; onWeek: (w: string | n
       <div className="grid-2-cards">
         <Card title="By category" pad={false} action={<span className="muted small">vs {data.current ? 'same days last week' : 'week before'}</span>}>
           {data.categories.length === 0 ? <p className="muted pad">No spending.</p> : (
-            <table className="report-table week-cats">
+            <div className="table-wrap"><table className="report-table week-cats">
               <tbody>
                 {data.categories.map((c) => (
-                  <tr key={String(c.categoryId)} className="clickable" onClick={() => navigate(`/transactions${qs({ from: range.from, to: data.upTo, month: 'all', categoryId: c.categoryId ?? undefined, uncategorised: c.categoryId == null ? 1 : undefined })}`)}>
+                  <tr key={String(c.categoryId)} className="clickable" onClick={() => navigate(`/transactions${qs({ from: range.from, to: data.upTo, month: 'all', categoryId: c.categoryId ?? undefined, uncategorised: c.categoryId == null ? 1 : undefined })}`)} {...rowActivate(() => navigate(`/transactions${qs({ from: range.from, to: data.upTo, month: 'all', categoryId: c.categoryId ?? undefined, uncategorised: c.categoryId == null ? 1 : undefined })}`))}>
                     <td>
                       <span className="row gap nowrap"><span className="dot" style={{ background: c.colour }} />{c.name}{c.fixed && <span className="tag">Fixed</span>}</span>
                       <span className="week-bar"><span style={{ width: `${(c.total / maxCat) * 100}%`, background: c.colour }} /><span className="prev" style={{ left: `${(c.previous / maxCat) * 100}%` }} title={`${money(c.previous)} ${data.current ? 'same days last week' : 'week before'}`} /></span>
@@ -136,7 +137,7 @@ function WeekTab({ week, onWeek }: { week: string | null; onWeek: (w: string | n
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
           <p className="muted small pad">The tick on each bar marks {data.current ? 'the same days last week' : 'the week before'}.</p>
         </Card>
@@ -160,7 +161,7 @@ function WeekTab({ week, onWeek }: { week: string | null; onWeek: (w: string | n
             {data.places.length === 0 ? <p className="muted">No spending.</p> : (
               <ul className="week-list">
                 {data.places.map((p) => (
-                  <li key={p.merchant} className="clickable" onClick={() => navigate(`/transactions${qs({ from: range.from, to: data.upTo, month: 'all', merchant: p.merchant })}`)}>
+                  <li key={p.merchant} className="clickable" onClick={() => navigate(`/transactions${qs({ from: range.from, to: data.upTo, month: 'all', merchant: p.merchant })}`)} {...rowActivate(() => navigate(`/transactions${qs({ from: range.from, to: data.upTo, month: 'all', merchant: p.merchant })}`))}>
                     <span className="dot" style={{ background: p.colour }} />
                     <span className="grow"><span className="ellipsis" title={p.label}>{p.label}</span><span className="week-bar thin"><span style={{ width: `${(p.total / maxPlace) * 100}%`, background: p.colour }} /></span></span>
                     <span className="num"><strong>{money(p.total)}</strong>{p.count > 1 && <div className="muted small">{p.count} times</div>}</span>
@@ -177,7 +178,7 @@ function WeekTab({ week, onWeek }: { week: string | null; onWeek: (w: string | n
           {data.biggest.length === 0 ? <p className="muted">No spending.</p> : (
             <ul className="week-list">
               {data.biggest.map((b) => (
-                <li key={b.id} className="clickable" onClick={() => navigate(`/transactions${qs({ from: b.date, to: b.date, month: 'all', merchant: b.merchant })}`)}>
+                <li key={b.id} className="clickable" onClick={() => navigate(`/transactions${qs({ from: b.date, to: b.date, month: 'all', merchant: b.merchant })}`)} {...rowActivate(() => navigate(`/transactions${qs({ from: b.date, to: b.date, month: 'all', merchant: b.merchant })}`))}>
                   <span className="dot" style={{ background: b.colour }} />
                   <span className="grow"><strong>{niceName(b.label)}</strong><div className="muted small">{weekday(b.date).slice(0, 3)} {dayMonth(b.date)} · {b.category}</div></span>
                   <strong className="num">{money(b.amount)}</strong>
@@ -322,7 +323,7 @@ function Explorer({ params, set }: { params: URLSearchParams; set: (x: Record<st
                 <StackedBars labels={data.months.map(shortMonth)} titles={data.months.map((m) => monthLabel(m))}
                   series={data.level === 'transactions' ? [{ key: 'all', label: data.crumbs[data.crumbs.length - 1].label, colour: data.category?.colour ?? '#2a78d6', values: data.monthTotals }] : data.series}
                   hidden={hidden} onToggle={toggle} height={260}
-                  reference={data.months.length > 1 ? { value: Math.round(visible.reduce((n, s) => n + s.total, 0) / data.months.length), label: `average ${money(Math.round(visibleTotal / data.months.length))}` } : undefined}
+                  reference={data.months.length > 1 ? { value: Math.round(visible.reduce((n, s) => n + s.total, 0) / data.months.length), label: visibleTotal === data.total ? 'average' : `average ${money(Math.round(visibleTotal / data.months.length))}` } : undefined}
                   onSegmentClick={data.level === 'transactions' ? undefined : (key) => drill(data.series.find((s) => s.key === key)?.drill ?? null)}
                   onBarClick={openMonth} barHint="Click to see these transactions" />
               </Card>
@@ -423,7 +424,7 @@ function CutBack({ open }: { open: (x: Record<string, string | number | null>) =
       <div className="grid-2-cards">
         {data.enoughHistory && (
           <Card title="Categories creeping up" pad={false} action={<span className="muted small">per month, {recentText} vs {beforeText}</span>}>
-            {data.risingCategories.length === 0 ? <p className="muted pad">Nothing has crept up noticeably. 👍</p> : (
+            {data.risingCategories.length === 0 ? <p className="muted pad">Nothing has crept up noticeably.</p> : (
               <ul className="cut-list">
                 {data.risingCategories.map((c) => (
                   <li key={c.categoryId}>
@@ -529,7 +530,7 @@ function Habits({ params, set }: { params: URLSearchParams; set: (x: Record<stri
                 series={[{ key: 'perDay', label: 'Average per day', colour: 'var(--spend)', values: data.weekday.map((d) => d.perDay) }]} legend={false} height={220} />
             </Card>
             <Card title="How big your spends are" pad={false}>
-              <table className="report-table sizes">
+              <div className="table-wrap"><table className="report-table sizes">
                 <thead><tr><th>Size</th><th>How many</th><th>How much in total</th></tr></thead>
                 <tbody>
                   {data.sizes.map((s) => (
@@ -540,16 +541,16 @@ function Habits({ params, set }: { params: URLSearchParams; set: (x: Record<stri
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
               <p className="muted small pad">Lots of small spends can add up to as much as a few big ones.</p>
             </Card>
           </div>
           <Card title="Where you go most" pad={false}>
-            <table className="report-table">
+            <div className="table-wrap"><table className="report-table">
               <thead><tr><th>Place</th><th className="hide-sm">Category</th><th className="num">Visits</th><th className="num">Per week</th><th className="num">Usual spend</th><th className="num">Total</th></tr></thead>
               <tbody>
                 {data.frequent.map((f) => (
-                  <tr key={f.merchant} className="clickable" onClick={() => set({ view: null, merchant: f.merchant, cat: null })}>
+                  <tr key={f.merchant} className="clickable" onClick={() => set({ view: null, merchant: f.merchant, cat: null })} {...rowActivate(() => set({ view: null, merchant: f.merchant, cat: null }))}>
                     <td><span className="row gap nowrap"><i className="key-box" style={{ background: f.colour }} /><span className="ellipsis">{f.label}</span></span></td>
                     <td className="muted hide-sm">{f.category}</td>
                     <td className="num">{f.visits}</td>
@@ -559,7 +560,7 @@ function Habits({ params, set }: { params: URLSearchParams; set: (x: Record<stri
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </Card>
         </div>
       )}
@@ -678,12 +679,12 @@ function CashFlow() {
               { key: 'fixed', label: 'Fixed: rent, bills, subscriptions, loans', colour: SERIES.bills.colour, values: f.map((x) => x.fixed) },
               { key: 'flexible', label: 'Flexible: everything else', colour: SERIES.spending.colour, values: f.map((x) => x.flexible) },
             ]}
-            reference={{ value: data.averages.spending, label: `average ${money(data.averages.spending)}` }} />
+            reference={{ value: data.averages.spending, label: 'average' }} />
         </Card>
         <Card title="Savings rate">
           <LineChart labels={labels} titles={titles} height={220} format={(n) => `${n.toFixed(0)}%`} axisFormat={(n) => `${n}%`} legend={false}
             series={[{ key: 'rate', label: 'Saved, as % of money in', colour: 'var(--saved)', values: f.map((x) => (x.savingsRate == null ? null : Math.round(x.savingsRate * 1000) / 10)) }]}
-            reference={data.savingsRate != null ? { value: Math.round(data.savingsRate * 100), label: `average ${pct(data.savingsRate)}` } : undefined} />
+            reference={data.savingsRate != null ? { value: Math.round(data.savingsRate * 100), label: 'average' } : undefined} />
         </Card>
       </div>
     </div>
@@ -767,7 +768,7 @@ function CompareTab() {
           </Card>
           <div className="grid-2-cards">
             <Card pad={false} title="By category">
-              <table className="report-table">
+              <div className="table-wrap"><table className="report-table">
                 <thead><tr><th>Category</th><th className="num">Now</th><th className="num">Before</th><th className="num">Difference</th></tr></thead>
                 <tbody>
                   {data.categories.slice(0, 15).map((c) => (
@@ -779,10 +780,10 @@ function CompareTab() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             </Card>
             <Card pad={false} title="Places that made the difference">
-              <table className="report-table">
+              <div className="table-wrap"><table className="report-table">
                 <thead><tr><th>Place</th><th className="num">Now</th><th className="num">Before</th><th className="num">Difference</th></tr></thead>
                 <tbody>
                   {data.places.map((p) => (
@@ -794,11 +795,11 @@ function CompareTab() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             </Card>
           </div>
           <Card pad={false} title="Totals">
-            <table className="report-table">
+            <div className="table-wrap"><table className="report-table">
               <thead><tr><th /><th className="num">{rangeText(a)}</th><th className="num">{rangeText(b)}</th><th className="num">Difference</th></tr></thead>
               <tbody>
                 <tr><td>Money in</td><td className="num"><Money value={data.a.income} /></td><td className="num"><Money value={data.b.income} /></td>{cell(data.a.income, data.b.income, true)}</tr>
@@ -806,7 +807,7 @@ function CompareTab() {
                 <tr><td>Saved and invested</td><td className="num"><Money value={data.a.saved} /></td><td className="num"><Money value={data.b.saved} /></td>{cell(data.a.saved, data.b.saved, true)}</tr>
                 <tr><td>Money in minus spending</td><td className="num"><Money value={data.a.net} /></td><td className="num"><Money value={data.b.net} /></td>{cell(data.a.net, data.b.net, true)}</tr>
               </tbody>
-            </table>
+            </table></div>
           </Card>
         </div>
       )}
@@ -895,7 +896,7 @@ function NetWorth() {
       </Card>
       <div className="grid-main">
         <Card title="What changed it" pad={false}>
-          <table className="report-table">
+          <div className="table-wrap"><table className="report-table">
             <thead><tr><th>Month</th><th className="num">Change</th><th className="num">Saved</th><th className="num">Investment growth</th><th className="num">Debt</th></tr></thead>
             <tbody>
               {[...data.changes].reverse().map((c) => (
@@ -908,12 +909,12 @@ function NetWorth() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           <p className="muted small" style={{ padding: '10px 20px 16px' }}>Debt: positive means you owe less than the month before.</p>
         </Card>
         <Card title="Milestones">
           {data.milestones.length === 0 ? <p className="muted small">They'll show here as you pass them: £10k, £25k, cards cleared…</p> : (
-            <ul className="insights">{data.milestones.map((m, i) => <li key={i}><span>🏁</span><span className="grow">{m.label}</span><span className="muted small">{monthLabel(m.month)}</span></li>)}</ul>
+            <ul className="insights">{data.milestones.map((m, i) => <li key={i}><span className="tone-good" style={{ display: "inline-flex" }}><Icon name="trending-up" size={15} /></span><span className="grow">{m.label}</span><span className="muted small">{monthLabel(m.month)}</span></li>)}</ul>
           )}
         </Card>
       </div>
@@ -1015,7 +1016,7 @@ function YearReview({ params, onChange }: { params: URLSearchParams; onChange: (
         <div><span className="muted small">Subscriptions</span><strong><Money value={data.subscriptions} /></strong><span className="muted small">Across the year</span></div>
         <div><span className="muted small">ISA paid in</span><strong><Money value={data.isa.paidIn} /></strong><span className="muted small">{kind === 'tax' ? `of the ${money(data.isa.allowance, { compact: true })} allowance` : 'Use the tax year view for the allowance'}</span></div>
         <div><span className="muted small">No-spend days</span><strong>{data.noSpendDays}</strong><span className="muted small">of {data.days} days</span></div>
-        <div><span className="muted small">Goals reached</span><strong>{data.goals.length}</strong><span className="muted small">{data.goals.map((g) => `${g.icon ?? '🎯'} ${g.name}`).join(', ') || 'None yet'}</span></div>
+        <div><span className="muted small">Goals reached</span><strong>{data.goals.length}</strong><span className="muted small">{data.goals.map((g) => g.name).join(', ') || 'None yet'}</span></div>
       </div>
       <p className="muted small print-only">Generated {new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}. Transfers between your own accounts and card repayments aren't counted as money in or out.</p>
     </div>
@@ -1035,7 +1036,7 @@ function BreakdownTable({ data, hidden, drill }: { data: any; hidden: Set<string
       <thead data-fit-head><tr><th>{data.level === 'category' ? 'Category' : data.level === 'subcategory' ? 'Subcategory' : 'Place'}</th><th className="num">Spent</th><th className="hide-sm">Share</th><th className="num hide-sm">Per month</th>{data.compared && <th className="num">Change</th>}<th className="hide-sm">Trend</th></tr></thead>
       <tbody>
         {rows.map((s) => (
-          <tr data-fit-row key={s.key} className={`${s.drill ? 'clickable' : ''} ${hidden.has(s.key) ? 'off' : ''}`} onClick={() => drill(s.drill)} tabIndex={s.drill ? 0 : -1} onKeyDown={(e) => { if (e.key === 'Enter') drill(s.drill); }}>
+          <tr data-fit-row key={s.key} className={`${s.drill ? 'clickable' : ''} ${hidden.has(s.key) ? 'off' : ''}`} onClick={() => drill(s.drill)} tabIndex={s.drill ? 0 : -1} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); drill(s.drill); } }}>
             <td><span className="row gap nowrap"><i className="key-box" style={{ background: s.colour }} /><CatGlyph icon={s.icon} /><span className="ellipsis" title={s.label}>{s.label}</span>{s.drill && <Icon name="chevron-right" size={14} />}</span></td>
             <td className="num strong"><Money value={s.total} /></td>
             <td className="hide-sm"><span className="share-bar"><span style={{ width: `${Math.round(s.share * 100)}%`, background: s.colour }} /></span><span className="muted small">{pct(s.share)}</span></td>

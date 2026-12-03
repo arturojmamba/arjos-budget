@@ -14,7 +14,7 @@ import { money, shortDate } from '../format.ts';
 type TabKey = 'profile' | 'appearance' | 'display' | 'lock' | 'notifications' | 'budgeting' | 'trading212' | 'data' | 'about' | 'whatsnew' | 'guide';
 const TABS: { key: TabKey; label: string; icon: string; hint: string }[] = [
   { key: 'profile', label: 'Profile', icon: 'heart', hint: 'Your name and picture' },
-  { key: 'appearance', label: 'Appearance', icon: 'sparkles', hint: 'Theme and colour' },
+  { key: 'appearance', label: 'Appearance', icon: 'sparkles', hint: 'Light or dark, and the accent colour' },
   { key: 'display', label: 'Numbers & privacy', icon: 'eye', hint: 'Pence, start page and hiding amounts' },
   { key: 'lock', label: 'Passcode', icon: 'lock', hint: 'Ask for a passcode when the app opens' },
   { key: 'notifications', label: 'Notifications', icon: 'bell', hint: 'Bills, payday, your week and budgets' },
@@ -324,12 +324,12 @@ function NotificationsCard() {
   const d = local ?? st.data;
   if (!meta.desktop) {
     return (
-      <Card title="Notifications">
+      <Card title="Reminders and alerts">
         <p className="muted">Notifications work in the desktop app, which can keep running in the background. In the browser version, nothing can reach you once the tab is closed.</p>
       </Card>
     );
   }
-  if (!d) return <Card title="Notifications"><p className="muted">Loading…</p></Card>;
+  if (!d) return <Card title="Reminders and alerts"><p className="muted">Loading…</p></Card>;
   const s = d.settings;
   const mac = d.platform === 'darwin';
   const appName = APP_NAME;
@@ -347,7 +347,7 @@ function NotificationsCard() {
   );
   return (
     <>
-      <Card title="Notifications" action={s.enabled ? <Badge tone="good"><Icon name="bell" size={12} /> On</Badge> : <Badge>Off</Badge>}>
+      <Card title="Reminders and alerts" action={s.enabled ? <Badge tone="good"><Icon name="bell" size={12} /> On</Badge> : <Badge>Off</Badge>}>
         <div className="pref-row">
           <div><strong>Send notifications</strong><span className="muted small">They arrive while {appName} is running, even with its window closed. If the computer was asleep, you get anything you missed when it wakes, once.</span></div>
           <Toggle checked={s.enabled} onChange={(v) => save({ enabled: v })} label="Send notifications" />
@@ -419,7 +419,7 @@ function ProfileCard() {
   }
   async function removePicture() { await api.put('/api/profile/avatar', { dataUrl: null }); refresh(); }
   return (
-    <Card title="Profile">
+    <Card title="Your details">
       <div className="profile-edit">
         <div className="stack" style={{ alignItems: 'center', gap: 8, flex: '0 0 auto', minWidth: 0 }}>
           <Avatar profile={{ ...meta.profile, name }} size={84} />
@@ -474,7 +474,7 @@ function AppearancePreview() {
   return (
     <div className="appearance-preview" aria-hidden="true">
       <div className="ap-card">
-        <div className="ap-row"><span className="ap-bubble">🛒</span><span>Groceries</span><span className="spacer" /><strong>{money(-4235)}</strong></div>
+        <div className="ap-row"><span className="ap-bubble"><Icon name="shopping-cart" size={16} /></span><span>Groceries</span><span className="spacer" /><strong>{money(-4235)}</strong></div>
         <div className="ap-bar"><span style={{ width: '62%' }} /></div>
         <div className="ap-row muted small"><span>{money(26000)} of {money(42000)} budget</span><span className="spacer" /><span className="tone-good">On track</span></div>
       </div>

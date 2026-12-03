@@ -71,7 +71,7 @@ export function T212Card() {
   if (!meta.trading212.configured && meta.desktop) return <T212KeyForm />;
   if (!meta.trading212.configured) {
     return (
-      <Card title="Trading 212">
+      <Card title="Connect your account">
         <p className="muted">To sync your ISA automatically, create a <code>.env</code> file in the app folder (next to <code>package.json</code>) with:</p>
         <pre className="code-block">T212_API_KEY=your-key{'\n'}T212_API_SECRET=your-secret</pre>
         <p className="muted small">Then restart the app. The app only ever reads from Trading 212. It never places, changes or cancels orders. The key stays in that file and is never stored in the database or shown here.</p>
@@ -83,7 +83,7 @@ export function T212Card() {
   const shared = errs.length >= 2 && errs.every((e) => e.message === errs[0].message) ? errs[0].message : null;
   const last = status?.endpoints.map((e) => e.lastTryAt).filter(Boolean).sort().pop() ?? null;
   return (
-    <Card title="Trading 212" action={
+    <Card title="Sync" action={
       <button className="btn btn-sm" onClick={() => sync()} disabled={!status || status.running || status.accountId === null}>
         <Icon name="refresh" size={14} /> {status?.running ? 'Syncing…' : 'Sync now'}
       </button>}>
@@ -146,7 +146,7 @@ function T212KeyForm({ onDone }: { onDone?: () => void }) {
     } catch (err: any) { toast(err.message, 'error'); } finally { setBusy(false); }
   }
   return (
-    <Card title="Trading 212">
+    <Card title="Connect your account">
       <p className="muted">To sync your ISA automatically, create an API key in the Trading 212 app (Settings → API) and paste it here. Give it read-only permissions: account data, portfolio, orders, history and pies. This app only ever reads from Trading 212. It never places, changes or cancels orders.</p>
       <form className="t212-key-form" onSubmit={save}>
         <Field label="API key"><input value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} /></Field>

@@ -345,7 +345,7 @@ function Rules() {
                     <span className="muted small">{r.matchType === 'contains' ? 'contains' : r.matchType.replace('_', ' ')}{r.accountName ? ` · ${r.accountName} only` : ''}</span>
                   </span>
                   <span className="rule-then">
-                    {r.categoryName ? <><span className="dot" style={{ background: r.categoryColour ?? '#94a3b8' }} /> {categories.find((c) => c.id === r.categoryId)?.icon ?? ''} {r.categoryName}</>
+                    {r.categoryName ? <><span className="dot" style={{ background: r.categoryColour ?? '#94a3b8' }} /> {r.categoryName}</>
                       : r.transferAccountName ? <>Transfer ⇄ {r.transferAccountName}</> : <span className="muted">No category</span>}
                     {r.renameTo && <span className="muted small"> · renamed “{r.renameTo}”</span>}
                   </span>

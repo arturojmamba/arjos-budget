@@ -1463,7 +1463,8 @@ button.viz-key:hover { background: var(--surface-2); color: var(--text); }
 .week-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .week-list li { display: flex; align-items: center; gap: 10px; font-size: 14px; min-width: 0; }
 .week-list li.clickable { cursor: pointer; border-radius: 8px; margin: -4px -6px; padding: 4px 6px; }
-.week-list li.clickable:hover { background: var(--surface-2); }
+.week-list li.clickable:hover, .week-list li.clickable:focus-visible { background: var(--surface-2); }
+.week-list li.clickable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .week-list .grow { flex: 1; min-width: 0; }
 .week-list .num { text-align: right; white-space: nowrap; }
 .week-icon { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: var(--surface-2); flex-shrink: 0; }
