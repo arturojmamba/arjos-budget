@@ -51,7 +51,7 @@ export const PRESETS: Preset[] = [
     label: 'Lloyds credit card',
     signature: ['date', 'date entered', 'reference', 'description', 'amount'],
     mapping: { date: 'Date', description: ['Description'], amount: 'Amount', invert: true, extra: ['Reference'] },
-    note: 'Purchases are shown as positive amounts in Lloyds card exports.',
+    note: 'Purchases are shown as positive amounts in this layout.',
   },
   {
     id: 'amex',
@@ -64,7 +64,7 @@ export const PRESETS: Preset[] = [
       invert: true,
       extra: ['Appears On Your Statement As', 'Category', 'Card Member'],
     },
-    note: 'Amex shows purchases as positive amounts and payments as negative.',
+    note: 'Purchases are shown as positive amounts and payments as negative in this layout.',
   },
   {
     id: 'starling',
@@ -83,14 +83,14 @@ export const PRESETS: Preset[] = [
     label: 'Santander current account',
     signature: ['date', 'type', 'merchant/description', 'debit/credit', 'balance'],
     mapping: { date: 'Date', description: ['Merchant/Description'], amount: 'Debit/Credit', balance: 'Balance', extra: ['Type'] },
-    note: 'Santander\'s Midata export: one signed money column and a line with the overdraft limit at the end, which is left out.',
+    note: 'One signed money column; the overdraft-limit line at the end is left out.',
   },
   {
     id: 'santander_xls',
     label: 'Santander current account (Excel)',
     signature: ['date', 'description', 'money in', 'money out', 'balance'],
     mapping: { date: 'Date', description: ['Description'], debit: 'Money Out', credit: 'Money In', balance: 'Balance' },
-    note: 'Santander\'s Excel download is a web page with a table in it; the rows are read from that.',
+    note: 'This Excel file is a web page with a table in it; the rows are read from that.',
   },
   {
     id: 'ofx',

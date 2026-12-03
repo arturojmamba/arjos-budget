@@ -47,6 +47,18 @@ const canRemember = (r: Row) => r.action === 'create' && r.suggestionSource !== 
 
 const merchantKey = (s: string) => s.toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
 
+/** The format picker offers file types only; bank layouts are recognised on their own. */
+const FORMAT_PRESETS = ['ofx', 'qif'];
+
+/** "CSV file", "OFX file"…: what was read, without naming the bank. */
+function fileKind(name: string, presetId: string | null): string {
+  if (presetId === 'ofx') return 'OFX file';
+  if (presetId === 'qif') return 'QIF file';
+  const ext = name.split('.').pop()?.toLowerCase();
+  const kind = ext === 'xls' || ext === 'xlsx' ? 'Excel file' : ext === 'ofx' || ext === 'qfx' ? 'OFX file' : ext === 'qif' ? 'QIF file' : 'CSV file';
+  return presetId === 'custom' ? `${kind}, columns matched by you` : kind;
+}
+
 export function Import() {
   const { meta, accounts, refresh, toast } = useApp();
   const [accountId, setAccountId] = useState<number | null>(null);
@@ -204,7 +216,7 @@ export function Import() {
               <Field label="File format">
                 <select value={presetId} onChange={(e) => setPresetId(e.target.value)}>
                   <option value="">Detect automatically</option>
-                  {meta.presets.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                  {meta.presets.filter((p) => FORMAT_PRESETS.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
                 </select>
               </Field>
             </div>
@@ -218,8 +230,8 @@ export function Import() {
               role="button" tabIndex={0} aria-label="Choose a statement file to import"
             >
               <Icon name="upload" size={28} />
-              <p><strong>Drop a statement here</strong> (CSV, OFX, QFX or QIF, or Santander's Excel download) or click to choose a file</p>
-              <p className="muted small">OFX and QIF files from any bank, and Lloyds, Amex, Chase, Starling and Santander CSVs, are read automatically. Other CSV layouts can be mapped by hand.</p>
+              <p><strong>Drop a statement here</strong> or click to choose a file</p>
+              <p className="muted small">CSV, Excel (.xls), OFX, QFX or QIF. If a CSV's columns aren't recognised, you match them once.</p>
               <input ref={inputRef} type="file" accept=".csv,.xls,.ofx,.qfx,.qif,text/csv,application/vnd.ms-excel,application/x-ofx,application/qif" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
             </div>
             {file && !accountId && <p className="form-error">Choose which account this file is for.</p>}
@@ -244,7 +256,7 @@ export function Import() {
               <div>
                 <h2 className="import-title"><Icon name="file" size={18} /> {file?.name}</h2>
                 <p className="muted small">
-                  {preview.presetLabel} → {account?.name}
+                  {fileKind(file?.name ?? '', preview.presetId)} → {account?.name}
                   {preview.dateRange && <> · {shortDate(preview.dateRange.from)} to {shortDate(preview.dateRange.to)}</>}
                   {' · '}{rows.length} rows
                 </p>
