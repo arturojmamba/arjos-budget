@@ -2,7 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { testDb } from './fixtures.ts';
 import { createTransaction, simpleToPostings } from '../server/ledger.ts';
-import { listAccounts, monthSummary, monthTotals } from '../server/queries.ts';
+import { listAccounts, monthSummary } from '../server/queries.ts';
+import { figures } from '../server/monthfigures.ts';
+
+/** A month's income and spending, from the month-figures module. */
+const monthTotals = (db: Parameters<typeof figures>[0], m: string) => { const f = figures(db, m); return { income: f.income, spending: f.spending }; };
 import { setValuation, taxYear, parseSummary, syncTrading212, investmentHistory } from '../server/investments.ts';
 import { todayIso, addDays } from '../server/dates.ts';
 import { previewImport } from '../server/importers/import.ts';

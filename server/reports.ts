@@ -9,7 +9,8 @@
 import { type DB } from './db.ts';
 import { ValidationError } from './money.ts';
 import { addMonths, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
-import { listAccounts, SAVED_SQL } from './queries.ts';
+import { listAccounts } from './queries.ts';
+import { figures, spanWhere, SAVED_SQL } from './monthfigures.ts';
 import { taxYear } from './investments.ts';
 import { merchantKey } from './merchant.ts';
 export { merchantKey };
@@ -18,12 +19,8 @@ export interface Range { from: string; to: string }
 
 export const monthEnd = (m: string) => `${m}-${String(daysInMonth(m)).padStart(2, '0')}`;
 
-/** SQL condition (on alias t) for a range, plus its parameters. */
-export function rangeWhere(r: Range): { sql: string; params: string[] } {
-  if (!isIsoDate(r.from) || !isIsoDate(r.to) || r.from > r.to) throw new ValidationError('Choose a valid date range');
-  const whole = r.from.endsWith('-01') && r.to === monthEnd(monthOf(r.to));
-  return whole ? { sql: 't.period BETWEEN ? AND ?', params: [monthOf(r.from), monthOf(r.to)] } : { sql: 't.date BETWEEN ? AND ?', params: [r.from, r.to] };
-}
+/** SQL condition (on alias t) for a range, plus its parameters: the month-figures rule (whole months by the month they count towards). */
+export const rangeWhere = (r: Range) => spanWhere(r);
 
 export function monthsIn(r: Range): string[] {
   const out: string[] = [];
@@ -33,16 +30,6 @@ export function monthsIn(r: Range): string[] {
 
 const TOP_JOIN = `LEFT JOIN categories c ON c.id = p.category_id LEFT JOIN categories top ON top.id = IFNULL(c.parent_id, c.id)`;
 
-export function totals(db: DB, r: Range) {
-  const w = rangeWhere(r);
-  const x = db.prepare(
-    `SELECT IFNULL(SUM(CASE WHEN t.kind = 'income' THEN p.amount END), 0) AS income,
-            IFNULL(SUM(CASE WHEN t.kind = 'expense' THEN -p.amount END), 0) AS spending
-     FROM postings p JOIN transactions t ON t.id = p.transaction_id WHERE ${w.sql}`,
-  ).get(...w.params) as { income: number; spending: number };
-  const saved = (db.prepare(`SELECT IFNULL(SUM(${SAVED_SQL}), 0) AS n FROM transactions t WHERE t.kind = 'transfer' AND ${w.sql}`).get(...w.params) as { n: number }).n;
-  return { income: x.income, spending: x.spending, saved, net: x.income - x.spending, savingsRate: x.income > 0 ? saved / x.income : null };
-}
 
 export function byCategory(db: DB, r: Range) {
   const w = rangeWhere(r);
@@ -91,7 +78,7 @@ export function trends(db: DB, months = 12, today = todayIso()) {
   });
   const flow = list.map((m) => {
     const r = { from: `${m}-01`, to: monthEnd(m) };
-    const t = totals(db, r);
+    const t = figures(db, r);
     const fixedSpend = byCategory(db, r).filter((c) => c.isFixed).reduce((s, c) => s + c.amount, 0);
     const loans = loanRepayments(db, r);
     return { month: m, ...t, fixed: fixedSpend + loans, flexible: Math.max(0, t.spending - fixedSpend), loanRepayments: loans };
@@ -127,7 +114,7 @@ export function merchants(db: DB, r: Range, limit = 40) {
     if (x.merchant.length < g.search.length) g.search = x.merchant;
     groups.set(key, g);
   }
-  const all = totals(db, r).spending;
+  const all = figures(db, r).spending;
   const list = [...groups.values()].sort((a, b) => b.total - a.total).slice(0, limit);
   return {
     range: r,
@@ -176,7 +163,7 @@ export function compare(db: DB, a: Range, b: Range) {
     const vb = cb.find((c) => c.categoryId === k.categoryId)?.amount ?? 0;
     return { ...k, a: va, b: vb, diff: va - vb, change: vb > 0 ? (va - vb) / vb : null };
   }).sort((x, y) => Math.abs(y.diff) - Math.abs(x.diff));
-  return { a: { range: a, ...totals(db, a) }, b: { range: b, ...totals(db, b) }, categories: rows };
+  return { a: { range: a, ...figures(db, a) }, b: { range: b, ...figures(db, b) }, categories: rows };
 }
 
 // ---------------------------------------------------------------------------
@@ -214,7 +201,7 @@ export function netWorthHistory(db: DB, months = 24, today = todayIso()) {
     return {
       month: p.month,
       change: p.netWorth - prev.netWorth,
-      saved: totals(db, r).saved,
+      saved: figures(db, r).saved,
       growth: (p.investments - prev.investments) - invested,
       debtPaid: (p.debts - prev.debts),
     };
@@ -241,13 +228,13 @@ export function yearRange(kind: 'calendar' | 'tax', year: number): Range & { lab
 
 export function yearReview(db: DB, kind: 'calendar' | 'tax', year: number, today = todayIso()) {
   const r = yearRange(kind, year);
-  const t = totals(db, r);
+  const t = figures(db, r);
   const cats = byCategory(db, r);
   const w = rangeWhere(r);
   const months = monthsIn(r);
   const monthly = months.map((m) => {
     const mr = { from: m === monthOf(r.from) ? r.from : `${m}-01`, to: m === monthOf(r.to) ? r.to : monthEnd(m) };
-    const x = totals(db, mr);
+    const x = figures(db, mr);
     return { month: m, income: x.income, spending: x.spending, saved: x.saved };
   });
   const biggest = db.prepare(

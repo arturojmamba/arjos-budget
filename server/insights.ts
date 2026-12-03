@@ -14,7 +14,8 @@
 import { type DB } from './db.ts';
 import { ValidationError } from './money.ts';
 import { addDays, addMonths, daysBetween, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
-import { type Range, byCategory, compare, merchantKey, monthEnd, monthsIn, rangeWhere, totals, trends } from './reports.ts';
+import { type Range, byCategory, compare, merchantKey, monthEnd, monthsIn, rangeWhere, trends } from './reports.ts';
+import { figures } from './monthfigures.ts';
 import { listRecurring, occurrences } from './recurring.ts';
 import { budgetView, budgetCategoryIds, listBudgets } from './budgets.ts';
 
@@ -400,8 +401,8 @@ export function payday(db: DB, today = todayIso(), lookback = 6) {
     return Array.from({ length: 32 }, (_, d) => Math.round(sum(curves.map((c) => c[Math.min(d, c.length - 1)])) / curves.length));
   };
   const todayDay = Number(today.slice(8, 10));
-  const income = past.length ? Math.round(sum(past.map((p) => totals(db, { from: `${p}-01`, to: monthEnd(p) }).income)) / past.length) : 0;
-  const thisIncome = totals(db, { from: `${cur}-01`, to: monthEnd(cur) }).income;
+  const income = past.length ? Math.round(sum(past.map((p) => figures(db, { from: `${p}-01`, to: monthEnd(p) }).income)) / past.length) : 0;
+  const thisIncome = figures(db, { from: `${cur}-01`, to: monthEnd(cur) }).income;
   const build = (flex: boolean) => {
     const usual = avgCurve(flex);
     const now = curve(cur, flex).slice(0, todayDay + 1);
@@ -486,7 +487,7 @@ export function weekly(db: DB, week?: string | null, today = todayIso()) {
         dayToDay: Math.round(dayToDay(hist.filter((r) => r.date >= addDays(from, -7 * weeksOfHistory))) / weeksOfHistory), weeks: weeksOfHistory }
     : null;
 
-  const t = totals(db, { from, to: upTo });
+  const t = figures(db, { from, to: upTo });
 
   // Days, stacked by category (top 6 + the rest), as on the spending explorer.
   const catTotals = new Map<string, { id: number | null; name: string; colour: string; icon: string | null; fixed: boolean; total: number; count: number }>();

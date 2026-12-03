@@ -12,12 +12,13 @@
  * Each Trading 212 deposit is also paired with the bank transfer that paid for it,
  * so money moved from savings (a savings account) shows as such and gaps stand out.
  */
+import { SAVINGS_TYPES } from './monthfigures.ts';
 import { type DB } from './db.ts';
 import { addDays, daysBetween, monthOf, addMonths, todayIso } from './dates.ts';
 import { taxYear, ISA_ALLOWANCE } from './investments.ts';
 import { contributions, earlierYearTransfers, isFlexibleIsa } from './contributions.ts';
 
-const SAVINGS_TYPES = new Set(['savings', 'pot', 'investment']);
+const SAVINGS = new Set(SAVINGS_TYPES);
 const MATCH_DAYS = 5;
 
 interface T212Event { date: string; type: string; amount: number; reference: string; earlierYear?: boolean }
@@ -111,7 +112,7 @@ export function matchDeposits(events: T212Event[], bank: BankMove[]) {
     const hit = cands[0];
     if (hit) {
       hit.used = true;
-      matched.push({ date: e.date, bankDate: hit.date, amount: e.amount, type: e.type, from: hit.account, fromSavings: !!hit.accountType && SAVINGS_TYPES.has(hit.accountType) && e.amount > 0, lagDays: daysBetween(hit.date, e.date) });
+      matched.push({ date: e.date, bankDate: hit.date, amount: e.amount, type: e.type, from: hit.account, fromSavings: !!hit.accountType && SAVINGS.has(hit.accountType) && e.amount > 0, lagDays: daysBetween(hit.date, e.date) });
     } else {
       t212Only.push({
         date: e.date, amount: e.amount, type: e.type, reference: e.reference, earlierYear: !!e.earlierYear,

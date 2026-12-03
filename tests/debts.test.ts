@@ -4,7 +4,10 @@ import { testDb } from './fixtures.ts';
 import { createTransaction, simpleToPostings } from '../server/ledger.ts';
 import { simulate, minimumDue, monthlyInterest, upsertDebt, createDebt, listDebts, debtPlan, addRepaymentToBills, linkCandidates, linkToDebt, uncountedRepayments, reviewRepayments, debtTimeline, archiveDebt, type SimDebt } from '../server/debts.ts';
 import { monthPlan } from '../server/plan.ts';
-import { monthTotals } from '../server/queries.ts';
+import { figures } from '../server/monthfigures.ts';
+
+/** A month's income and spending, from the month-figures module. */
+const monthTotals = (db: Parameters<typeof figures>[0], m: string) => { const f = figures(db, m); return { income: f.income, spending: f.spending }; };
 import { updateAccount } from '../server/admin.ts';
 
 const card = (over: Partial<SimDebt> = {}): SimDebt => ({

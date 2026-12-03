@@ -5,6 +5,7 @@ import { isLiability, LIABILITY_TYPES } from './ledger.ts';
 import { addMonths, monthOf, todayIso, daysInMonth } from './dates.ts';
 import { parseMoney } from './money.ts';
 import { merchantKey } from './merchant.ts';
+import { figures, SAVED_SQL } from './monthfigures.ts';
 
 export interface AccountView {
   id: number;
@@ -190,23 +191,6 @@ export interface TransactionView {
 }
 
 export interface MonthGroupTotals { month: string; count: number; in: number; out: number; saved: number }
-
-/** Accounts where money counts as saved: savings, pots and investments (savings accounts, pots, ISAs). */
-export const SAVINGS_TYPES = ['savings', 'pot', 'investment'];
-const SAV = SAVINGS_TYPES.map((t) => `'${t}'`).join(',');
-/**
- * Money saved by a transfer: what goes from an everyday account into savings counts as saved,
- * and what comes back out counts against it. Moving between two savings accounts (savings → ISA) is neither.
- */
-export const SAVED_SQL = `(SELECT IFNULL(SUM(CASE WHEN a.type IN (${SAV}) THEN p.amount ELSE 0 END), 0)
-  FROM postings p JOIN accounts a ON a.id = p.account_id WHERE p.transaction_id = t.id)
-  * (t.kind = 'transfer' AND EXISTS (SELECT 1 FROM postings p2 JOIN accounts a2 ON a2.id = p2.account_id
-       WHERE p2.transaction_id = t.id AND a2.type NOT IN (${SAV})))`;
-
-/** Net amount saved in a month (by the month a transaction counts towards). */
-export function savedIn(db: DB, month: string): number {
-  return (db.prepare(`SELECT IFNULL(SUM(${SAVED_SQL}), 0) AS n FROM transactions t WHERE t.kind = 'transfer' AND t.period = ?`).get(month) as { n: number }).n;
-}
 
 export function listTransactions(db: DB, f: TransactionFilters): {
   items: TransactionView[]; total: number; totals: { in: number; out: number; moved: number };
@@ -406,17 +390,6 @@ function incomeByCategory(db: DB, month: string): CategoryTotal[] {
   return rows.map((r) => ({ categoryId: r.id, name: r.name ?? 'Uncategorised', colour: r.colour ?? '#94a3b8', isFixed: false, amount: r.amount }));
 }
 
-export function monthTotals(db: DB, month: string): { income: number; spending: number } {
-  const r = db
-    .prepare(
-      `SELECT IFNULL(SUM(CASE WHEN t.kind = 'income' THEN p.amount END), 0) AS income,
-              IFNULL(SUM(CASE WHEN t.kind = 'expense' THEN -p.amount END), 0) AS spending
-       FROM postings p JOIN transactions t ON t.id = p.transaction_id WHERE t.period = ?`,
-    )
-    .get(month) as { income: number; spending: number };
-  return { income: r.income, spending: r.spending };
-}
-
 /** Spending for one month, for the category breakdown (which can step through months on its own). */
 export function monthSpending(db: DB, month: string) {
   const byCategory = spendingByCategory(db, month);
@@ -455,11 +428,11 @@ function pace(db: DB, month: string, today: string) {
        WHERE t.kind = 'expense' AND t.period = ? AND t.date <= ?`,
     )
     .get(m, `${m}-${String(upTo).padStart(2, '0')}`) as { v: number }).v;
-  return { day, daysInMonth: dim, isCurrent, spentToDate: q(month, day), lastMonthToDate: q(prev, prevDay), lastMonthTotal: monthTotals(db, prev).spending };
+  return { day, daysInMonth: dim, isCurrent, spentToDate: q(month, day), lastMonthToDate: q(prev, prevDay), lastMonthTotal: figures(db, prev).spending };
 }
 
 export function monthSummary(db: DB, month: string) {
-  const { income, spending } = monthTotals(db, month);
+  const { income, spending } = figures(db, month);
   const byCategory = spendingByCategory(db, month);
   const incomeCats = incomeByCategory(db, month);
   const fixed = byCategory.filter((c) => c.isFixed).reduce((s, c) => s + c.amount, 0);
@@ -485,7 +458,8 @@ export function monthSummary(db: DB, month: string) {
   const history = [] as { month: string; income: number; spending: number; saved: number }[];
   for (let i = 5; i >= 0; i--) {
     const m = addMonths(month, -i);
-    history.push({ month: m, ...monthTotals(db, m), saved: savedIn(db, m) });
+    const f = figures(db, m);
+    history.push({ month: m, income: f.income, spending: f.spending, saved: f.saved });
   }
 
   const daily = db

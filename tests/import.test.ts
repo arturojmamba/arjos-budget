@@ -4,7 +4,11 @@ import { testDb } from './fixtures.ts';
 import { createTransaction, updateTransaction, simpleToPostings } from '../server/ledger.ts';
 import { previewImport, commitImport, undoImport, listSkipped, restoreSkipped, dismissSkipped } from '../server/importers/import.ts';
 import { parseCsv, parseHtmlTable } from '../server/importers/csv.ts';
-import { listAccounts, monthTotals, listTransactions } from '../server/queries.ts';
+import { listAccounts, listTransactions } from '../server/queries.ts';
+import { figures } from '../server/monthfigures.ts';
+
+/** A month's income and spending, from the month-figures module. */
+const monthTotals = (db: Parameters<typeof figures>[0], m: string) => { const f = figures(db, m); return { income: f.income, spending: f.spending }; };
 
 function setup() {
   const db = testDb();

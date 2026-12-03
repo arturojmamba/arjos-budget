@@ -12,7 +12,6 @@ import { ValidationError, assertPence } from './money.ts';
 import { addDays, addMonths, daysBetween, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
 import { lastWorkingDay } from './calendar.ts';
 import { createTransaction, normaliseMerchant, simpleToPostings, isLiability } from './ledger.ts';
-import { monthTotals } from './queries.ts';
 import { listShares, shareCycles } from './shares.ts';
 import { syncBillShares, dropBillShare } from './owed.ts';
 

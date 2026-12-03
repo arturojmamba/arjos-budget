@@ -15,7 +15,7 @@
 import { type DB } from './db.ts';
 import { addDays, addMonths, daysInMonth, todayIso } from './dates.ts';
 import { occurrences, monthlyEquivalent, type Occurrence, type RecurringType, type Frequency } from './recurring.ts';
-import { monthTotals, savedIn, SAVINGS_TYPES } from './queries.ts';
+import { figures, SAVINGS_TYPES } from './monthfigures.ts';
 
 const SAV = SAVINGS_TYPES.map((t) => `'${t}'`).join(',');
 import { isLiability } from './ledger.ts';
@@ -128,12 +128,11 @@ export function plan(db: DB, month: string, today = todayIso()) {
   }
   const savings = series(savingItems);
   // What you actually saved this month, the same figure as Transactions and Reports (new money in, less any taken back out).
-  const saved = savedIn(db, month);
+  const { saved, spending, income: actualIncome } = figures(db, month);
 
   // Income: expected pay plus anything unplanned that arrived.
   const incomeExpected = income.reduce((n, o) => n + gross(o), 0);
   const incomeReceived = income.filter((o) => o.status === 'paid').reduce((n, o) => n + gross(o), 0);
-  const { spending, income: actualIncome } = monthTotals(db, month);
   const unplannedIncome = Math.max(0, actualIncome - incomeReceived);
   const totalIncome = incomeExpected + unplannedIncome;
   const aboveUsual = income.filter((o) => o.status === 'paid' && o.paidAmount != null).reduce((s, o) => s + Math.max(0, o.paidAmount! - o.expected), 0);

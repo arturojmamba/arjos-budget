@@ -20,7 +20,7 @@ import { listBudgets } from './budgets.ts';
 import { listGoals } from './goals.ts';
 import { listDebts } from './debts.ts';
 import { healthChecks } from './health.ts';
-import { totals } from './reports.ts';
+import { figures } from './monthfigures.ts';
 import { budgetRecord } from './insights.ts';
 
 export const STEPS = ['pay', 'close', 'plan', 'moves', 'budgets'] as const;
@@ -78,7 +78,7 @@ export function payday(db: DB, cycleIn?: string | null, today = todayIso()) {
   const payAmount = pay.actual ?? pay.expected ?? 0;
 
   // 2. Close last month
-  const t = totals(db, { from: `${closing}-01`, to: `${closing}-${String(daysInMonth(closing)).padStart(2, '0')}` });
+  const t = figures(db, { from: `${closing}-01`, to: `${closing}-${String(daysInMonth(closing)).padStart(2, '0')}` });
   const closeBudgets = listBudgets(db, closing, today).budgets.filter((b: any) => b.kind === 'spending').map((b: any) => ({
     id: b.id, name: b.name, icon: b.icon, colour: b.colour, limit: b.available, spent: b.spent, over: b.spent > b.available,
   }));
@@ -224,7 +224,7 @@ export function paydayLogs(db: DB, today = todayIso()) {
   return rows.map((r) => {
     const s = JSON.parse(r.snapshot);
     const end = `${r.period}-${String(daysInMonth(r.period)).padStart(2, '0')}`;
-    const t = totals(db, { from: `${r.period}-01`, to: end });
+    const t = figures(db, { from: `${r.period}-01`, to: end });
     return {
       cycle: r.cycle, period: r.period, completedAt: r.completed_at, inProgress: end >= today,
       planned: s, actual: { income: t.income, spending: t.spending, saved: t.saved, left: t.income - t.spending - t.saved },

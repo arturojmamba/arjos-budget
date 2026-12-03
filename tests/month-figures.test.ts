@@ -1,0 +1,83 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { testDb } from './fixtures.ts';
+import { createTransaction, simpleToPostings } from '../server/ledger.ts';
+import { figures } from '../server/monthfigures.ts';
+import { monthSummary, listTransactions } from '../server/queries.ts';
+import { trends, byCategory } from '../server/reports.ts';
+import { plan } from '../server/plan.ts';
+import { payday } from '../server/payday.ts';
+import { setOwed, linkPayback } from '../server/owed.ts';
+import { getTransaction } from '../server/queries.ts';
+
+/**
+ * ADR 0001: every screen agrees on a month's figures. One November with the awkward cases: pay that
+ * lands in October but counts in November, a pay-back that arrives in December for a November
+ * payment, a refund, a split, money saved, moved between savings and taken back out, a card repayment.
+ */
+function november() {
+  const db = testDb();
+  const acc = (n: string) => (db.prepare('SELECT id FROM accounts WHERE name = ?').get(n) as { id: number }).id;
+  const cat = (n: string, kind = 'expense') => (db.prepare('SELECT id FROM categories WHERE name = ? AND kind = ?').get(n, kind) as { id: number }).id;
+  const current = acc('Northbank Current');
+  const card = acc('Crest Card 1');
+  const savings = (db.prepare("SELECT id FROM accounts WHERE type = 'savings' LIMIT 1").get() as { id: number }).id;
+  const isa = (db.prepare("SELECT id FROM accounts WHERE type IN ('investment', 'pot') LIMIT 1").get() as { id: number }).id;
+  const salary = (db.prepare("SELECT id FROM categories WHERE kind = 'income' LIMIT 1").get() as { id: number }).id;
+  const add = (x: Parameters<typeof simpleToPostings>[0] & { period?: string }) => createTransaction(db, { ...simpleToPostings(x), period: x.period });
+  add({ kind: 'income', date: '2026-10-30', description: 'PAY', accountId: current, amount: 300000, categoryId: salary, period: '2026-11' });
+  add({ kind: 'income', date: '2026-11-30', description: 'PAY', accountId: current, amount: 300000, categoryId: salary, period: '2026-12' });
+  const meal = add({ kind: 'expense', date: '2026-11-20', description: 'Pizza place', accountId: current, amount: 6000, categoryId: cat('Eating Out') });
+  add({ kind: 'expense', date: '2026-11-03', description: 'Basketco', accountId: card, amount: 8250, categoryId: cat('Groceries') });
+  add({ kind: 'expense', refund: true, date: '2026-11-09', description: 'Basketco refund', accountId: card, amount: 1250, categoryId: cat('Groceries') });
+  createTransaction(db, { date: '2026-11-12', description: 'Shop', kind: 'expense', postings: [
+    { accountId: current, amount: -3000, categoryId: cat('Groceries') }, { accountId: current, amount: -2000, categoryId: cat('Shopping') }] });
+  add({ kind: 'transfer', date: '2026-11-01', description: 'To savings', accountId: current, toAccountId: savings, amount: 50000 });
+  add({ kind: 'transfer', date: '2026-11-15', description: 'Savings to ISA', accountId: savings, toAccountId: isa, amount: 20000 });
+  add({ kind: 'transfer', date: '2026-11-25', description: 'Back out', accountId: savings, toAccountId: current, amount: 10000 });
+  add({ kind: 'transfer', date: '2026-11-28', description: 'Card repayment', accountId: current, toAccountId: card, amount: 8250 });
+  setOwed(db, meal, [{ name: 'Sam', amount: 2000 }]);
+  const back = add({ kind: 'income', date: '2026-12-02', description: 'SAM', accountId: current, amount: 2000, categoryId: null });
+  linkPayback(db, getTransaction(db, meal)!.owed[0].id, back);
+  return db;
+}
+
+test('month figures: November counts what counts towards November', () => {
+  const db = november();
+  const f = figures(db, '2026-11');
+  assert.equal(f.income, 300000, 'October 30th pay counts in November; November 30th pay in December');
+  assert.equal(f.spending, 6000 - 2000 + 8250 - 1250 + 5000, 'net of the refund and of Sam\'s December pay-back');
+  assert.equal(f.saved, 50000 - 10000, 'savings to ISA is neither; taking it back out counts against');
+  assert.deepEqual(figures(db, { from: '2026-11-01', to: '2026-11-30' }), f, 'a whole-month range is the month');
+});
+
+test('month figures: every screen gives the same November', () => {
+  const db = november();
+  const f = figures(db, '2026-11');
+  const pick = (x: { income: number; spending: number; saved: number }) => ({ income: x.income, spending: x.spending, saved: x.saved });
+
+  // Overview.
+  const s = monthSummary(db, '2026-11');
+  assert.deepEqual(pick(s), pick(f), 'Overview');
+  assert.deepEqual(pick(monthSummary(db, '2026-12').history.find((h) => h.month === '2026-11')!), pick(f), 'Overview history');
+
+  // Reports: the month's flow and its categories.
+  const flow = trends(db, 3, '2026-12-10').flow.find((x) => x.month === '2026-11')!;
+  assert.deepEqual(pick(flow), pick(f), 'Reports flow');
+  assert.equal(byCategory(db, { from: '2026-11-01', to: '2026-11-30' }).reduce((n, c) => n + c.amount, 0), f.spending, 'Reports categories add up');
+
+  // Plan: Saved, and the spending behind Free to spend.
+  const p = plan(db, '2026-11', '2026-12-10');
+  assert.equal(p.savings.saved, f.saved, 'Plan saved');
+  assert.equal(p.spending.everyday, f.spending, 'no bills set up: everyday spending is all spending');
+
+  // Payday closing November.
+  const close = payday(db, '2026-11-30', '2026-12-10').close;
+  assert.equal(close.month, '2026-11');
+  assert.deepEqual(pick(close), pick(f), 'Payday close');
+
+  // Transactions, filtered to what counts towards November (the Bills and Overview links).
+  const t = listTransactions(db, { period: '2026-11', limit: 1 });
+  assert.equal(t.totals.in, f.income, 'Transactions in');
+  assert.equal(t.totals.out, f.spending, 'Transactions out');
+});

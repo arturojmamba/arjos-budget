@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import { openDb, setSetting } from '../server/db.ts';
 import { testDb } from './fixtures.ts';
 import { createTransaction, simpleToPostings, updateTransaction, deleteTransaction, mergeIntoTransfer } from '../server/ledger.ts';
-import { listAccounts, monthSummary, monthTotals, listTransactions, savedIn } from '../server/queries.ts';
+import { listAccounts, monthSummary, listTransactions } from '../server/queries.ts';
+import { figures } from '../server/monthfigures.ts';
+
+/** A month's income and spending, from the month-figures module. */
+const monthTotals = (db: Parameters<typeof figures>[0], m: string) => { const f = figures(db, m); return { income: f.income, spending: f.spending }; };
 import { parseMoney, formatPence } from '../server/money.ts';
 import { createAccount, updateAccount, createCategory, deleteCategory } from '../server/admin.ts';
 
@@ -192,7 +196,7 @@ test('money moved into savings and investments counts as saved; moves between th
   move('2026-06-04', 10000, harbour, t212); // savings to savings: not new saving
   move('2026-06-05', 2500, harbour, northbank); // taken back out
   move('2026-06-06', 4000, northbank, acc('Northbank Credit Card')); // card repayment: not saving
-  assert.equal(savedIn(db, '2026-06'), 35000);
+  assert.equal(figures(db, '2026-06').saved, 35000);
   const r = listTransactions(db, { month: '2026-06', kind: 'saving' });
   assert.equal(r.total, 3);
   assert.equal(r.byMonth[0].saved, 35000);
