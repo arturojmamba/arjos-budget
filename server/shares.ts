@@ -11,12 +11,13 @@
  */
 import { type DB, tx } from './db.ts';
 import { refile } from './ledger.ts';
+import { syncBillShares, dropBillShare } from './owed.ts';
 import { ValidationError, assertPence } from './money.ts';
 import { addDays, daysBetween, todayIso } from './dates.ts';
 import { dueDates, type RecurringRow } from './recurring.ts';
 
 export interface ShareRow { id: number; recurring_id: number; name: string; match_pattern: string | null; amount: number; account_id: number | null; sort_order: number }
-export interface ShareInput { name: string; matchPattern?: string | null; amount: number; accountId?: number | null }
+export interface ShareInput { id?: number | null; name: string; matchPattern?: string | null; amount: number; accountId?: number | null }
 
 const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 
@@ -59,15 +60,26 @@ export function saveShares(db: DB, recurringId: number, input: ShareInput[], opt
     const amount = assertPence(s.amount, 'Amount');
     if (amount <= 0) throw new ValidationError(`Enter how much ${s.name.trim()} pays you`);
     if (s.accountId != null && !db.prepare('SELECT 1 FROM accounts WHERE id = ?').get(s.accountId)) throw new ValidationError('Account not found');
-    return { name: s.name.trim(), match_pattern: s.matchPattern?.trim() || null, amount, account_id: s.accountId ?? null, sort_order: i };
+    return { id: s.id ?? null, name: s.name.trim(), match_pattern: s.matchPattern?.trim() || null, amount, account_id: s.accountId ?? null, sort_order: i };
   });
   const total = clean.reduce((n, s) => n + s.amount, 0);
   if (total > r.amount) throw new ValidationError('Other people pay back more than the bill costs. Check the amounts.');
 
   return tx(db, () => {
-    db.prepare('DELETE FROM recurring_shares WHERE recurring_id = ?').run(recurringId);
+    // Kept by id, so what each person is owed on past cycles stays theirs.
+    const before = listShares(db, recurringId);
+    for (const old of before) {
+      if (clean.some((s) => s.id === old.id)) continue;
+      dropBillShare(db, old.id);
+      db.prepare('DELETE FROM recurring_shares WHERE id = ?').run(old.id);
+    }
     const ins = db.prepare('INSERT INTO recurring_shares (recurring_id, name, match_pattern, amount, account_id, sort_order) VALUES (?, ?, ?, ?, ?, ?)');
-    for (const s of clean) ins.run(recurringId, s.name, s.match_pattern, s.amount, s.account_id, s.sort_order);
+    const upd = db.prepare('UPDATE recurring_shares SET name = ?, match_pattern = ?, amount = ?, account_id = ?, sort_order = ? WHERE id = ?');
+    for (const s of clean) {
+      if (s.id && before.some((b) => b.id === s.id)) upd.run(s.name, s.match_pattern, s.amount, s.account_id, s.sort_order, s.id);
+      else ins.run(recurringId, s.name, s.match_pattern, s.amount, s.account_id, s.sort_order);
+    }
+    syncBillShares(db, recurringId);
     let recategorised = 0;
     if (opts.applyToPast && r.category_id && clean.length) {
       const shares = listShares(db, recurringId);

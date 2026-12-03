@@ -30,7 +30,7 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
   const [notes, setNotes] = useState(item?.notes ?? '');
   const [active, setActive] = useState(item?.active ?? true);
   const [tab, setTab] = useState<'details' | 'history'>('details');
-  const [shares, setShares] = useState<ShareDraft[]>((item?.shares ?? []).map((x) => ({ name: x.name, amount: penceToInput(x.amount), accountId: x.accountId, matchPattern: x.matchPattern ?? '' })));
+  const [shares, setShares] = useState<ShareDraft[]>((item?.shares ?? []).map((x) => ({ id: x.id, name: x.name, amount: penceToInput(x.amount), accountId: x.accountId, matchPattern: x.matchPattern ?? '' })));
   const [applyToPast, setApplyToPast] = useState(!item?.shares.length);
   const shareable = type === 'bill' || type === 'subscription';
   const [error, setError] = useState<string | null>(null);
@@ -64,14 +64,14 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
       transferAccountId: type === 'saving' ? transferAccountId : null,
       matchPattern: matchPattern.trim() || null, notes: notes.trim() || null, active,
     };
-    const shareBody: { name: string; amount: number; accountId: number | null; matchPattern: string | null }[] = [];
+    const shareBody: { id?: number; name: string; amount: number; accountId: number | null; matchPattern: string | null }[] = [];
     if (shareable) {
       for (const sh of shares) {
         if (!sh.name.trim() && !sh.amount.trim()) continue;
         const p = parseAmount(sh.amount);
         if (!sh.name.trim()) return setError('Each person who pays you back needs a name');
         if (!p || p <= 0) return setError(`Enter how much ${sh.name.trim()} pays you`);
-        shareBody.push({ name: sh.name.trim(), amount: p, accountId: sh.accountId, matchPattern: sh.matchPattern.trim() || null });
+        shareBody.push({ id: sh.id, name: sh.name.trim(), amount: p, accountId: sh.accountId, matchPattern: sh.matchPattern.trim() || null });
       }
       if (shareBody.reduce((n, x) => n + x.amount, 0) > pence) return setError('Other people pay back more than it costs. Check the amounts.');
     }
@@ -189,7 +189,7 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
   );
 }
 
-interface ShareDraft { name: string; amount: string; accountId: number | null; matchPattern: string }
+interface ShareDraft { id?: number; name: string; amount: string; accountId: number | null; matchPattern: string }
 
 /** People who pay you back for their part of this bill. */
 function SharedWith({ shares, setShares, total, applyToPast, setApplyToPast, hadShares, categoryName }: {

@@ -9,6 +9,7 @@
  * Coil finds these pairs and you confirm each: the bank's row is kept (it's the real money leaving),
  * moved to the card whose statement shows the payment, and the card's copy is removed.
  */
+import { syncBillShares } from './owed.ts';
 import type { DB } from './db.ts';
 import { tx } from './db.ts';
 import { ValidationError } from './money.ts';
@@ -83,6 +84,7 @@ export function mergeDoubledPayment(db: DB, keepId: number, dropId: number) {
     // The kept payment's card side goes to the card that was paid, carrying the card statement's fingerprint.
     const side = db.prepare('SELECT id FROM postings WHERE transaction_id = ? AND amount > 0 AND import_hash IS NULL').get(keepId) as { id: number } | undefined;
     if (side) movePosting(db, side.id, pair.paidToId, { importHash: drop.import_hash, bankDescription: drop.bank_description });
+    syncBillShares(db);
   });
 }
 

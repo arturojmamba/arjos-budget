@@ -1,0 +1,81 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { testDb } from './fixtures.ts';
+import { createTransaction, simpleToPostings, deleteTransaction } from '../server/ledger.ts';
+import { getTransaction } from '../server/queries.ts';
+import { createRecurring, setPayment, deleteRecurring } from '../server/recurring.ts';
+import { saveShares, listShares } from '../server/shares.ts';
+import { setOwed, linkPayback } from '../server/owed.ts';
+import { todayIso, addDays } from '../server/dates.ts';
+
+function setup() {
+  const db = testDb();
+  const acc = (db.prepare("SELECT id FROM accounts WHERE name = 'Northbank Current'").get() as { id: number }).id;
+  const cat = (n: string) => (db.prepare("SELECT id FROM categories WHERE name = ? AND kind = 'expense'").get(n) as { id: number }).id;
+  const due = addDays(todayIso(), -3);
+  const bill = createRecurring(db, { name: 'Streamly', matchPattern: 'streamly', type: 'subscription', amount: 1800, frequency: 'monthly', startDate: due, accountId: acc, categoryId: cat('Entertainment') });
+  saveShares(db, bill, [{ name: 'Sam', amount: 600 }, { name: 'Priya', amount: 600 }]);
+  const pay = (amount = 1800, description = 'STREAMLY FAMILY') =>
+    createTransaction(db, simpleToPostings({ kind: 'expense', date: due, description, accountId: acc, amount, categoryId: cat('Entertainment') }));
+  const moneyIn = (amount: number, description: string) =>
+    createTransaction(db, simpleToPostings({ kind: 'income', date: addDays(due, 1), description, accountId: acc, amount, categoryId: null }));
+  const owed = (txn: number) => (getTransaction(db, txn)?.owed ?? []).map((o) => [o.name, o.amount, o.paid, o.fromBill]);
+  const shares = () => listShares(db, bill).map((s) => ({ id: s.id, name: s.name, amount: s.amount }));
+  return { db, acc, cat, due, bill, pay, moneyIn, owed, shares };
+}
+
+test('bill shares: a matched payment is owed by each person sharing the bill', () => {
+  const { pay, owed } = setup();
+  const p = pay();
+  assert.deepEqual(owed(p), [['Sam', 600, 0, 'Streamly'], ['Priya', 600, 0, 'Streamly']]);
+});
+
+test('bill shares: changing people or amounts updates cycles not paid back yet', () => {
+  const { db, bill, pay, moneyIn, owed, shares } = setup();
+  const p = pay();
+  const sam = getTransaction(db, p)!.owed.find((o) => o.name === 'Sam')!;
+  linkPayback(db, sam.id, moneyIn(600, 'FROM SAM'));
+  const [s, pr] = shares();
+  saveShares(db, bill, [{ id: s.id, name: 'Sam', amount: 500 }, { id: pr.id, name: 'Priya K', amount: 400 }, { name: 'Jo', amount: 300 }]);
+  assert.deepEqual(owed(p), [['Sam', 600, 600, 'Streamly'], ['Priya K', 400, 0, 'Streamly'], ['Jo', 300, 0, 'Streamly']], 'Sam has paid, so keeps 6.00');
+  // Sam stops sharing: what he paid back stays owed on that payment, as if split by hand.
+  saveShares(db, bill, [{ id: pr.id, name: 'Priya K', amount: 400 }]);
+  assert.deepEqual(owed(p), [['Priya K', 400, 0, 'Streamly'], ['Sam', 600, 600, null]]);
+});
+
+test('bill shares: unmatching the cycle releases pay-backs; a part payment owes nothing', () => {
+  const { db, bill, due, pay, moneyIn, owed } = setup();
+  const p = pay();
+  const sam = getTransaction(db, p)!.owed.find((o) => o.name === 'Sam')!;
+  const back = moneyIn(600, 'FROM SAM');
+  linkPayback(db, sam.id, back);
+  setPayment(db, bill, { dueDate: due, status: 'unpaid' });
+  assert.deepEqual(owed(p), []);
+  assert.equal(getTransaction(db, back)!.kind, 'income');
+  assert.equal(getTransaction(db, back)!.paysBack, null);
+  setPayment(db, bill, { dueDate: due, status: 'paid', transactionId: p });
+  assert.equal(owed(p).length, 2, 'linked by hand: owed again');
+  deleteTransaction(db, p);
+  const small = pay(1000, 'STREAMLY PART');
+  setPayment(db, bill, { dueDate: due, status: 'paid', transactionId: small });
+  assert.deepEqual(owed(small), [], 'too small to leave you a share');
+});
+
+test('bill shares: Split with people on a bill payment keeps the bill\'s people', () => {
+  const { db, pay, owed } = setup();
+  const p = pay();
+  setOwed(db, p, [{ name: 'Alex', amount: 300 }]);
+  assert.deepEqual(owed(p).map((o) => o[0]), ['Sam', 'Priya', 'Alex']);
+  assert.throws(() => setOwed(db, p, [{ name: 'Alex', amount: 600 }]), /leave your own share/);
+  setOwed(db, p, []);
+  assert.deepEqual(owed(p).map((o) => o[0]), ['Sam', 'Priya']);
+});
+
+test('bill shares: deleting the bill drops what is still owed, keeps what was paid back', () => {
+  const { db, bill, pay, moneyIn, owed } = setup();
+  const p = pay();
+  const sam = getTransaction(db, p)!.owed.find((o) => o.name === 'Sam')!;
+  linkPayback(db, sam.id, moneyIn(600, 'FROM SAM'));
+  deleteRecurring(db, bill);
+  assert.deepEqual(owed(p), [['Sam', 600, 600, null]]);
+});

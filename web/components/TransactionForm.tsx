@@ -62,7 +62,7 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
   const [saving, setSaving] = useState(false);
   // Split with people: who owes you part of it. Your spending only drops when they pay you back.
   const [people, setPeople] = useState<Person[] | null>(() =>
-    transaction?.owed?.length ? transaction.owed.map((o) => ({ id: o.id, name: o.name, amount: penceToInput(o.amount), paid: o.paid })) : null);
+    transaction?.owed?.some((o) => !o.fromBill) ? transaction.owed.filter((o) => !o.fromBill).map((o) => ({ id: o.id, name: o.name, amount: penceToInput(o.amount), paid: o.paid })) : null);
   // Money in: whose share of a payment it pays back.
   const [owedList, setOwedList] = useState<OwedItem[]>([]);
   const [payFor, setPayFor] = useState<number | null>(null);
@@ -122,7 +122,7 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
       if (r.yours <= 0) return setError('Other people owe more than the whole payment: leave your own share');
       owed = people.map((x) => ({ id: x.id, name: x.name.trim(), amount: parseAmount(x.amount)! }));
     }
-    const hadOwed = !!transaction?.owed?.length;
+    const hadOwed = !!transaction?.owed?.some((o) => !o.fromBill);
     const body = {
       kind: isTransfer ? 'transfer' : mode,
       date, description: description.trim(), accountId, amount: pence,

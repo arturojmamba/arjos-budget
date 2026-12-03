@@ -63,11 +63,11 @@ _Avoid_: Free to spend (that's after actual spending, not budgets), spare
 ## Paying you back
 
 **Owed to you**:
-Someone's share of a payment you made for them, recorded on the payment with "Split with people". It isn't money back until it arrives: your spending doesn't change until then.
+Someone's share of a payment you made for them: recorded on the payment with "Split with people", or created for each person sharing a bill when that bill's payment is matched. It isn't money back until it arrives: your spending doesn't change until then.
 _Avoid_: Debt (that's money you owe), receivable, IOU
 
 **Pay-back**:
-Money in that is someone paying you back their share. It becomes a refund in the original payment's category and counts in the original's funded month, so that month's spending shows only your share. It can pay back part of a share; the rest is still owed. A shared bill's pay-backs are the same idea, kept on the bill instead of on one payment.
+Money in that is someone paying you back their share. It becomes a refund in the original payment's category and counts in the original's funded month, so that month's spending shows only your share. It can pay back part of a share; the rest is still owed. A shared bill's pay-backs are the same: they pay back what's owed on that cycle's bill payment.
 _Avoid_: Refund (a shop giving money back), reimbursement, repayment (that's paying off a debt)
 
 **Forget it**:

@@ -25,6 +25,8 @@ export interface Transaction {
 }
 export interface Owed {
   id: number; transactionId: number; name: string; amount: number; paid: number; remaining: number; forgiven: boolean;
+  /** The shared bill this person's share comes from (set on Bills, not with Split with people). */
+  fromBill: string | null;
   payments: { id: number; transactionId: number; date: string; amount: number }[];
 }
 /** Someone who still owes you, from GET /api/owed. */

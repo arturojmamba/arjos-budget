@@ -576,6 +576,12 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX import_changes_batch ON import_changes(batch_id);
   `,
+  // v23: a shared bill's cycle is owed like a split payment: each person sharing the bill is owed
+  // their amount on the payment matched to that due date (docs/specs/paybacks.md).
+  `
+  ALTER TABLE owed ADD COLUMN recurring_share_id INTEGER REFERENCES recurring_shares(id) ON DELETE SET NULL;
+  CREATE UNIQUE INDEX owed_share_txn ON owed(recurring_share_id, transaction_id) WHERE recurring_share_id IS NOT NULL;
+  `,
 ];
 
 export function openDb(file: string): DB {

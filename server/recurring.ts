@@ -14,6 +14,7 @@ import { lastWorkingDay } from './calendar.ts';
 import { createTransaction, normaliseMerchant, simpleToPostings, isLiability } from './ledger.ts';
 import { monthTotals } from './queries.ts';
 import { listShares, shareCycles } from './shares.ts';
+import { syncBillShares, dropBillShare } from './owed.ts';
 
 export type RecurringType = 'bill' | 'subscription' | 'income' | 'saving';
 export type Frequency = 'weekly' | 'fortnightly' | 'four_weekly' | 'monthly' | 'quarterly' | 'annually';
@@ -210,7 +211,11 @@ export function reviewRecurring(db: DB, id: number, body: { toCancel?: unknown; 
 }
 
 export function deleteRecurring(db: DB, id: number) {
-  db.prepare('DELETE FROM recurring WHERE id = ?').run(id);
+  // What people sharing it still owe goes; anything they've paid back stays owed on that payment.
+  tx(db, () => {
+    for (const sh of listShares(db, id)) dropBillShare(db, sh.id);
+    db.prepare('DELETE FROM recurring WHERE id = ?').run(id);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -327,6 +332,7 @@ export function autoMatch(db: DB, onlyId?: number) {
         recordPlanInterest(db, r.id, due, best!.date);
       }
       syncAmountFromPayments(db, r);
+      syncBillShares(db, r.id);
     });
   }
 }
@@ -450,6 +456,7 @@ export function setPayment(db: DB, recurringId: number, i: PaymentInput) {
     recordPlanInterest(db, recurringId, i.dueDate, paidDate);
     syncAmountFromPayments(db, r);
   });
+  syncBillShares(db, recurringId);
 }
 
 // ---------------------------------------------------------------------------

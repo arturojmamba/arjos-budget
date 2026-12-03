@@ -26,19 +26,22 @@ export interface OwedView {
   paid: number;
   remaining: number;
   forgiven: boolean;
+  /** Set when it's this person's share of a shared bill, owed on the bill's payment for one due date. */
+  fromBill: string | null;
   payments: { id: number; transactionId: number; date: string; amount: number }[];
 }
 
 export interface OwedInput { id?: number | null; name: string; amount: number }
 
-interface OwedRow { id: number; transaction_id: number; name: string; amount: number; forgiven_at: string | null; sort_order: number }
+interface OwedRow { id: number; transaction_id: number; name: string; amount: number; forgiven_at: string | null; sort_order: number; recurring_share_id: number | null; bill_name?: string | null }
 
 /** Who owes what on each of these payments. */
 export function owedFor(db: DB, transactionIds: number[]): Map<number, OwedView[]> {
   const out = new Map<number, OwedView[]>();
   if (!transactionIds.length) return out;
   const marks = transactionIds.map(() => '?').join(',');
-  const rows = db.prepare(`SELECT * FROM owed WHERE transaction_id IN (${marks}) ORDER BY sort_order, id`).all(...transactionIds) as unknown as OwedRow[];
+  const rows = db.prepare(`SELECT o.*, r.name AS bill_name FROM owed o LEFT JOIN recurring_shares s ON s.id = o.recurring_share_id LEFT JOIN recurring r ON r.id = s.recurring_id
+    WHERE o.transaction_id IN (${marks}) ORDER BY o.recurring_share_id IS NULL, o.sort_order, o.id`).all(...transactionIds) as unknown as OwedRow[];
   if (!rows.length) return out;
   const pays = db.prepare(
     `SELECT op.id, op.owed_id, op.transaction_id, op.amount, t.date FROM owed_payments op JOIN transactions t ON t.id = op.transaction_id
@@ -48,7 +51,7 @@ export function owedFor(db: DB, transactionIds: number[]): Map<number, OwedView[
     const mine = pays.filter((p) => p.owed_id === r.id);
     const paid = mine.reduce((s, p) => s + p.amount, 0);
     const v: OwedView = {
-      id: r.id, transactionId: r.transaction_id, name: r.name, amount: r.amount, paid, remaining: Math.max(0, r.amount - paid), forgiven: !!r.forgiven_at,
+      id: r.id, transactionId: r.transaction_id, name: r.name, amount: r.amount, paid, remaining: Math.max(0, r.amount - paid), forgiven: !!r.forgiven_at, fromBill: r.bill_name ?? null,
       payments: mine.map((p) => ({ id: p.id, transactionId: p.transaction_id, date: p.date, amount: p.amount })),
     };
     out.set(r.transaction_id, [...(out.get(r.transaction_id) ?? []), v]);
@@ -94,9 +97,12 @@ export function setOwed(db: DB, transactionId: number, people: OwedInput[]) {
     if (amount <= 0) throw new ValidationError(`Enter how much ${p.name.trim()} owes`);
     return { id: p.id ?? null, name: p.name.trim(), amount, sort_order: i };
   });
-  const total = clean.reduce((s, p) => s + p.amount, 0);
+  const all = owedFor(db, [transactionId]).get(transactionId) ?? [];
+  // People sharing a bill are owed on its payment by the bill itself (syncBillShares): kept as they are here.
+  const billTotal = all.filter((o) => o.fromBill).reduce((s, o) => s + o.amount, 0);
+  const current = all.filter((o) => !o.fromBill);
+  const total = clean.reduce((s, p) => s + p.amount, 0) + billTotal;
   if (total >= t.spent && clean.length) throw new ValidationError('Other people owe more than the whole payment: leave your own share');
-  const current = owedFor(db, [transactionId]).get(transactionId) ?? [];
   tx(db, () => {
     for (const c of current) {
       const next = clean.find((p) => p.id === c.id);
@@ -105,6 +111,7 @@ export function setOwed(db: DB, transactionId: number, people: OwedInput[]) {
       if (!next) db.prepare('DELETE FROM owed WHERE id = ?').run(c.id);
     }
     for (const p of clean) {
+      if (all.some((o) => o.id === p.id && o.fromBill)) continue;
       if (p.id && current.some((c) => c.id === p.id)) db.prepare('UPDATE owed SET name = ?, amount = ?, sort_order = ? WHERE id = ?').run(p.name, p.amount, p.sort_order, p.id);
       else db.prepare('INSERT INTO owed (transaction_id, name, amount, sort_order) VALUES (?, ?, ?, ?)').run(transactionId, p.name, p.amount, p.sort_order);
     }
@@ -253,4 +260,61 @@ export function paymentsInFor(db: DB, owedId: number) {
     .map((r) => ({ id: r.id, date: r.date, description: r.description, amount: r.amount, accountName: r.account_name, likely: shareMatches(o.name, r.description) }))
     .sort((a, b) => Number(b.likely) - Number(a.likely) || (a.date < b.date ? 1 : -1))
     .slice(0, 30);
+}
+
+/**
+ * A shared bill's cycles are owed like split payments: for each due date matched to a payment, each
+ * person sharing the bill is owed their amount on it. Run after the bill's matches or its people change.
+ * - A cycle no longer matched to that payment: its entries go, and their pay-backs go back to plain money in.
+ * - A cycle nobody has paid back yet takes the bill's current people and amounts; one paid back keeps its amount.
+ * - A payment too small to leave you a share (a part payment) gets no entries.
+ */
+export function syncBillShares(db: DB, recurringId?: number) {
+  const bills = (recurringId == null
+    ? db.prepare(`SELECT id FROM recurring WHERE EXISTS (SELECT 1 FROM recurring_shares s WHERE s.recurring_id = recurring.id)
+        OR EXISTS (SELECT 1 FROM owed o JOIN recurring_shares s ON s.id = o.recurring_share_id WHERE s.recurring_id = recurring.id)`).all()
+    : [{ id: recurringId }]) as { id: number }[];
+  for (const { id } of bills) {
+    const shares = db.prepare('SELECT * FROM recurring_shares WHERE recurring_id = ? ORDER BY sort_order, id').all(id) as
+      { id: number; name: string; amount: number; sort_order: number }[];
+    const cycles = (db.prepare(
+      `SELECT DISTINCT rp.transaction_id AS id FROM recurring_payments rp JOIN recurring r ON r.id = rp.recurring_id
+       WHERE rp.recurring_id = ? AND rp.status = 'paid' AND rp.transaction_id IS NOT NULL AND r.type IN ('bill', 'subscription')`,
+    ).all(id) as { id: number }[]).map((c) => c.id);
+    const existing = db.prepare(
+      `SELECT o.id, o.transaction_id, o.recurring_share_id, IFNULL((SELECT SUM(op.amount) FROM owed_payments op WHERE op.owed_id = o.id), 0) AS paid
+       FROM owed o JOIN recurring_shares s ON s.id = o.recurring_share_id WHERE s.recurring_id = ?`,
+    ).all(id) as { id: number; transaction_id: number; recurring_share_id: number; paid: number }[];
+    const shareTotal = shares.reduce((n, s) => n + s.amount, 0);
+    const wanted = new Set<number>();
+    for (const txn of cycles) {
+      const t = spendingOf(db, txn);
+      const byHand = (db.prepare('SELECT IFNULL(SUM(amount), 0) AS n FROM owed WHERE transaction_id = ? AND recurring_share_id IS NULL').get(txn) as { n: number }).n;
+      if (t.kind !== 'expense' || shareTotal + byHand >= t.spent) continue;
+      wanted.add(txn);
+    }
+    for (const o of existing) {
+      if (wanted.has(o.transaction_id)) continue;
+      const ops = db.prepare('SELECT * FROM owed_payments WHERE owed_id = ?').all(o.id) as { id: number; transaction_id: number; was_kind: string; was_category_id: number | null; was_period: string }[];
+      for (const op of ops) restore(db, op.transaction_id, op);
+      db.prepare('DELETE FROM owed WHERE id = ?').run(o.id);
+    }
+    for (const txn of wanted) {
+      for (const s of shares) {
+        const o = existing.find((x) => x.transaction_id === txn && x.recurring_share_id === s.id);
+        if (!o) {
+          db.prepare('INSERT INTO owed (transaction_id, name, amount, sort_order, recurring_share_id) VALUES (?, ?, ?, ?, ?)').run(txn, s.name, s.amount, s.sort_order, s.id);
+        } else if (o.paid === 0) {
+          db.prepare('UPDATE owed SET name = ?, amount = ?, sort_order = ? WHERE id = ?').run(s.name, s.amount, s.sort_order, o.id);
+        } else {
+          db.prepare('UPDATE owed SET name = ? WHERE id = ?').run(s.name, o.id);
+        }
+      }
+    }
+  }
+}
+
+/** Before someone stops sharing a bill: cycles they haven't paid back go; ones they have stay owed, as by hand. */
+export function dropBillShare(db: DB, shareId: number) {
+  db.prepare('DELETE FROM owed WHERE recurring_share_id = ? AND NOT EXISTS (SELECT 1 FROM owed_payments op WHERE op.owed_id = owed.id)').run(shareId);
 }
