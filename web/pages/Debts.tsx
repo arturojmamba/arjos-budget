@@ -415,6 +415,9 @@ function PayoffPlan({ hasDebts }: { hasDebts: boolean }) {
   if (!plan) return <div className="loading" />;
   const s = plan.strategies;
   const chosen = s[strategy];
+  // Paying no more than the minimums: every column would show the same date and interest.
+  const sameAsMinimum = !chosen.never && chosen.months === s.minimum.months && chosen.totalInterest === s.minimum.totalInterest;
+  const single = plan.debts.length === 1;
 
   async function apply() {
     const p = parseAmount(monthly);
@@ -447,6 +450,11 @@ function PayoffPlan({ hasDebts }: { hasDebts: boolean }) {
 
       {chosen.shortfall && <p className="form-error">That's less than the minimum payments. Minimums are still paid, so this is the same as minimums only.</p>}
 
+      {sameAsMinimum ? (
+        <p className="small" style={{ marginTop: 12 }}>
+          {chosen.shortfall ? '' : 'That covers the minimums and no more. '}{single ? '' : <>At the minimums you'll pay <strong>{money(s.minimum.totalInterest)}</strong> in interest and be clear in {s.minimum.months} months. </>}Put in more each month to see how much sooner you'd be debt-free and how much interest you'd save.
+        </p>
+      ) : <>
       <div className="strategy-grid">
         {cols.filter((c) => plan.debts.length > 1 || c.key !== 'snowball').map((c) => (plan.debts.length > 1 || c.key === 'minimum' ? c : { ...c, title: 'Your plan', note: `Paying ${money(plan.monthly)} a month` })).map((c) => {
           const r = s[c.key];
@@ -463,8 +471,8 @@ function PayoffPlan({ hasDebts }: { hasDebts: boolean }) {
         })}
       </div>
 
-      <div className="cols-2" style={{ marginTop: 18 }}>
-        <div>
+      <div className={single ? '' : 'cols-2'} style={{ marginTop: 18 }}>
+        {!single && <div>
           <p className="field-label" style={{ marginBottom: 8 }}>{plan.debts.length > 1 ? `Order you'll clear them (${strategy})` : 'When it\'s cleared'}</p>
           <ol className="payoff-order">
             {chosen.order.map((o) => (
@@ -472,7 +480,7 @@ function PayoffPlan({ hasDebts }: { hasDebts: boolean }) {
             ))}
             {chosen.never && <li className="tone-bad small">Some debts never clear at this amount.</li>}
           </ol>
-        </div>
+        </div>}
         <div>
           <span className="legend"><i style={{ background: 'var(--text-3)' }} />Minimums {plan.debts.length > 1 ? <><i style={{ background: 'var(--accent-line)' }} />Snowball <i style={{ background: 'var(--good)' }} />Avalanche</> : <><i style={{ background: 'var(--good)' }} />Your plan</>}</span>
           <PayoffChart series={[
@@ -482,6 +490,7 @@ function PayoffPlan({ hasDebts }: { hasDebts: boolean }) {
           ]} />
         </div>
       </div>
+      </>}
       <p className="muted small" style={{ marginTop: 12 }}>Estimates assume no new spending on these debts, monthly interest at the APR, and rates staying the same. Cards paid in full each month aren't included.</p>
     </Card>
   );
@@ -832,9 +841,10 @@ function Timeline() {
           {after && data.monthlyNow > 0 && <span className="small">From {monthLabel(after)}, <Money value={data.monthlyNow} className="strong amt-saved" /> a month is free for savings</span>}
           {data.unscheduled.length > 0 && <span className="small tone-warn">{data.unscheduled.join(', ')} {data.unscheduled.length === 1 ? 'has' : 'have'} no repayments set. Add them on Bills and income, or give a monthly payment in Edit.</span>}
         </div>
-        <LeftToPay byMonth={data.byMonth} end={data.debtFree ?? data.scheduledEnd} />
+        <LeftToPay byMonth={data.byMonth} end={data.debtFree ?? data.scheduledEnd} owed={data.debts.reduce((t, d) => t + d.owed, 0)} />
       </div>
-      <ul className="tl-list">
+      {/* With one fully scheduled debt, its row would only repeat the card above and the date on the left. */}
+      {!(data.debts.length === 1 && data.debts[0].finalDate) && <ul className="tl-list">
         {data.debts.map((d) => (
           <li key={d.accountId}>
             <span className="dot dot-debt" style={{ background: d.colour }} />
@@ -846,13 +856,13 @@ function Timeline() {
               : <Badge tone="warn">{d.unscheduled ? `${money(d.unscheduled)} not scheduled` : 'No payments set'}</Badge>}
           </li>
         ))}
-      </ul>
+      </ul>}
     </Card>
   );
 }
 
 /** What's still to pay at the start of each month, falling to nothing on the day you're debt-free. */
-function LeftToPay({ byMonth, end }: { byMonth: { month: string; total: number }[]; end: string | null }) {
+function LeftToPay({ byMonth, end, owed }: { byMonth: { month: string; total: number }[]; end: string | null; owed: number }) {
   if (byMonth.length === 0) return null;
   let left = byMonth.reduce((t, m) => t + m.total, 0);
   const points = byMonth.map((m) => { const p = { month: m.month, left }; left -= m.total; return p; });
@@ -881,7 +891,8 @@ function LeftToPay({ byMonth, end }: { byMonth: { month: string; total: number }
           </span>
         ))}
       </div>
-      <figcaption className="muted small">Left to pay, including interest: <Money value={points[0].left} /> now</figcaption>
+      {/* Only worth saying when interest makes it more than what's owed today (shown on the cards above). */}
+      {Math.abs(points[0].left - owed) >= 100 && <figcaption className="muted small">Left to pay, including interest: <Money value={points[0].left} /> now</figcaption>}
     </figure>
   );
 }

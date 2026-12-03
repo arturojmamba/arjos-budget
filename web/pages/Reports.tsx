@@ -894,30 +894,30 @@ function NetWorth() {
       <Card title="Month by month" action={<span className="muted small">Click the key to hide a type of account</span>}>
         <NetWorthBars points={data.points} />
       </Card>
-      <div className="grid-main">
-        <Card title="What changed it" pad={false}>
-          <div className="table-wrap"><table className="report-table">
-            <thead><tr><th>Month</th><th className="num">Change</th><th className="num">Saved</th><th className="num">Investment growth</th><th className="num">Debt</th></tr></thead>
-            <tbody>
-              {[...data.changes].reverse().map((c) => (
-                <tr key={c.month}>
-                  <td>{monthLabel(c.month)}</td>
-                  <td className={`num strong ${c.change >= 0 ? 'tone-good' : 'tone-bad'}`}><Money value={c.change} sign /></td>
-                  <td className="num"><Money value={c.saved} /></td>
-                  <td className={`num ${c.growth >= 0 ? 'tone-good' : 'tone-bad'}`}><Money value={c.growth} sign /></td>
-                  <td className="num"><Money value={c.debtPaid} sign /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table></div>
-          <p className="muted small" style={{ padding: '10px 20px 16px' }}>Debt: positive means you owe less than the month before.</p>
-        </Card>
-        <Card title="Milestones">
-          {data.milestones.length === 0 ? <p className="muted small">They'll show here as you pass them: £10k, £25k, cards cleared…</p> : (
-            <ul className="insights">{data.milestones.map((m, i) => <li key={i}><span className="tone-good" style={{ display: "inline-flex" }}><Icon name="trending-up" size={15} /></span><span className="grow">{m.label}</span><span className="muted small">{monthLabel(m.month)}</span></li>)}</ul>
-          )}
-        </Card>
-      </div>
+      {/* Milestones sit above the table, each full width: side by side, the short list left a gap
+          under itself beside the long table (the Line-Up Rule). */}
+      <Card title="Milestones">
+        {data.milestones.length === 0 ? <p className="muted small">They'll show here as you pass them: £10k, £25k, cards cleared…</p> : (
+          <ul className="insights">{data.milestones.map((m, i) => <li key={i}><span className="tone-good" style={{ display: "inline-flex" }}><Icon name="trending-up" size={15} /></span><span className="grow">{m.label}</span><span className="muted small">{monthLabel(m.month)}</span></li>)}</ul>
+        )}
+      </Card>
+      <Card title="What changed it" pad={false}>
+        <div className="table-wrap"><table className="report-table">
+          <thead><tr><th>Month</th><th className="num">Change</th><th className="num">Saved</th><th className="num">Investment growth</th><th className="num">Debt</th></tr></thead>
+          <tbody>
+            {[...data.changes].reverse().map((c) => (
+              <tr key={c.month}>
+                <td>{monthLabel(c.month)}</td>
+                <td className={`num strong ${c.change >= 0 ? 'tone-good' : 'tone-bad'}`}><Money value={c.change} sign /></td>
+                <td className="num"><Money value={c.saved} /></td>
+                <td className={`num ${c.growth >= 0 ? 'tone-good' : 'tone-bad'}`}><Money value={c.growth} sign /></td>
+                <td className="num"><Money value={c.debtPaid} sign /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
+        <p className="muted small" style={{ padding: '10px 20px 16px' }}>Debt: positive means you owe less than the month before.</p>
+      </Card>
     </>
   );
 }

@@ -878,7 +878,8 @@ export function assess(ctx: Context, b: Built, withP: Forecast, defaultPool: For
 
   const checks: Assessment['checks'] = [
     { key: 'balance', label: 'Your balance never goes below £0', ok: !goesNegative,
-      detail: goesNegative ? `It would go to -${gbp(withP.lowest.balance)} on ${dayName(withP.lowest.date)}${withP.lowestOn.length ? ` (${withP.lowestOn.slice(0, 3).join(', ')} due)` : ''}.` : `Lowest is ${gbp(withP.lowest.balance)} on ${dayName(withP.lowest.date)}.` },
+      // When it fails, the verdict's first reason already gives the amount and the date.
+      detail: goesNegative ? (withP.lowestOn.length ? `${withP.lowestOn.slice(0, 3).join(', ')} due when it runs out.` : 'It runs out, as above.') : `Lowest is ${gbp(withP.lowest.balance)} on ${dayName(withP.lowest.date)}.` },
     { key: 'bills', label: 'Bills and debt payments are paid on time', ok: !goesNegative,
       detail: goesNegative ? 'At least one payment would be due when there isn\'t enough money.' : 'Every bill and debt payment is covered on its date.' },
     { key: 'emergency', label: 'Your emergency fund stays protected', ok: p.protectedIncluded.emergency === 0 || !neededProtected,
@@ -899,7 +900,10 @@ export function assess(ctx: Context, b: Built, withP: Forecast, defaultPool: For
     reasons.push(`Your available money would run out: -${gbp(withP.lowest.balance)} on ${dayName(withP.lowest.date)}, so a payment would be missed.`);
     const monthsTo = Math.max(1, daysBetween(ctx.today, withP.lowest.date) / 30.4);
     const short = -withP.lowest.balance;
-    adjustments.push(`You'd need ${gbp(short)} more by ${dayName(withP.lowest.date)}: about ${gbp(Math.ceil(short / monthsTo))} a month less day-to-day spending until then${monthsTo < 1.5 ? ', which is a lot at short notice' : ''}.`);
+    // The reason above gives the shortfall and the date; say only what closes it.
+    adjustments.push(monthsTo < 1.5
+      ? 'Spend that much less day-to-day before then, which is a lot at short notice.'
+      : `Spend about ${gbp(Math.ceil(short / monthsTo))} a month less day-to-day until then.`);
     if (b.kind === 'outright') adjustments.push('Or compare spreading the cost, or saving first.');
     else if (b.kind !== 'save') adjustments.push('Or try a longer plan, a later purchase date, or saving first.');
   } else if (neededProtected) {
