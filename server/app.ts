@@ -1,5 +1,6 @@
 import { refuse } from './guard.ts';
 import { savingsInterest, setTaxBand } from './savingsinterest.ts';
+import { balanceCheckins, confirmBalance, snoozeCheckin } from './checkins.ts';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -373,6 +374,9 @@ route('POST', '/api/debts/:id/link', ({ db, params, body }) => { linkToDebt(db, 
 route('GET', '/api/debts/timeline', ({ db }) => debtTimeline(db));
 route('POST', '/api/debts/:id/archive', ({ db, params }) => { archiveDebt(db, id(params)); return { ok: true }; });
 route('GET', '/api/accounts/late', ({ db }) => allLateArrivals(db));
+route('GET', '/api/accounts/checkins', ({ db }) => balanceCheckins(db));
+route('POST', '/api/accounts/:id/checkin', ({ db, params, body }) => confirmBalance(db, id(params), body ?? {}));
+route('POST', '/api/accounts/:id/checkin/later', ({ db, params }) => { snoozeCheckin(db, id(params)); return { ok: true }; });
 route('POST', '/api/debts/:id/outside', ({ db, params, body }) => ({ id: recordOutsideRepayment(db, id(params), body ?? {}) }));
 route('PUT', '/api/outside-repayments/:id', ({ db, params, body }) => { updateOutsideRepayment(db, id(params), body ?? {}); return { ok: true }; });
 route('POST', '/api/debts/:id/review', ({ db, params, body }) => { reviewRepayments(db, id(params), body?.postingIds, !!body?.apply); return { ok: true }; });

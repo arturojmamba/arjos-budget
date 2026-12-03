@@ -15,6 +15,8 @@ export function Accounts() {
   const [editing, setEditing] = useState<Account | 'new' | null>(null);
   usePageAdd('Add account', () => setEditing('new'));
   const [investing, setInvesting] = useState<Account | null>(null);
+  const { data: checkins, reload: reloadCheckins } = useData<Checkin[]>(() => api.get('/api/accounts/checkins'), []);
+  const due = (id: number) => checkins?.find((c) => c.id === id);
   const top = accounts.filter((a) => a.parentId === null);
   const children = (id: number) => accounts.filter((a) => a.parentId === id);
   const assets = accounts.filter((a) => !a.isLiability).reduce((s, a) => s + a.balance, 0);
@@ -42,8 +44,8 @@ export function Accounts() {
           <ul className="acct-list">
             {g.items.map((a) => (
               <React.Fragment key={a.id}>
-                <AccountRow a={a} onEdit={() => setEditing(a)} onInvest={a.type === 'investment' ? () => setInvesting(a) : undefined} />
-                {children(a.id).map((c) => <AccountRow key={c.id} a={c} child onEdit={() => setEditing(c)} />)}
+                <AccountRow a={a} onEdit={() => setEditing(a)} onInvest={a.type === 'investment' ? () => setInvesting(a) : undefined} checkin={due(a.id)} onChecked={reloadCheckins} />
+                {children(a.id).map((c) => <AccountRow key={c.id} a={c} child onEdit={() => setEditing(c)} checkin={due(c.id)} onChecked={reloadCheckins} />)}
               </React.Fragment>
             ))}
           </ul>
@@ -62,7 +64,7 @@ export function Accounts() {
   );
 }
 
-function AccountRow({ a, child, onEdit, onInvest }: { a: Account; child?: boolean; onEdit: () => void; onInvest?: () => void }) {
+function AccountRow({ a, child, onEdit, onInvest, checkin, onChecked }: { a: Account; child?: boolean; onEdit: () => void; onInvest?: () => void; checkin?: Checkin; onChecked?: () => void }) {
   if (a.type === 'investment') {
     return (
       <li className="acct">
@@ -85,13 +87,13 @@ function AccountRow({ a, child, onEdit, onInvest }: { a: Account; child?: boolea
     );
   }
   return (
-    <li className={`acct ${child ? 'acct-child' : ''}`}>
+    <li className={`acct ${child ? 'acct-child' : ''} ${checkin ? 'acct-due' : ''}`}>
       <span className="acct-colour" style={{ background: a.colour }} />
       <button className="acct-main" onClick={() => navigate(`/transactions${qs({ accountId: a.id })}`)}>
         <span className="acct-name">{a.name}</span>
         <span className="acct-meta">
           {ACCOUNT_TYPE_LABELS[a.type]}{a.institution ? ` · ${a.institution}` : ''} · {a.transactionCount} transactions
-          {a.anchorDate && <> · balance confirmed {shortDate(a.anchorDate)}</>}
+          {a.anchorDate && !checkin && <> · balance confirmed {shortDate(a.anchorDate)}</>}
         </span>
       </button>
       <span className="acct-balance">
@@ -100,7 +102,56 @@ function AccountRow({ a, child, onEdit, onInvest }: { a: Account; child?: boolea
         ) : <Money value={a.balance} className={a.balance < 0 ? 'tone-bad' : ''} />}
       </span>
       <button className="icon-btn" onClick={onEdit} aria-label={`Edit ${a.name}`}><Icon name="edit" size={16} /></button>
+      {checkin && <CheckinBar a={a} c={checkin} onDone={() => onChecked?.()} />}
     </li>
+  );
+}
+
+interface Checkin { id: number; name: string; confirmedOn: string; days: number; balance: number; isLiability: boolean }
+
+/**
+ * Asked once a balance hasn't been checked against the bank for a month: it matches, it's different
+ * (type what the bank shows), or ask again in a week.
+ */
+function CheckinBar({ a, c, onDone }: { a: Account; c: Checkin; onDone: () => void }) {
+  const { refresh, toast } = useApp();
+  const [changing, setChanging] = useState(false);
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function send(path: string, body: object, done: (r: any) => void) {
+    setBusy(true);
+    try { done(await api.post(path, body)); refresh(); onDone(); }
+    catch (e) { toast((e as Error).message); }
+    finally { setBusy(false); }
+  }
+  const confirm = () => send(`/api/accounts/${a.id}/checkin`, {}, () => toast(`${a.name} checked`));
+  const later = () => send(`/api/accounts/${a.id}/checkin/later`, {}, () => toast(`We'll ask about ${a.name} again in a week`));
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    const p = parseAmount(value);
+    if (p == null) return toast('Enter the balance your bank shows');
+    const balance = c.isLiability ? -p : p;
+    send(`/api/accounts/${a.id}/checkin`, { balance }, (r: { difference: number }) =>
+      toast(r.difference === 0 ? `${a.name} checked`
+        : `${a.name} updated: ${money(Math.abs(r.difference))} ${(r.difference > 0) !== c.isLiability ? 'more' : 'less'}${c.isLiability ? ' owed' : ''} than Coil had`));
+  }
+
+  if (changing) return (
+    <form className="acct-check" onSubmit={save}>
+      <span>{c.isLiability ? 'Your bank says you owe' : 'Your bank shows'}</span>
+      <span className="amount-field acct-check-amount"><span>£</span><input autoFocus inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} aria-label={`${a.name} balance at your bank`} /></span>
+      <button className="btn btn-sm btn-primary" disabled={busy}>Save</button>
+      <button type="button" className="link-btn" onClick={() => setChanging(false)}>Cancel</button>
+    </form>
+  );
+  return (
+    <div className="acct-check">
+      <span><span className="tone-warn">Last checked {shortDate(c.confirmedOn)}.</span> Does your bank show the same?</span>
+      <button className="btn btn-sm" disabled={busy} onClick={confirm}><Icon name="check" size={14} /> Yes, it matches</button>
+      <button className="btn btn-sm" disabled={busy} onClick={() => { setValue(penceToInput(Math.abs(c.balance))); setChanging(true); }}>It's different</button>
+      <button className="link-btn" disabled={busy} onClick={later}>Not now</button>
+    </div>
   );
 }
 

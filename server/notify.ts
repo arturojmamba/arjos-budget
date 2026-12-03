@@ -14,6 +14,7 @@ import { currentCycle, paydayStatus } from './payday.ts';
 import { listBudgets } from './budgets.ts';
 import { weekly, weekStart } from './insights.ts';
 import { ValidationError } from './money.ts';
+import { balanceCheckins } from './checkins.ts';
 
 export interface NotifySettings {
   enabled: boolean;
@@ -202,6 +203,15 @@ export function dueNotifications(db: DB, today = todayIso(), s = notifySettings(
           route: '/import' });
       }
     }
+  }
+
+  // Balances not confirmed for a month. Weekly at most, and shares the import reminder's switch.
+  if (s.imports) {
+    const key = `checkin:${weekStart(today)}`;
+    const due = sent[key] ? [] : balanceCheckins(db, today);
+    if (due.length) add({ key, kind: 'imports', title: due.length === 1 ? `Is ${due[0].name}'s balance still right?` : 'Check your balances',
+      body: due.length === 1 ? 'It hasn\'t been checked against the bank for a month.' : `${list(due.map((c) => c.name))} haven't been checked against the bank for a month.`,
+      route: '/accounts' });
   }
 
   return out;

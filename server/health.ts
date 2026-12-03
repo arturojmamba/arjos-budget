@@ -9,6 +9,7 @@ import { uncountedRepayments, allLateArrivals } from './debts.ts';
 import { uninvestedCash } from './t212.ts';
 import { syncedAccounts } from './investments.ts';
 import { formatPence } from './money.ts';
+import { balanceCheckins } from './checkins.ts';
 import { findDoubledPayments, notOnCardStatement } from './cardpayments.ts';
 
 export interface HealthIssue {
@@ -34,6 +35,13 @@ export function healthChecks(db: DB, today = todayIso()): HealthIssue[] {
     const days = Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${s.last}T12:00:00Z`)) / 86400000);
     out.push({ id: `stale-${s.id}`, level: 'info', title: `${s.name} hasn't been updated in ${days} days`, detail: `Latest transaction is from ${s.last}. Import a new statement so balances and budgets stay right.`, link: '/import', linkLabel: 'Import' });
   }
+
+  // Balances not confirmed for a month (accounts already flagged as not imported into are left to that).
+  const unchecked = balanceCheckins(db, today).filter((c) => !stale.some((s) => s.id === c.id));
+  if (unchecked.length) out.push({ id: 'checkin', level: 'info',
+    title: unchecked.length === 1 ? `Is ${unchecked[0].name}'s balance still right?` : `${unchecked.length} balances to check`,
+    detail: `${unchecked.length === 1 ? 'Not checked' : `${unchecked.map((c) => c.name).join(', ')}: not checked`} against the bank for a month or more. A quick check catches missed or doubled transactions.`,
+    link: '/accounts', linkLabel: 'Check' });
 
   const uncat = (db.prepare(
     `SELECT COUNT(DISTINCT t.id) AS n FROM transactions t JOIN postings p ON p.transaction_id = t.id

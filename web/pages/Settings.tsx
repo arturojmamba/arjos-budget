@@ -359,7 +359,7 @@ function NotificationsCard() {
             {row('payday', 'Payday', 'On payday, a nudge to go through the payday steps.')}
             {row('weekly', 'Weekly summary', 'Monday morning: last week’s spending against a usual week.')}
             {row('budgets', 'Budgets', 'When a budget is 80% used, and when it goes over. Once each.')}
-            {row('imports', 'Import reminder', 'When an account you import into hasn’t had a statement for a week.')}
+            {row('imports', 'Import and balance reminders', 'When an account you import into hasn’t had a statement for a week, or a balance hasn’t been checked for a month.')}
             {row('updates', 'Updates', 'When a new version is ready to install.')}
           </>
         )}

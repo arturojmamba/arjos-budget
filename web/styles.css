@@ -380,6 +380,10 @@ textarea { resize: vertical; }
 .acct-colour { width: 6px; height: 38px; border-radius: 4px; flex-shrink: 0; }
 .acct-child { padding-left: 34px; }
 .acct-child .acct-colour { height: 26px; width: 4px; }
+.acct-due { flex-wrap: wrap; }
+.acct-check { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 8px 18px; font-size: 13px; color: var(--text-2); }
+.acct-child .acct-check { padding-left: 16px; }
+.acct-check-amount { width: 140px; }
 .acct-main { flex: 1; min-width: 0; display: flex; flex-direction: column; border: none; background: none; text-align: left; cursor: pointer; padding: 8px 0; }
 .acct-name { font-weight: 600; font-size: 14.5px; }
 .acct-meta { font-size: 12.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
