@@ -106,7 +106,7 @@ export function Payday({ params }: { params: URLSearchParams }) {
 
       <div className="payday-grid">
       <div className="payday-steps">
-      <div className="payday-progress" aria-label={`${doneCount} of ${stepKeys.length} steps done`}>
+      <div className="payday-progress" role="img" aria-label={`${doneCount} of ${stepKeys.length} steps done`}>
         <div className="payday-pips">{stepKeys.map((k) => <span key={k} className={`pip ${isDone(k) ? 'on' : ''} ${shown === k ? 'cur' : ''}`} />)}</div>
         <span className="muted small">{data.completedAt ? `All done · finished ${shortDate(data.completedAt.slice(0, 10))}` : `${doneCount} of ${stepKeys.length} done`}</span>
       </div>
@@ -185,8 +185,8 @@ export function Payday({ params }: { params: URLSearchParams }) {
         <div className="plan-groups">
           <PlanGroup title="Bills before next payday" total={p.bills.total} items={p.bills.items.map((b) => ({ key: `b${b.recurringId}${b.date}`, label: b.name, sub: `${shortDate(b.date)}${b.coveredBy ? ` · in your ${b.coveredBy} budget` : ''}`, amount: b.amount, faded: !!b.coveredBy, done: b.paid }))} />
           <PlanGroup title="Debt payments" total={p.debts.total} items={p.debts.items.map((d) => ({ key: `d${d.recurringId}${d.date}`, label: d.name, sub: shortDate(d.date), amount: d.amount, done: d.paid }))} />
-          <PlanGroup title="Savings" total={p.savings.total} items={p.savings.items.map((s) => ({ key: s.key, label: `${s.icon ?? ''} ${s.name}`, sub: s.accountName, amount: s.amount }))} />
-          <PlanGroup title={`Budgets for ${monthLabel(data.period, true)}`} total={p.budgets.total} items={p.budgets.items.map((b) => ({ key: `g${b.id}`, label: `${b.icon ?? ''} ${b.name}`, sub: b.period === 'monthly' ? '' : b.period, amount: b.limit }))} />
+          <PlanGroup title="Savings" total={p.savings.total} items={p.savings.items.map((s) => ({ key: s.key, label: s.name, icon: s.icon, sub: s.accountName, amount: s.amount }))} />
+          <PlanGroup title={`Budgets for ${monthLabel(data.period, true)}`} total={p.budgets.total} items={p.budgets.items.map((b) => ({ key: `g${b.id}`, label: b.name, icon: b.icon, sub: b.period === 'monthly' ? '' : b.period, amount: b.limit }))} />
         </div>
         <StepFoot onDone={() => check('plan')} label="Plan looks good" done={data.steps.plan} onUndo={() => check('plan', false)} />
       </Step>
@@ -297,7 +297,7 @@ function Step({ k, n, title, summary, done, open, onToggle, optional, children }
     <section className={`pd-step ${done ? 'done' : ''} ${open ? 'open' : ''} ${optional ? 'optional' : ''}`} aria-labelledby={`pd-${k}`}>
       <button className="pd-step-head" onClick={onToggle} aria-expanded={open}>
         <span className="pd-num">{done ? <Icon name="check" size={15} /> : n}</span>
-        <span className="grow"><strong id={`pd-${k}`}>{title}</strong><span className="muted small">{summary}</span></span>
+        <span className="grow"><strong id={`pd-${k}`}>{title}</strong>{!open && <span className="muted small">{summary}</span>}</span>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} />
       </button>
       {open && <div className="pd-step-body">{children}</div>}
@@ -315,7 +315,7 @@ function StepFoot({ onDone, label, done, onUndo, extra }: { onDone: () => void; 
   );
 }
 
-function PlanGroup({ title, total, items }: { title: string; total: number; items: { key: string; label: string; sub: string; amount: number; faded?: boolean; done?: boolean }[] }) {
+function PlanGroup({ title, total, items }: { title: string; total: number; items: { key: string; label: string; icon?: string | null; sub: string; amount: number; faded?: boolean; done?: boolean }[] }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="plan-group">
@@ -327,7 +327,7 @@ function PlanGroup({ title, total, items }: { title: string; total: number; item
           {items.length === 0 && <li className="muted small">None</li>}
           {items.map((i) => (
             <li key={i.key} className={i.faded ? 'faded' : ''}>
-              <span className="grow"><span className="ellipsis">{i.label}</span>{i.sub && <span className="muted small"> · {i.sub}</span>}</span>
+              <span className="grow"><span className="ellipsis" title={i.label}><CatGlyph icon={i.icon} /> {i.label}</span>{i.sub && <span className="muted small"> · {i.sub}</span>}</span>
               {i.done && <Badge tone="good">Paid</Badge>}
               <span className="nowrap">{money(i.amount)}</span>
             </li>
@@ -361,6 +361,7 @@ function BudgetEditor({ data, leftForBudgets, onSaved, done, onUndo }: { data: P
   const room = leftForBudgets - total;
   return (
     <>
+      <div className="table-wrap">
       <table className="report-table pd-budgets">
         <thead><tr><th>Budget</th><th className="num hide-sm">Usually spent</th><th className="num">Limit</th><th /></tr></thead>
         <tbody>
@@ -371,11 +372,12 @@ function BudgetEditor({ data, leftForBudgets, onSaved, done, onUndo }: { data: P
                 {b.verdict === 'roomy' && <span className="muted small block">Usually well under</span>}</td>
               <td className="num hide-sm muted">{b.typical != null && b.months ? money(b.typical) : '–'}</td>
               <td className="num"><span className="amount-field compact"><span>£</span><input inputMode="decimal" value={vals[b.id] ?? ''} onChange={(e) => setVals({ ...vals, [b.id]: e.target.value })} aria-label={`${b.name} limit`} /></span></td>
-              <td>{b.suggestion && (parseAmount(vals[b.id] ?? '') ?? 0) !== b.suggestion && <button className="link-btn small nowrap" onClick={() => setVals({ ...vals, [b.id]: penceToInput(b.suggestion!) })}>Use {money(b.suggestion)}</button>}</td>
+              <td>{!!b.suggestion && (parseAmount(vals[b.id] ?? '') ?? 0) !== b.suggestion && <button className="link-btn small nowrap" onClick={() => setVals({ ...vals, [b.id]: penceToInput(b.suggestion!) })}>Use {money(b.suggestion)}</button>}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      </div>
       <div className={`budget-room ${room >= 0 ? 'ok' : 'short'}`}>
         <span>Budgets total <strong>{money(total)}</strong> of the <strong>{money(leftForBudgets)}</strong> left after bills, debts and savings.</span>
         <strong>{room >= 0 ? `${money(room)} buffer` : `${money(-room)} over`}</strong>
@@ -425,7 +427,7 @@ export function PaydayCard() {
   if (!data?.show) return null;
   return (
     <button className="payday-card" onClick={() => navigate('/payday')}>
-      <span className="payday-card-emoji">💷</span>
+      <span className="payday-card-icon"><Icon name="cash" size={20} /></span>
       <span className="grow">
         <strong>{data.daysSince === 0 ? "It's payday!" : `Payday was ${shortDate(data.cycle)}`}</strong>
         <span className="small">Run your payday routine for {monthLabel(data.period)} · {data.stepsDone} of {data.stepsTotal} steps done</span>

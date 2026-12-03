@@ -1302,6 +1302,10 @@ button.viz-key:hover { background: var(--surface-2); color: var(--text); }
 .pd-step.done:not(.open) .pd-step-head strong { color: var(--text-2); }
 .pd-step-body { padding: 0 20px 18px 62px; display: flex; flex-direction: column; gap: 14px; }
 .pd-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 4px; }
+/* The step's button stays on the right when the footer wraps. */
+.pd-foot > .btn-primary { margin-left: auto; }
+/* With At a glance beside the steps, the plan step needn't repeat its split. */
+@media (min-width: 1061px) { .pd-step .split-bar, .pd-step .split-legend { display: none; } }
 .pay-check { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .pay-check p { margin: 0; }
 .pay-big { display: flex; flex-direction: column; }
@@ -1354,7 +1358,7 @@ button.viz-key:hover { background: var(--surface-2); color: var(--text); }
 .struck { text-decoration: line-through; color: var(--text-3); }
 .payday-card { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 18px; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); background: var(--accent-soft); font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .payday-card .grow { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-.payday-card-emoji { font-size: 26px; }
+.payday-card-icon { width: 40px; height: 40px; flex: 0 0 auto; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); }
 @media (max-width: 760px) {
   .pd-step-body { padding: 0 14px 16px; }
   .pd-step-head { padding: 14px; }
