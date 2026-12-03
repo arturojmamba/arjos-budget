@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { api } from '../api.ts';
 import { amountsHidden, money, parseAmount, penceToInput, pct, privateLabel, shortDate, timeAgo } from '../format.ts';
-import { Badge, Card, Empty, Field, Modal, Money, Segmented, Stat, useApp, useConfirm, useData, usePaged, rowActivate } from '../components/ui.tsx';
+import { Badge, Card, Empty, Field, Modal, Money, Segmented, Stat, useApp, useConfirm, useData, usePaged, clickableRow } from '../components/ui.tsx';
 import { Donut, ValueLine } from '../components/charts.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { useT212 } from '../components/T212.tsx';
@@ -231,7 +231,7 @@ function TradingAccount({ accountId, onSynced }: { accountId: number; onSynced: 
                 </tr></thead>
                 <tbody>
                   {sorted.map((h) => (
-                    <tr key={h.ticker} onClick={() => setOpen(h.ticker)} {...rowActivate(() => setOpen(h.ticker))}>
+                    <tr key={h.ticker} {...clickableRow(() => setOpen(h.ticker))}>
                       <td>
                         <div className="hold-name">
                           <span className="ticker-badge">{h.symbol.slice(0, 5)}</span>
@@ -320,7 +320,7 @@ function PieCard({ pie, onOpen }: { pie: Pie; onOpen: (t: string) => void }) {
           <thead><tr><th>Holding</th><th className="num">Target</th><th className="num">Now</th><th className="num">Return</th></tr></thead>
           <tbody>
             {pie.holdings.map((h) => (
-              <tr key={h.ticker} onClick={() => onOpen(h.ticker)} {...rowActivate(() => onOpen(h.ticker))}>
+              <tr key={h.ticker} {...clickableRow(() => onOpen(h.ticker))}>
                 <td title={h.name}><span className="ticker-badge sm">{h.symbol.slice(0, 5)}</span> <span className="ellipsis">{h.name}</span></td>
                 <td className="num muted">{h.target != null ? pct(h.target) : '–'}</td>
                 <td className="num">{h.current != null ? pct(h.current) : '–'}
@@ -481,7 +481,7 @@ function Performance({ onOpen }: { onOpen: (t: string) => void }) {
             <thead><tr><th>Holding</th><th className="num hide-sm">Still own</th><th className="num hide-sm">Sold</th><th className="num hide-sm">Dividends</th><th>Return</th><th className="num">£</th><th className="num">%</th></tr></thead>
             <tbody>
               {data.holdings.map((h) => (
-                <tr key={h.ticker} className="clickable" onClick={() => onOpen(h.ticker)} {...rowActivate(() => onOpen(h.ticker))}>
+                <tr key={h.ticker} className="clickable" {...clickableRow(() => onOpen(h.ticker))}>
                   <td><span className="row gap nowrap"><span className="ticker-badge sm">{h.symbol.slice(0, 5)}</span><span className="ellipsis" style={{ maxWidth: 200 }} title={h.name}>{h.name}</span>{!h.open && <span className="tag">Sold</span>}</span></td>
                   <td className={`num hide-sm ${tone(h.unrealised)}`}>{h.open ? money(h.unrealised, { sign: true }) : '–'}</td>
                   <td className={`num hide-sm ${tone(h.realised)}`}>{h.realised ? money(h.realised, { sign: true }) : '–'}</td>
@@ -700,7 +700,7 @@ function PutInList({ entries, isa, onEdit }: { entries: PutInEntry[]; isa: boole
         <thead><tr><th>Date</th><th>From</th>{isa && <th className="hide-sm">Allowance</th>}<th className="num">Amount</th></tr></thead>
         <tbody>
           {rows.map((e) => (
-            <tr key={e.id} className="clickable" onClick={() => onEdit(e)} {...rowActivate(() => onEdit(e), `Edit ${shortDate(e.date)} ${money(Math.abs(e.amount))}`)}>
+            <tr key={e.id} className="clickable" {...clickableRow(() => onEdit(e), `Edit ${shortDate(e.date)} ${money(Math.abs(e.amount))}`)}>
               <td className="nowrap">{shortDate(e.date)}</td>
               <td>{e.outside ? 'Outside Coil' : e.from ?? '–'}{e.note && <span className="muted small"> · {e.note}</span>}</td>
               {isa && <td className="hide-sm small">{e.amount < 0 ? <span className="muted">Taken out</span> : e.notThisYear ? <span className="muted">Not this year's (transferred in)</span> : <span>{taxYearOf(e.date)} allowance</span>}</td>}

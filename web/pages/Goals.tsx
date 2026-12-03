@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, qs } from '../api.ts';
 import { money, monthLabel, parseAmount, penceToInput, shortDate } from '../format.ts';
-import { AccountSelect, Badge, Bubble, Card, Empty, Field, Modal, Money, Segmented, Stat, useApp, useConfirm, useData, usePageAdd } from '../components/ui.tsx';
+import { AccountSelect, Badge, Bubble, Card, Empty, Field, Modal, Money, Segmented, Stat, useApp, useConfirm, useData, usePageAdd, LoadError } from '../components/ui.tsx';
 import { Icon, CatGlyph } from '../components/Icon.tsx';
 import { navigate } from '../router.ts';
 import { EmojiPicker } from './Categories.tsx';
@@ -36,7 +36,7 @@ export function Goals() {
   usePageAdd('New goal', () => setEditing({}));
   const [moving, setMoving] = useState<Goal | null>(null);
 
-  if (error) return <Empty icon="alert" title="Couldn't load goals">{error}</Empty>;
+  if (error) return <LoadError title="Couldn't load goals" error={error} />;
   if (!data) return <div className="loading" />;
   const live = data.goals.filter((g) => !g.archived);
   const archived = data.goals.filter((g) => g.archived);

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, qs } from '../api.ts';
 import { addMonths, money, monthLabel, parseAmount, penceToInput, pct, shortDate } from '../format.ts';
-import { AccountSelect, Badge, Card, Empty, Field, Modal, Money, Progress, Segmented, Stat, useApp, useConfirm, useData, usePageAdd } from '../components/ui.tsx';
+import { AccountSelect, Badge, Card, Field, Modal, Money, Progress, Segmented, Stat, useApp, useConfirm, useData, usePageAdd, LoadError } from '../components/ui.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { LateArrivals } from '../components/LateArrivals.tsx';
 import { OutsideRepaymentForm } from '../components/OutsideRepayment.tsx';
@@ -49,7 +49,7 @@ export function Debts() {
   const { data, error } = useData<DebtList>(() => api.get('/api/debts'), []);
   const [editing, setEditing] = useState<DebtItem | 'new' | 'new-pay3' | null>(null);
   usePageAdd('Add debt', () => setEditing('new'));
-  if (error) return <Empty icon="alert" title="Couldn't load debts">{error}</Empty>;
+  if (error) return <LoadError title="Couldn't load debts" error={error} />;
   if (!data) return <div className="loading" />;
   const { items, totals } = data;
   const active = items.filter((i) => i.owed > 0 || i.details);
@@ -427,12 +427,6 @@ function PayoffPlan({ hasDebts }: { hasDebts: boolean }) {
     toast('Plan saved');
   }
 
-  const cols: { key: Strategy; title: string; note: string }[] = [
-    { key: 'minimum', title: 'Minimums only', note: 'What happens if you only ever pay the minimum' },
-    { key: 'snowball', title: 'Snowball', note: 'Smallest balance first: quick wins' },
-    { key: 'avalanche', title: 'Avalanche', note: 'Highest interest first: cheapest overall' },
-  ];
-
   return (
     <Card title="Payoff plan">
       <div className="plan-controls">
@@ -442,7 +436,7 @@ function PayoffPlan({ hasDebts }: { hasDebts: boolean }) {
             <button className="btn" onClick={apply}>Update</button>
           </div>
         </Field>
-        {plan.debts.length > 1 && <Field label="Strategy">
+        {!single && <Field label="Strategy">
           <Segmented<Strategy> value={strategy} onChange={(v) => { setStrategy(v); api.put('/api/debts/plan', { strategy: v }); }}
             options={[{ value: 'avalanche', label: 'Avalanche' }, { value: 'snowball', label: 'Snowball' }]} />
         </Field>}
@@ -454,9 +448,31 @@ function PayoffPlan({ hasDebts }: { hasDebts: boolean }) {
         <p className="small" style={{ marginTop: 12 }}>
           {chosen.shortfall ? '' : 'That covers the minimums and no more. '}{single ? '' : <>At the minimums you'll pay <strong>{money(s.minimum.totalInterest)}</strong> in interest and be clear in {s.minimum.months} months. </>}Put in more each month to see how much sooner you'd be debt-free and how much interest you'd save.
         </p>
-      ) : <>
+      ) : <StrategyComparison plan={plan} strategy={strategy} />}
+      <p className="muted small" style={{ marginTop: 12 }}>Estimates assume no new spending on these debts, monthly interest at the APR, and rates staying the same. Cards paid in full each month aren't included.</p>
+    </Card>
+  );
+}
+
+const STRATEGY_COLUMNS: { key: Strategy; title: string; note: string }[] = [
+  { key: 'minimum', title: 'Minimums only', note: 'What happens if you only ever pay the minimum' },
+  { key: 'snowball', title: 'Snowball', note: 'Smallest balance first: quick wins' },
+  { key: 'avalanche', title: 'Avalanche', note: 'Highest interest first: cheapest overall' },
+];
+
+/** When each way of paying clears the debts and what it costs, the order they clear in, and the total owed over time. */
+function StrategyComparison({ plan, strategy }: { plan: Plan; strategy: Strategy }) {
+  const s = plan.strategies;
+  const chosen = s[strategy];
+  const single = plan.debts.length === 1;
+  // With one debt, snowball and avalanche are the same plan: show it once, as yours.
+  const columns = single
+    ? [STRATEGY_COLUMNS[0], { ...STRATEGY_COLUMNS[2], title: 'Your plan', note: `Paying ${money(plan.monthly)} a month` }]
+    : STRATEGY_COLUMNS;
+  return (
+    <>
       <div className="strategy-grid">
-        {cols.filter((c) => plan.debts.length > 1 || c.key !== 'snowball').map((c) => (plan.debts.length > 1 || c.key === 'minimum' ? c : { ...c, title: 'Your plan', note: `Paying ${money(plan.monthly)} a month` })).map((c) => {
+        {columns.map((c) => {
           const r = s[c.key];
           const saves = s.minimum.totalInterest - r.totalInterest;
           return (
@@ -473,7 +489,7 @@ function PayoffPlan({ hasDebts }: { hasDebts: boolean }) {
 
       <div className={single ? '' : 'cols-2'} style={{ marginTop: 18 }}>
         {!single && <div>
-          <p className="field-label" style={{ marginBottom: 8 }}>{plan.debts.length > 1 ? `Order you'll clear them (${strategy})` : 'When it\'s cleared'}</p>
+          <p className="field-label" style={{ marginBottom: 8 }}>Order you'll clear them ({strategy})</p>
           <ol className="payoff-order">
             {chosen.order.map((o) => (
               <li key={o.id}><span className="grow">{o.name}</span><span className="muted small">{monthLabel(o.month)} · {o.months} month{o.months === 1 ? '' : 's'}</span></li>
@@ -482,7 +498,7 @@ function PayoffPlan({ hasDebts }: { hasDebts: boolean }) {
           </ol>
         </div>}
         <div>
-          <span className="legend"><i style={{ background: 'var(--text-3)' }} />Minimums {plan.debts.length > 1 ? <><i style={{ background: 'var(--accent-line)' }} />Snowball <i style={{ background: 'var(--good)' }} />Avalanche</> : <><i style={{ background: 'var(--good)' }} />Your plan</>}</span>
+          <span className="legend"><i style={{ background: 'var(--text-3)' }} />Minimums {single ? <><i style={{ background: 'var(--good)' }} />Your plan</> : <><i style={{ background: 'var(--accent-line)' }} />Snowball <i style={{ background: 'var(--good)' }} />Avalanche</>}</span>
           <PayoffChart series={[
             { colour: 'var(--text-3)', points: s.minimum.series, dashed: true },
             { colour: 'var(--accent-line)', points: s.snowball.series },
@@ -490,9 +506,7 @@ function PayoffPlan({ hasDebts }: { hasDebts: boolean }) {
           ]} />
         </div>
       </div>
-      </>}
-      <p className="muted small" style={{ marginTop: 12 }}>Estimates assume no new spending on these debts, monthly interest at the APR, and rates staying the same. Cards paid in full each month aren't included.</p>
-    </Card>
+    </>
   );
 }
 

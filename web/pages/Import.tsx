@@ -395,7 +395,7 @@ function ImportRow({ r, accountId, onChange, onNewCategory, source }: { r: Row; 
       </td>
       <td className="center">
         {canRemember(r) ? (
-          <label className="remember-all" title="Create a rule for this merchant">
+          <label className="remember-row" title="Create a rule for this merchant">
             <input type="checkbox" checked={!!r.remember} onChange={(e) => onChange(r.index, { remember: e.target.checked })} aria-label="Remember for next time" />
             <span className="remember-row-label muted small">Remember for next time</span>
           </label>

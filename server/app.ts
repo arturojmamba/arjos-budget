@@ -213,19 +213,24 @@ route('DELETE', '/api/categories/:id', ({ db, params, query }) => {
 
 // ---------- Transactions ----------
 /** The filters the transactions list understands, shared with the CSV export so it exports what the list shows. */
-function transactionFilters(db: Parameters<typeof listTransactions>[0], query: URLSearchParams) {
+function transactionFilters(db: DB, query: URLSearchParams) {
+  const month = query.get('month');
+  const period = query.get('period') ?? '';
+  // A budget's transactions: a saving budget's account, or any other budget's categories.
+  const budgetId = query.get('budgetId') ? Number(query.get('budgetId')) : null;
+  const budgetAcct = budgetId == null ? null : budgetAccount(db, budgetId);
   return {
-    month: query.get('month') && query.get('month') !== 'all' ? query.get('month')! : undefined,
+    month: month && month !== 'all' ? month : undefined,
     from: query.get('from') || undefined,
     to: query.get('to') || undefined,
-    accountId: int(query.get('accountId')) ?? (query.get('budgetId') ? budgetAccount(db, Number(query.get('budgetId'))) ?? undefined : undefined),
+    accountId: int(query.get('accountId')) ?? budgetAcct ?? undefined,
     categoryId: int(query.get('categoryId')),
-    categoryIds: query.get('budgetId') && !budgetAccount(db, Number(query.get('budgetId'))) ? budgetCategoryIds(db, Number(query.get('budgetId'))) : undefined,
+    categoryIds: budgetId != null && !budgetAcct ? budgetCategoryIds(db, budgetId) : undefined,
     kind: query.get('kind') || undefined,
     search: query.get('search') || undefined,
     merchant: query.get('merchant') || undefined,
     uncategorised: query.get('uncategorised') === '1',
-    period: /^\d{4}-\d{2}$/.test(query.get('period') ?? '') ? query.get('period')! : undefined,
+    period: /^\d{4}-\d{2}$/.test(period) ? period : undefined,
     linked: (['bills', 'not-bills', 'debts'] as const).find((x) => x === query.get('linked')),
   };
 }

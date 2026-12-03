@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { api, qs } from '../api.ts';
 import { money, monthLabel, parseAmount, penceToInput, pct } from '../format.ts';
-import { AccountSelect, Badge, Bubble, Card, Empty, Field, Modal, Money, Progress, Segmented, useApp, useConfirm, useData, usePageAdd } from '../components/ui.tsx';
+import { AccountSelect, Badge, Bubble, Card, Empty, Field, Modal, Money, Progress, Segmented, useApp, useConfirm, useData, usePageAdd, LoadError } from '../components/ui.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { navigate } from '../router.ts';
 
@@ -44,7 +44,7 @@ export function Budgets({ month }: { month: string }) {
   usePageAdd('New budget', () => setEditing('new'));
   const [quickStart, setQuickStart] = useState(false);
 
-  if (error) return <Empty icon="alert" title="Couldn't load budgets">{error}</Empty>;
+  if (error) return <LoadError title="Couldn't load budgets" error={error} />;
   if (!data) return <div className="loading" />;
   const { summary } = data;
   const budgets = data.budgets.filter((b) => b.kind !== 'saving');

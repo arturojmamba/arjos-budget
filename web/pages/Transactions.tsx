@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, qs, type Transaction } from '../api.ts';
 import { amountsHidden, dayLabel, money, monthLabel, shortDate, niceName } from '../format.ts';
-import { AccountSelect, Bubble, CategorySelect, Empty, Money, amountClass, useApp, useConfirm, Badge, Progress } from '../components/ui.tsx';
+import { AccountSelect, Bubble, CategorySelect, Empty, LoadError, Money, amountClass, useApp, useConfirm, Badge, Progress } from '../components/ui.tsx';
 import { TransactionForm } from '../components/TransactionForm.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { setParams } from '../router.ts';
@@ -9,6 +9,12 @@ import { setParams } from '../router.ts';
 const PAGE_SIZES = [25, 50, 100, 0] as const; // 0 = all
 const PAGE_SIZE_KEY = 'finance.pageSize';
 type MonthTotals = { month: string; count: number; in: number; out: number; saved: number };
+/** One page of the list, with the totals for everything the filters match. */
+type TxList = {
+  items: Transaction[]; total: number; totals: { in: number; out: number; moved: number };
+  byCategory: { categoryId: number | null; name: string; colour: string; amount: number }[]; byMonth: MonthTotals[];
+};
+const NO_TRANSACTIONS: TxList = { items: [], total: 0, totals: { in: 0, out: 0, moved: 0 }, byCategory: [], byMonth: [] };
 
 function readPageSize(): number {
   try { const raw = localStorage.getItem(PAGE_SIZE_KEY); const v = raw === null ? 50 : Number(raw); return (PAGE_SIZES as readonly number[]).includes(v) ? v : 50; } catch { return 50; }
@@ -52,11 +58,8 @@ export function Transactions({ params }: { params: URLSearchParams }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchText]);
 
-  const [items, setItems] = useState<Transaction[]>([]);
-  const [total, setTotal] = useState(0);
-  const [totals, setTotals] = useState({ in: 0, out: 0, moved: 0 });
-  const [byCat, setByCat] = useState<{ categoryId: number | null; name: string; colour: string; amount: number }[]>([]);
-  const [byMonth, setByMonth] = useState<MonthTotals[]>([]);
+  const [list, setList] = useState(NO_TRANSACTIONS);
+  const { items, total, totals, byCategory: byCat, byMonth } = list;
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Transaction | 'new' | null>(null);
@@ -69,19 +72,15 @@ export function Transactions({ params }: { params: URLSearchParams }) {
     let live = true;
     setLoading(true);
     setLoadError(null);
-    api.get<{ items: Transaction[]; total: number; totals: { in: number; out: number; moved: number }; byCategory: typeof byCat; byMonth: MonthTotals[] }>(`/api/transactions${query}`).then((r) => {
+    api.get<TxList>(`/api/transactions${query}`).then((r) => {
       if (!live) return;
-      setItems(r.items);
-      setTotal(r.total);
-      setTotals(r.totals);
-      setByCat(r.byCategory);
-      setByMonth(r.byMonth);
+      setList(r);
       setLoading(false);
       setSelected(new Set());
     }).catch((e: Error) => {
       if (!live) return;
       // Don't leave the last view's numbers next to the error.
-      setItems([]); setTotal(0); setTotals({ in: 0, out: 0, moved: 0 }); setByCat([]); setByMonth([]);
+      setList(NO_TRANSACTIONS);
       setLoadError(e.message);
       setLoading(false);
     });
@@ -191,9 +190,7 @@ export function Transactions({ params }: { params: URLSearchParams }) {
 
       <section className="card">
         {loadError ? (
-          <Empty icon="alert" title="Couldn't load transactions">
-            {loadError} <button className="link-btn" onClick={refresh}>Try again</button>
-          </Empty>
+          <LoadError title="Couldn't load transactions" error={loadError} onRetry={refresh} />
         ) : loading && items.length === 0 ? <div className="loading" /> : items.length === 0 ? (
           <Empty icon="list" title={filtered ? 'No transactions match these filters' : `Nothing in ${monthLabel(f.month)} yet`}>
             {monthQ

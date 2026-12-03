@@ -4,7 +4,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.ts';
-import { AccountSelect, Badge, Card, CategorySelect, Empty, Field, Modal, Segmented, useApp, useConfirm, useData, usePageAdd, usePaged } from '../components/ui.tsx';
+import { AccountSelect, Badge, Card, CategorySelect, Empty, Field, Modal, Segmented, useApp, useConfirm, useData, usePageAdd, usePaged, clickableRow, LoadError } from '../components/ui.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { LineChart, StackedBars, useHidden } from '../components/viz.tsx';
 import { money, parseAmount, penceToInput, shortDate, monthLabel } from '../format.ts';
@@ -138,7 +138,7 @@ export function Afford({ params }: { params: URLSearchParams }) {
           options={[{ value: 'new', label: planId ? 'Simulation' : 'New simulation' }, { value: 'saved', label: `Saved${saved.data ? ` (${saved.data.length})` : ''}` }]} />
         {view === 'new' && planned > 0 && !planId && <span className="muted small">{planned} saved purchase{planned === 1 ? '' : 's'} planned</span>}
       </div>
-      {ctx.error && !ctx.data ? <Card><Empty icon="alert" title="Couldn't read your figures">{ctx.error} <button className="link-btn" onClick={ctx.reload}>Try again</button></Empty></Card>
+      {ctx.error && !ctx.data ? <Card><LoadError title="Couldn't read your figures" error={ctx.error} onRetry={ctx.reload} /></Card>
         : !ctx.data ? <Card><p className="muted">Reading your figures…</p></Card>
         : view === 'saved' ? <SavedList list={saved.data ?? []} reload={saved.reload} />
         : <Simulator key={`${planId ?? 'new'}:${params.get('fresh') ?? ''}`} ctx={ctx.data} planId={planId} onSaved={saved.reload} />}
@@ -721,8 +721,7 @@ function SavedList({ list, reload }: { list: Saved[]; reload: () => void }) {
             {rows.map((s) => {
               const sm = s.summary;
               return (
-                <tr key={s.id} onClick={() => navigate(`#/afford?plan=${s.id}`)} className={s.status !== 'planned' ? 'is-inactive' : ''}
-                  tabIndex={0} aria-label={`Open ${s.name}`} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); navigate(`#/afford?plan=${s.id}`); } }}>
+                <tr key={s.id} className={s.status !== 'planned' ? 'is-inactive' : ''} {...clickableRow(() => navigate(`#/afford?plan=${s.id}`), `Open ${s.name}`)}>
                   <td><strong>{s.name}</strong><br /><span className="muted small">{money(s.price)}</span></td>
                   <td>{shortDate(s.purchaseDate)}</td>
                   <td>{s.status === 'bought' ? <Badge tone="good">Bought{s.boughtAt ? ` ${shortDate(s.boughtAt)}` : ''}</Badge> : s.status === 'dropped' ? <Badge>Dropped</Badge> : sm ? <>{sm.option}<br /><span className="muted small">{sm.classification}</span></> : <span className="muted">Open to update</span>}</td>

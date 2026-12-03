@@ -2,7 +2,7 @@ import { PaceRings, PaceKey, paceTone, useDrawOnce } from '../components/PaceRin
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, qs, type Summary, type Plan, type Occurrence, type MonthSpending, type PayCycle } from '../api.ts';
 import { money, monthLabel, pct, dayMonth, relativeDay, addMonths, shortDate, privateLabel, niceName } from '../format.ts';
-import { Badge, Card, Empty, Money, Stat, useApp, useData, Bubble, Progress, usePaged } from '../components/ui.tsx';
+import { Badge, Card, Empty, Money, Stat, useApp, useData, Bubble, Progress, usePaged, LoadError } from '../components/ui.tsx';
 import { Donut, IncomeSpendBars, Cumulative } from '../components/charts.tsx';
 import { GoalStrip } from './Goals.tsx';
 import { PaydayCard } from './Payday.tsx';
@@ -21,7 +21,7 @@ export function Overview({ month }: { month: string }) {
   const { data: budgets } = useData<BudgetList>(() => api.get(`/api/budgets${qs({ month })}`), [month]);
   const { data: cycle } = useData<PayCycle>(() => api.get('/api/pay-cycle'), []);
   const statsRef = useNavyBand();
-  if (error) return <Empty icon="alert" title="Couldn't load your summary">{error}</Empty>;
+  if (error) return <LoadError title="Couldn't load your summary" error={error} />;
   if (!s || !plan) return <div className="loading" />;
   const isCurrent = month === meta.currentMonth;
   const open = (upcoming ?? []).filter((o) => o.status !== 'paid' && o.status !== 'skipped');

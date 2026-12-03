@@ -90,10 +90,6 @@ function barPath(x: number, y: number, w: number, h: number, r: number, up: bool
   return `M${x},${y}V${y + h - r}Q${x},${y + h} ${x + r},${y + h}H${x + w - r}Q${x + w},${y + h} ${x + w},${y + h - r}V${y}Z`;
 }
 
-/**
- * Stacked bars (one bar per x), positive values up and negative down from zero,
- * with an optional line on the same axis and a dashed reference value.
- */
 /** An axis label that fits its column: drop a bracketed aside first, then shorten. The full name is in the tooltip. */
 function fitLabel(label: string, width: number): string {
   const max = Math.max(4, Math.floor(width / 6.5));
@@ -101,6 +97,11 @@ function fitLabel(label: string, width: number): string {
   const short = label.replace(/\s*\(.*\)\s*/g, ' ').trim();
   return short.length <= max ? short : short.slice(0, max - 1).trimEnd() + '…';
 }
+
+/**
+ * Stacked bars (one bar per x), positive values up and negative down from zero,
+ * with an optional line on the same axis and a dashed reference value.
+ */
 
 export function StackedBars({ labels, titles, series, line, reference, height = 240, hidden, onToggle, onBarClick, onSegmentClick, selected, legend = true, formatTotal, grouped, barHint = 'Click to focus on this' }: {
   labels: string[]; titles?: string[]; series: Series[]; line?: { label: string; colour: string; values: number[] };

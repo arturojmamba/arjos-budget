@@ -100,6 +100,15 @@ export function Empty({ icon = 'info', title, children }: { icon?: string; title
   );
 }
 
+/** The page's data didn't load: what went wrong, and a way to try again when there is one. */
+export function LoadError({ title, error, onRetry }: { title: string; error: React.ReactNode; onRetry?: () => void }) {
+  return (
+    <Empty icon="alert" title={title}>
+      {error}{onRetry && <> <button className="link-btn" onClick={onRetry}>Try again</button></>}
+    </Empty>
+  );
+}
+
 export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
     <div className="segmented" role="tablist">
@@ -124,6 +133,16 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** Tab and Shift+Tab wrap around inside the box instead of leaving it. */
+function keepTabInside(box: HTMLElement, e: KeyboardEvent) {
+  const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+  if (!items.length) { e.preventDefault(); box.focus(); return; }
+  const first = items[0], last = items[items.length - 1], at = document.activeElement;
+  if (!box.contains(at)) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && (at === first || at === box)) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+}
+
 export function Modal({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
@@ -137,14 +156,8 @@ export function Modal({ title, onClose, children, footer, wide }: { title: strin
     const onKey = (e: KeyboardEvent) => {
       const box = ref.current;
       if (!box || !onTop()) return;
-      if (e.key === 'Escape') { closeRef.current(); return; }
-      if (e.key !== 'Tab') return;
-      const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null);
-      if (!items.length) { e.preventDefault(); box.focus(); return; }
-      const first = items[0], last = items[items.length - 1], at = document.activeElement;
-      if (!box.contains(at)) { e.preventDefault(); first.focus(); }
-      else if (e.shiftKey && (at === first || at === box)) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+      if (e.key === 'Escape') closeRef.current();
+      else if (e.key === 'Tab') keepTabInside(box, e);
     };
     window.addEventListener('keydown', onKey);
     const first = ref.current?.querySelector<HTMLElement>('input:not([type=checkbox]), select, textarea');
@@ -291,10 +304,13 @@ export function Stat({ label, value, sub, tone }: { label: string; value: React.
 
 export { money };
 
-/** Paging for a list inside a card: "11–20 of 23" with previous / next arrows. Hidden when it all fits. */
-/** Lets a clickable table row be reached with Tab and opened with Enter or Space, like a button. */
-export function rowActivate(open: () => void, label?: string) {
+/**
+ * Props for a table row or list item that opens something: it is clicked like any row,
+ * reached with Tab, and opened with Enter or Space like a button. Spread it on the element.
+ */
+export function clickableRow(open: () => void, label?: string) {
   return {
+    onClick: () => open(),
     tabIndex: 0,
     'aria-label': label,
     onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
@@ -303,6 +319,7 @@ export function rowActivate(open: () => void, label?: string) {
   };
 }
 
+/** Paging for a list inside a card: "11–20 of 23" with previous / next arrows. Hidden when it all fits. */
 export function usePaged<T>(list: T[], size: number, resetKey: string) {
   const [page, setPage] = React.useState(0);
   React.useEffect(() => setPage(0), [resetKey]);

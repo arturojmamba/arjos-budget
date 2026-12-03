@@ -423,6 +423,8 @@ textarea { resize: vertical; }
 /* ---------- Modal and toasts ---------- */
 .overlay { position: fixed; inset: 0; background: rgba(15, 17, 21, 0.45); display: flex; align-items: flex-start; justify-content: center; padding: 8vh 16px 16px; z-index: 50; animation: fade 150ms var(--ease-out); overflow-y: auto; }
 .modal { background: var(--surface); border-radius: 20px; width: 100%; max-width: 520px; box-shadow: var(--shadow-lg); animation: pop 200ms var(--ease-out); }
+/* The dialog takes focus when it opens so keys reach it; it needs no ring of its own. */
+.modal:focus { outline: none; }
 .modal-wide { max-width: 860px; }
 .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px 6px; }
 .modal-head h2 { font-size: 17px; }
@@ -449,9 +451,8 @@ textarea { resize: vertical; }
   .import-table td:nth-child(4), .import-table td:nth-child(5), .import-table .row-error td { grid-column: 1 / -1; }
   .import-table td:nth-child(5):empty { display: none; }
   .import-table td:nth-child(5) { text-align: left; padding-left: 18px; }
-  .remember-row-label { display: inline-flex !important; }
+  .import-table .remember-row-label { display: inline-flex; }
 }
-.remember-row-label { display: none; }
 @media (max-width: 760px) {
   .shell { grid-template-columns: 1fr; }
   .sidebar { display: none; }
@@ -460,8 +461,7 @@ textarea { resize: vertical; }
   .tabbar { display: flex; position: fixed; bottom: 0; left: 0; right: 0; background: var(--surface); border-top: 1px solid var(--border); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); z-index: 40; }
   .tabbar a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; color: var(--text-3); font-weight: 600; }
   .tabbar a.active { color: var(--accent-text); }
-  .add-btn span, .afford-btn span { display: none; }
-  .afford-btn { width: 38px; padding: 0; justify-content: center; }
+  .add-btn span { display: none; }
   .add-btn { width: 38px; padding: 0; justify-content: center; }
   .cat-breakdown { grid-template-columns: 1fr; justify-items: center; }
   .cat-list { width: 100%; }
@@ -508,8 +508,7 @@ input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); marg
 .rec-table th:last-child, .rec-table td:last-child { padding-right: 20px; }
 .rec-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rec-table tbody tr { cursor: pointer; }
-.rec-table tbody tr:hover td, .rec-table tbody tr:focus-visible td { background: var(--surface-2); }
-.rec-table tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rec-table tbody tr:hover td { background: var(--surface-2); }
 .rec-table tr.is-inactive td { opacity: 0.55; }
 .rec-name { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .rec-name .badge { margin-left: 8px; }
@@ -1088,9 +1087,6 @@ kbd { font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding
 .pie-table td { padding: 7px 6px; border-top: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pie-table tbody tr { cursor: pointer; }
 .pie-table tbody tr:hover td { background: var(--surface-2); }
-/* Clickable table rows that take keyboard focus (see rowActivate). */
-tbody tr[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 .pie-table .num, .hold-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .drift { font-size: 11px; margin-left: 4px; vertical-align: 1px; }
 .drift.over { color: var(--warn-text); } .drift.under { color: var(--info-text); }
@@ -1551,6 +1547,9 @@ button.viz-key:hover { background: var(--surface-2); color: var(--text); }
 :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .btn:focus-visible, .icon-btn:focus-visible, .nav-link:focus-visible { outline-offset: 2px; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 0; }
+/* Clickable table rows that take keyboard focus (see clickableRow): the ring sits inside, as on hover. */
+tbody tr[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 /* Share bars: a category's colour, because a share isn't good or bad. */
 .progress-cat { display: block; height: 100%; border-radius: inherit; }
 .progress-info { background: var(--info); }
@@ -1880,12 +1879,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 /* Import: "Recorded as" filter beside the status filter, and the Remember-all header tick. */
 .inline-field { display: inline-flex; align-items: center; gap: 8px; }
 .inline-field select { width: auto; }
-.remember-all { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font: inherit; }
-.remember-all input { margin: 0; }
+.remember-all, .remember-row { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font: inherit; }
+.remember-all input, .remember-row input { margin: 0; }
+/* The row's own words show only once the table stacks and the Remember column heading is gone. */
+.remember-row-label { display: none; }
 
-/* When the plan card beside it is taller, the spending line sits at the bottom so both cards end level. */
 .spend-card { display: flex; flex-direction: column; }
 /* Beside a taller card, the month's spending line takes the spare height instead of leaving a gap (Line-Up Rule). */
 .spend-card > .spark-wrap { flex: 1 0 auto; }
 .spend-card > .spark-wrap > .spark { flex: 1 0 88px; }
-.modal:focus { outline: none; }

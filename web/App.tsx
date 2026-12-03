@@ -116,7 +116,7 @@ export function App() {
     const on = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName;
       if (e.metaKey || e.ctrlKey || e.altKey || ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || (e.target as HTMLElement).isContentEditable) return;
-      if (document.querySelector('.modal')) { if (e.key === 'Escape') setHelp(false); return; }
+      if (document.querySelector('.modal')) return; // an open dialog handles its own keys
       if (e.key === 'Escape') setMore(false);
       const k = e.key.toLowerCase();
       if (pendingG && Date.now() - pendingG < 1200 && JUMP[k]) { e.preventDefault(); pendingG = 0; navigate(JUMP[k]); return; }

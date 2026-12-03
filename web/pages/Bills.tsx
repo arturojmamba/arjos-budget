@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { api, qs, type Occurrence, type Plan, type Recurring, type Suggestion } from '../api.ts';
 import { amountsHidden as amountsHiddenNow } from '../format.ts';
 import { FREQUENCY_LABELS, privateLabel, addMonths, dayMonth, money, monthLabel, pct, relativeDay, shortDate } from '../format.ts';
-import { Badge, Bubble, Card, Empty, Modal, Money, Stat, useApp, useData, useFitRows, usePaged, usePageAdd } from '../components/ui.tsx';
+import { Badge, Bubble, Card, Empty, Modal, Money, Stat, useApp, useData, useFitRows, usePaged, usePageAdd, clickableRow, LoadError } from '../components/ui.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { SERIES } from '../series.ts';
 import { RecurringForm, type RecurringDraft } from '../components/RecurringForm.tsx';
@@ -14,11 +14,11 @@ const occIcon = (o: { type: string; isDebt?: boolean }) => (o.isDebt ? 'percenta
 const occColour = (o: { type: string; isDebt?: boolean }) => (o.isDebt ? SERIES.debts.colour : TYPE_COLOUR[o.type]);
 
 export function Bills() {
-  const { meta, categories } = useApp();
-  const { data: items, error: itemsError, reload: reloadItems } = useData<Recurring[]>(() => api.get('/api/recurring'), []);
-  const { data: monthItems, error: monthError, reload: reloadMonth } = useData<Occurrence[]>(() => api.get(`/api/upcoming${qs({ month: meta.currentMonth })}`), []);
+  const { meta, categories, refresh } = useApp();
+  const { data: items, error: itemsError } = useData<Recurring[]>(() => api.get('/api/recurring'), []);
+  const { data: monthItems, error: monthError } = useData<Occurrence[]>(() => api.get(`/api/upcoming${qs({ month: meta.currentMonth })}`), []);
   const [day, setDay] = useState<string | null>(null);
-  const { data: plan, error: planError, reload: reloadPlan } = useData<Plan>(() => api.get(`/api/plan${qs({ month: meta.currentMonth })}`), []);
+  const { data: plan, error: planError } = useData<Plan>(() => api.get(`/api/plan${qs({ month: meta.currentMonth })}`), []);
   const { data: suggestions } = useData<Suggestion[]>(() => api.get('/api/recurring/suggestions'), []);
   const [editing, setEditing] = useState<{ item?: Recurring; draft?: RecurringDraft } | null>(null);
   usePageAdd('Add bill', () => setEditing({}));
@@ -26,11 +26,7 @@ export function Bills() {
 
   const loadError = itemsError ?? monthError ?? planError;
   if (loadError && (!items || !monthItems || !plan)) return (
-    <div className="page"><Card>
-      <Empty icon="alert" title="Couldn't load your bills and income">
-        {loadError} <button className="link-btn" onClick={() => { reloadItems(); reloadMonth(); reloadPlan(); }}>Try again</button>
-      </Empty>
-    </Card></div>
+    <div className="page"><Card><LoadError title="Couldn't load your bills and income" error={loadError} onRetry={refresh} /></Card></div>
   );
   if (!items || !monthItems || !plan) return <div className="loading" />;
   // The rest of this month: anything due from today, plus anything still unpaid from earlier.
@@ -124,8 +120,7 @@ export function Bills() {
               <thead><tr><th>Name</th><th>How often</th><th className="num">Amount</th>{list.some((x) => x.frequency !== 'monthly' && !x.oneOff) && <th className="num">Per month</th>}<th>Next due</th><th>Account</th></tr></thead>
               <tbody>
                 {list.map((i) => (
-                  <tr key={i.id} onClick={() => setEditing({ item: i })} className={i.active ? '' : 'is-inactive'}
-                    tabIndex={0} aria-label={`Edit ${i.name}`} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setEditing({ item: i }); } }}>
+                  <tr key={i.id} className={i.active ? '' : 'is-inactive'} {...clickableRow(() => setEditing({ item: i }), `Edit ${i.name}`)}>
                     <td>
                       <span className="rec-name">
                         <Bubble colour={i.categoryColour ?? TYPE_COLOUR[i.type]} icon={i.categoryIcon ?? TYPE_ICON[i.type]} size={30} />
