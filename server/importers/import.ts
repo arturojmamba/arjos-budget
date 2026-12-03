@@ -2,13 +2,13 @@ import crypto from 'node:crypto';
 import { type DB, tx } from '../db.ts';
 import { ValidationError } from '../money.ts';
 import { addDays, daysBetween, isIsoDate } from '../dates.ts';
-import { createTransaction, isLiability, normaliseMerchant, type Kind } from '../ledger.ts';
+import { createTransaction, isLiability, normaliseMerchant, attachImport, movePosting, makeTransfer, undoImportBatch, type Kind } from '../ledger.ts';
 import { parseStatement } from './csv.ts';
 import { PRESETS, applyMapping, detectPreset, findHeaderRow, guessMapping, type Mapping, type RawRow } from './presets.ts';
 import { loadRules, suggest } from './categorise.ts';
 import { smartCategory } from './smart.ts';
 import { lateArrivals } from '../debts.ts';
-import { guessPayback, linkPayback, releasePaybacks } from '../owed.ts';
+import { guessPayback, linkPayback } from '../owed.ts';
 /** A transaction's total on one account: a split purchase is one bank row however many categories it's in. */
 const TOTAL_ON_ACCOUNT = '(SELECT SUM(p2.amount) FROM postings p2 WHERE p2.transaction_id = t.id AND p2.account_id = p.account_id)';
 
@@ -362,6 +362,8 @@ export function commitImport(db: DB, input: CommitInput) {
       db.prepare('INSERT INTO import_batches(account_id, filename, preset, row_count) VALUES (?, ?, ?, ?)')
         .run(input.accountId, input.filename ?? null, input.presetId ?? null, input.rows.length).lastInsertRowid,
     );
+    // Changes made to existing transactions are recorded against the batch, so Undo can put them back.
+    const trail = { batchId };
     let created = 0, matched = 0, skipped = 0, rulesCreated = 0;
     const hashTaken = db.prepare('SELECT 1 FROM postings WHERE account_id = ? AND import_hash = ?');
     const keepSkipped = db.prepare('INSERT INTO import_skipped (batch_id, account_id, date, description, bank_description, amount, hash, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
@@ -387,7 +389,7 @@ export function commitImport(db: DB, input: CommitInput) {
           WHERE p.id = ? AND p.account_id = ? AND ${TOTAL_ON_ACCOUNT} = ? AND p.import_hash IS NULL`)
           .get(row.matchPostingId ?? -1, input.accountId, row.amount);
         if (!p) throw new ValidationError(`Row ${row.index + 1}: the matching transaction changed — preview again`);
-        db.prepare('UPDATE postings SET import_hash = ?, bank_description = ? WHERE id = ?').run(row.hash, row.bankDescription, row.matchPostingId!);
+        attachImport(db, row.matchPostingId!, row.hash, row.bankDescription, trail);
         matched++;
         continue;
       }
@@ -400,8 +402,7 @@ export function commitImport(db: DB, input: CommitInput) {
              AND a.type IN ('credit_card','loan','other_liability')`,
         ).get(row.matchPostingId ?? -1, row.amount, input.accountId);
         if (!p) throw new ValidationError(`Row ${row.index + 1}: the matching payment changed — preview again`);
-        db.prepare('UPDATE postings SET account_id = ?, import_hash = ?, bank_description = ? WHERE id = ?')
-          .run(input.accountId, row.hash, row.bankDescription, row.matchPostingId!);
+        movePosting(db, row.matchPostingId!, input.accountId, { importHash: row.hash, bankDescription: row.bankDescription }, trail);
         matched++;
         continue;
       }
@@ -412,14 +413,12 @@ export function commitImport(db: DB, input: CommitInput) {
         if (!p || n !== 1 || p.account_id === input.accountId) {
           throw new ValidationError(`Row ${row.index + 1}: the matching transaction changed — preview again`);
         }
-        // Turn the existing one-sided transaction into a transfer: drop its
-        // category (it is not spending/income) and add this side's posting.
-        const existing = db.prepare('SELECT date FROM transactions WHERE id = ?').get(p.transaction_id) as { date: string };
-        db.prepare("UPDATE transactions SET kind = 'transfer', period = substr(?, 1, 7), updated_at = datetime('now') WHERE id = ?")
-          .run(existing.date < row.date ? existing.date : row.date, p.transaction_id);
-        db.prepare('UPDATE postings SET category_id = NULL WHERE transaction_id = ?').run(p.transaction_id);
-        db.prepare('INSERT INTO postings(transaction_id, account_id, amount, category_id, import_hash, bank_description) VALUES (?, ?, ?, NULL, ?, ?)')
-          .run(p.transaction_id, input.accountId, row.amount, row.hash, row.bankDescription);
+        // The existing one-sided transaction becomes a transfer with this row as its other side.
+        try {
+          makeTransfer(db, p.transaction_id, { accountId: input.accountId, date: row.date, importHash: row.hash, bankDescription: row.bankDescription }, trail);
+        } catch (e) {
+          throw new ValidationError(`Row ${row.index + 1}: ${(e as Error).message}`);
+        }
         matched++;
         continue;
       }
@@ -476,14 +475,13 @@ export function commitImport(db: DB, input: CommitInput) {
   });
 }
 
-/** Undo an import: delete transactions it created and unlink rows it matched. */
+/** Undo an import: put back what it changed in existing transactions, and delete the ones it created. */
 export function undoImport(db: DB, batchId: number) {
   tx(db, () => {
     const batch = db.prepare('SELECT * FROM import_batches WHERE id = ?').get(batchId) as any;
     if (!batch) throw new ValidationError('Import not found');
-    const ids = db.prepare('SELECT id FROM transactions WHERE import_batch_id = ?').all(batchId) as { id: number }[];
-    for (const t of ids) releasePaybacks(db, t.id);
-    db.prepare('DELETE FROM transactions WHERE import_batch_id = ?').run(batchId);
+    // Puts back fingerprints, moves and transfers it made, then deletes what it created.
+    undoImportBatch(db, batchId);
     db.prepare('DELETE FROM import_batches WHERE id = ?').run(batchId);
   });
 }

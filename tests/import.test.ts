@@ -334,3 +334,34 @@ test('money in from someone who owes you is suggested as their pay-back, and und
   undoImport(db, res.batchId);
   assert.equal(getTransaction(db, meal)!.owed[0].remaining, 2000);
 });
+
+test('undo puts back what an import changed: a merged transfer and a linked hand-entered row', () => {
+  const { db, acc, cat } = setup();
+  const northbank = acc('Northbank Current');
+  const crest = acc('Crest Card 1');
+  const p1 = previewImport(db, { accountId: northbank, csv: LLOYDS_FORMAT });
+  const crestRow = p1.rows.find((r) => r.description === 'CREST CARD')!;
+  commitAll(db, northbank, p1, { [crestRow.index]: { kind: 'expense', categoryId: null, transferAccountId: null } });
+  const streamix = createTransaction(db, simpleToPostings({ kind: 'expense', date: '2026-11-01', description: 'Streamix', accountId: crest, categoryId: cat('Subscriptions'), amount: 999 }));
+
+  const p2 = previewImport(db, { accountId: crest, csv: AMEX_FORMAT });
+  assert.equal(p2.rows.find((r) => r.amount === 12000)!.action, 'merge_transfer');
+  assert.equal(p2.rows.find((r) => r.amount === -999)!.action, 'link');
+  const res = commitAll(db, crest, p2, { 1: { categoryId: cat('Groceries') } });
+  const payment = listTransactions(db, { search: 'crest card' }).items[0];
+  assert.equal(payment.kind, 'transfer');
+  assert.equal(payment.period, '2026-11', 'counts in the month the money left Northbank');
+
+  undoImport(db, res.batchId);
+  const back = listTransactions(db, { search: 'crest card' }).items[0];
+  assert.equal(back.kind, 'expense', 'the payment is one-sided again');
+  assert.equal(back.postings.length, 1);
+  assert.equal(back.postings[0].accountId, northbank);
+  const s = db.prepare('SELECT import_hash, bank_description FROM postings WHERE transaction_id = ?').get(streamix) as any;
+  assert.equal(s.import_hash, null, 'the hand-entered row is no longer marked as imported');
+  assert.equal(listTransactions(db, { accountId: crest }).total, 1, 'only the hand-entered row is left on the card');
+  // The same statement can be imported again and finds the same matches.
+  const p3 = previewImport(db, { accountId: crest, csv: AMEX_FORMAT });
+  assert.equal(p3.rows.find((r) => r.amount === 12000)!.action, 'merge_transfer');
+  assert.equal(p3.rows.find((r) => r.amount === -999)!.action, 'link');
+});
