@@ -4,7 +4,7 @@ import { api, type Account, type Appearance, type Category, type Meta, type Prof
 import { AppContext, Modal, useCurrentPageAdd } from './components/ui.tsx';
 import { Icon } from './components/Icon.tsx';
 import { TransactionForm } from './components/TransactionForm.tsx';
-import { useRoute, navigate, setParams } from './router.ts';
+import { useRoute, navigate, setParams, goBack } from './router.ts';
 import { BrandMark } from './components/BrandMark.tsx';
 import { addMonths, monthLabel, setAmountsHidden, setShowPence } from './format.ts';
 import { Budgets } from './pages/Budgets.tsx';
@@ -53,6 +53,12 @@ const NAV_GROUPS: { label: string | null; items: { path: string; label: string; 
 ];
 const NAV = NAV_GROUPS.flatMap((g) => g.items);
 
+/** The name of the page a back link returns to. */
+function backLabel(hash: string): string {
+  const path = (hash.replace(/^#/, '') || '/').split('?')[0];
+  return NAV.find((n) => n.path === path)?.label ?? 'Back';
+}
+
 /** "g" then a letter jumps to a page. */
 const JUMP: Record<string, string> = { o: '/', f: '/afford', t: '/transactions', b: '/budgets', g: '/goals', i: '/bills', p: '/payday', d: '/debts', r: '/reports', v: '/investing', a: '/accounts', c: '/categories', m: '/import', s: '/settings' };
 const SHORTCUTS: [string, string][] = [
@@ -62,7 +68,7 @@ const SHORTCUTS: [string, string][] = [
 ];
 
 export function App() {
-  const { path, params } = useRoute();
+  const { path, params, backTo } = useRoute();
   const [meta, setMeta] = useState<Meta | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -90,7 +96,7 @@ export function App() {
           firstLoad.current = false;
           if (m.appearance.startHidden) setHidden(true);
           // Open on your chosen start page when the app is opened fresh.
-          if ((!window.location.hash || window.location.hash === '#/' || window.location.hash === '#') && m.appearance.startPage !== '/') navigate(m.appearance.startPage);
+          if ((!window.location.hash || window.location.hash === '#/' || window.location.hash === '#') && m.appearance.startPage !== '/') navigate(m.appearance.startPage, { replace: true });
         }
         setMeta(m); setAccounts(a); setCategories(c); setFatal(null);
       })
@@ -180,7 +186,14 @@ export function App() {
         <main className="main">
           <UpdateBanner />
           <header className={`topbar ${page.path === '/' ? 'on-navy band-top' : ''}`}>
-            <h1>{page.path === '/' && meta.profile.name ? greeting(meta.profile.name) : page.label}</h1>
+            <div className="topbar-title">
+              {backTo && (
+                <button type="button" className="back-link" onClick={goBack}>
+                  <Icon name="chevron-left" size={14} /> {backLabel(backTo)}
+                </button>
+              )}
+              <h1>{page.path === '/' && meta.profile.name ? greeting(meta.profile.name) : page.label}</h1>
+            </div>
             {showMonth && (
               <div className="month-nav">
                 <button className="icon-btn" aria-label="Previous month" onClick={() => setParams(page.path, { m: addMonths(month, -1) })}><Icon name="chevron-left" /></button>
