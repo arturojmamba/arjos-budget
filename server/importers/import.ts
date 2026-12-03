@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { type DB, tx } from '../db.ts';
 import { ValidationError } from '../money.ts';
-import { addDays, daysBetween, isIsoDate } from '../dates.ts';
+import { isIsoDate } from '../dates.ts';
 import { createTransaction, isLiability, normaliseMerchant, attachImport, movePosting, makeTransfer, undoImportBatch, type Kind } from '../ledger.ts';
 import { parseStatement } from './csv.ts';
 import { PRESETS, applyMapping, detectPreset, findHeaderRow, guessMapping, type Mapping, type RawRow } from './presets.ts';
@@ -10,11 +10,7 @@ import { smartCategory } from './smart.ts';
 import { lateArrivals } from '../debts.ts';
 import { guessPayback, linkPayback } from '../owed.ts';
 import { autoMatch } from '../recurring.ts';
-/** A transaction's total on one account: a split purchase is one bank row however many categories it's in. */
-const TOTAL_ON_ACCOUNT = '(SELECT SUM(p2.amount) FROM postings p2 WHERE p2.transaction_id = t.id AND p2.account_id = p.account_id)';
-
-
-const MATCH_WINDOW_DAYS = 4;
+import { matchStatement, looksLikeTransferWords, TOTAL_ON_ACCOUNT, type MatchType, type StatementRow } from './classify.ts';
 
 export type RowStatus = 'new' | 'duplicate' | 'possible_duplicate' | 'transfer_match' | 'error';
 export type RowAction = 'create' | 'skip' | 'link' | 'merge_transfer' | 'move';
@@ -43,6 +39,15 @@ export interface PreviewRow {
   /** Money in that looks like someone paying back their share of a payment. */
   paysBack?: { owedId: number; name: string; forDescription: string; forDate: string };
 }
+
+/** How each kind of match shows in the preview, and what Import does with it by default. */
+const MATCHED_AS: Record<MatchType, { status: RowStatus; action: RowAction; kind: Kind; source: PreviewRow['suggestionSource'] }> = {
+  already: { status: 'duplicate', action: 'skip', kind: 'expense', source: 'none' },
+  other_download: { status: 'duplicate', action: 'skip', kind: 'expense', source: 'none' },
+  hand_entered: { status: 'possible_duplicate', action: 'link', kind: 'expense', source: 'match' },
+  wrong_card: { status: 'possible_duplicate', action: 'move', kind: 'transfer', source: 'match' },
+  transfer_side: { status: 'transfer_match', action: 'merge_transfer', kind: 'transfer', source: 'match' },
+};
 
 export interface PreviewResult {
   presetId: string | null;
@@ -96,12 +101,14 @@ export function previewImport(db: DB, input: PreviewInput): PreviewResult {
   const rules = loadRules(db);
   const otherAccounts = db.prepare('SELECT id, name, type, institution FROM accounts WHERE id != ? AND archived = 0').all(input.accountId) as any[];
   const occurrences = new Map<string, number>();
-  const usedPostings = new Set<number>();
   const rows: PreviewRow[] = [];
-  // Fingerprints first, so a loose match below never takes an entry another row matches exactly.
+  // Each row's fingerprint, then what it matches in the ledger.
   const hashes = new Map<number, string>();
   for (const r of raw) if (!r.error && r.date !== null && r.amount !== null) hashes.set(r.index, rowHash(input.accountId, r, occurrences));
-  const fileHashes = new Set(hashes.values());
+  const statement: StatementRow[] = raw.filter((r) => hashes.has(r.index))
+    .map((r) => ({ index: r.index, date: r.date!, amount: r.amount!, description: r.description, bankDescription: r.bankDescription, hash: hashes.get(r.index)! }));
+  const matches = matchStatement(db, input.accountId, statement);
+  let i = 0;
 
   for (const r of raw) {
     const base = {
@@ -118,104 +125,16 @@ export function previewImport(db: DB, input: PreviewInput): PreviewResult {
     }
     const hash = hashes.get(r.index)!;
 
-    // 1. Already imported (exact fingerprint).
-    const dup = db
-      .prepare(
-        `SELECT p.id AS posting_id, t.id, t.date, t.description FROM postings p JOIN transactions t ON t.id = p.transaction_id
-         WHERE p.account_id = ? AND p.import_hash = ?`,
-      )
-      .get(input.accountId, hash) as any;
-    if (dup) {
-      rows.push({
-        ...base, hash, status: 'duplicate', action: 'skip', kind: 'expense', categoryId: null, transferAccountId: null, suggestionSource: 'none',
-        match: { transactionId: dup.id, postingId: dup.posting_id, date: dup.date, description: dup.description, accountName: account.name },
-      });
-      continue;
-    }
-
-    // 1b. Imported before from a different download of the same account (a CSV, then the bank's
-    //     Excel file): the description differs, so match on date and amount, one entry each.
-    const earlier = (db
-      .prepare(
-        `SELECT p.id AS posting_id, p.import_hash, t.id, t.date, t.description FROM postings p JOIN transactions t ON t.id = p.transaction_id
-         WHERE p.account_id = ? AND ${TOTAL_ON_ACCOUNT} = ? AND t.date = ? AND p.import_hash IS NOT NULL ORDER BY p.id`,
-      )
-      .all(input.accountId, r.amount, r.date) as any[])
-      .find((x) => !usedPostings.has(x.posting_id) && !fileHashes.has(x.import_hash));
-    if (earlier) {
-      usedPostings.add(earlier.posting_id);
-      rows.push({
-        ...base, hash, status: 'duplicate', action: 'skip', kind: 'expense', categoryId: null, transferAccountId: null, suggestionSource: 'none',
-        match: { transactionId: earlier.id, postingId: earlier.posting_id, date: earlier.date, description: earlier.description, accountName: account.name },
-      });
-      continue;
-    }
-
-    // 2. Entered by hand (or created as the other side of a transfer) but not yet imported.
-    const manual = db
-      .prepare(
-        `SELECT MIN(p.id) AS posting_id, t.id, t.date, t.description, t.kind FROM postings p JOIN transactions t ON t.id = p.transaction_id
-         WHERE p.account_id = ? AND ${TOTAL_ON_ACCOUNT} = ? AND p.import_hash IS NULL AND t.date BETWEEN ? AND ? AND t.paid_outside IS NULL
-         GROUP BY t.id ORDER BY ABS(julianday(t.date) - julianday(?)) LIMIT 5`,
-      )
-      .all(input.accountId, r.amount, addDays(r.date, -MATCH_WINDOW_DAYS), addDays(r.date, MATCH_WINDOW_DAYS), r.date) as any[];
-    const m = manual.find((x) => !usedPostings.has(x.posting_id));
+    const m = matches[i++];
     if (m) {
-      usedPostings.add(m.posting_id);
-      rows.push({
-        ...base, hash, status: 'possible_duplicate', action: 'link', kind: m.kind, categoryId: null, transferAccountId: null, suggestionSource: 'match',
-        match: { transactionId: m.id, postingId: m.posting_id, date: m.date, description: m.description, accountName: account.name },
-      });
+      const match = { transactionId: m.transactionId, postingId: m.postingId, date: m.date, description: m.description, accountName: m.accountName, ...(m.fromAccountName ? { fromAccountName: m.fromAccountName } : {}) };
+      const as = MATCHED_AS[m.type];
+      rows.push({ ...base, hash, status: as.status, action: as.action, kind: m.kind ?? as.kind, categoryId: null, transferAccountId: null, suggestionSource: as.source, match });
       continue;
     }
-
-    // 2b. A card payment ("PAYMENT RECEIVED") your bank statement already recorded, but filed to a different card
-    //     (both Amex cards look the same on a bank statement). Offer to move it here instead of recording it twice.
-    if (r.amount > 0 && isLiability(account.type)) {
-      const wrong = db.prepare(
-        `SELECT p.id AS posting_id, t.id, t.date, t.description, a.name AS account_name, oa.name AS from_name
-         FROM postings p JOIN transactions t ON t.id = p.transaction_id JOIN accounts a ON a.id = p.account_id
-         JOIN postings o ON o.transaction_id = t.id AND o.id != p.id AND o.import_hash IS NOT NULL
-         JOIN accounts oa ON oa.id = o.account_id
-         WHERE t.kind = 'transfer' AND p.account_id != ? AND p.amount = ? AND p.import_hash IS NULL
-           AND a.type IN ('credit_card','loan','other_liability') AND t.date BETWEEN ? AND ?
-           AND (SELECT COUNT(*) FROM postings x WHERE x.transaction_id = t.id) = 2
-         ORDER BY ABS(julianday(t.date) - julianday(?)) LIMIT 5`,
-      ).all(input.accountId, r.amount, addDays(r.date, -MATCH_WINDOW_DAYS - 1), addDays(r.date, MATCH_WINDOW_DAYS + 1), r.date) as any[];
-      const w = wrong.find((x) => !usedPostings.has(x.posting_id));
-      if (w) {
-        usedPostings.add(w.posting_id);
-        rows.push({
-          ...base, hash, status: 'possible_duplicate', action: 'move', kind: 'transfer', categoryId: null, transferAccountId: null, suggestionSource: 'match',
-          match: { transactionId: w.id, postingId: w.posting_id, date: w.date, description: w.description, accountName: w.account_name, fromAccountName: w.from_name },
-        });
-        continue;
-      }
-    }
-
-    // 3. Other side of a transfer already recorded on another account
-    //    (e.g. the card's "PAYMENT RECEIVED" ↔ the current account's card-payment debit).
-    const counter = db
-      .prepare(
-        `SELECT p.id AS posting_id, t.id, t.date, t.description, a.name AS account_name
-         FROM postings p JOIN transactions t ON t.id = p.transaction_id JOIN accounts a ON a.id = p.account_id
-         WHERE p.account_id != ? AND p.amount = ? AND t.kind != 'transfer' AND t.date BETWEEN ? AND ?
-           AND (SELECT COUNT(*) FROM postings p2 WHERE p2.transaction_id = t.id) = 1
-         ORDER BY ABS(julianday(t.date) - julianday(?)) LIMIT 5`,
-      )
-      .all(input.accountId, -r.amount, addDays(r.date, -MATCH_WINDOW_DAYS), addDays(r.date, MATCH_WINDOW_DAYS), r.date) as any[];
     const sugg = suggest(db, rules, input.accountId, r.description, r.amount, r.date);
-    const c = counter.find((x) => !usedPostings.has(x.posting_id) && looksLikeTransfer(r, sugg.kind, account, x));
-    if (c) {
-      usedPostings.add(c.posting_id);
-      rows.push({
-        ...base, hash, status: 'transfer_match', action: 'merge_transfer', kind: 'transfer', categoryId: null, transferAccountId: null, suggestionSource: 'match',
-        match: { transactionId: c.id, postingId: c.posting_id, date: c.date, description: c.description, accountName: c.account_name },
-      });
-      continue;
-    }
 
-    // 4. New transaction.
+    // Not in the ledger: a new transaction.
     let { kind, categoryId, transferAccountId, source } = { ...sugg, source: sugg.source as PreviewRow['suggestionSource'] };
     // (A transfer with no account means past payments went to more than one account: ask, don't guess.)
     if (source === 'none' && !(kind === 'transfer' && transferAccountId == null)) {
@@ -225,7 +144,7 @@ export function previewImport(db: DB, input: PreviewInput): PreviewResult {
         transferAccountId = hinted;
       }
     }
-    // 5. No rule, no history, not a transfer: a well-known merchant or tell-tale word.
+    // No rule, no history, not a transfer: a well-known merchant or tell-tale word.
     let smartMatch: string | undefined;
     if (source === 'none' && kind !== 'transfer' && !categoryId) {
       const smart = smartCategory(db, sugg.description, r.amount);
@@ -236,7 +155,7 @@ export function previewImport(db: DB, input: PreviewInput): PreviewResult {
     });
   }
 
-  // 6. Money in from someone who owes you their share of a payment (their name in it, no more than
+  // Money in from someone who owes you their share of a payment (their name in it, no more than
   // they still owe). Oldest first, so a part payment doesn't take what an earlier, fuller one pays.
   if (!isLiability(account.type)) {
     const taken = new Map<number, number>();
@@ -289,27 +208,16 @@ function latestBalance(rows: (RawRow & { date: string })[]): { date: string; bal
   return { date: newest.date, balance: newest.balance! };
 }
 
-const TRANSFER_WORDS = /\b(payment|thank you|transfer|tfr|to a\/c|from a\/c|repayment|direct debit|dd|savings|pot|space|top ?up)\b/i;
-
-function looksLikeTransfer(r: RawRow, suggestedKind: Kind, account: any, counter: any): boolean {
-  // Card repayments and transfers are rarely categorised as normal spending by
-  // rules; accept a match when the wording looks like a transfer or one side is a card.
-  if (suggestedKind === 'transfer') return true;
-  if (isLiability(account.type)) return true;
-  if (TRANSFER_WORDS.test(r.description) || TRANSFER_WORDS.test(counter.description)) return true;
-  return Math.abs(daysBetween(r.date!, counter.date)) <= 1;
-}
-
 function transferHint(description: string, amount: number, account: any, others: any[]): number | null | undefined {
   const d = description.toLowerCase();
   // Money arriving on a card is almost always a repayment from one of your accounts.
-  if (isLiability(account.type) && amount > 0 && TRANSFER_WORDS.test(description)) return null;
+  if (isLiability(account.type) && amount > 0 && looksLikeTransferWords(description)) return null;
   for (const o of others) {
     const words = [o.institution, o.name].filter(Boolean).map((s: string) => s.toLowerCase());
     if (o.institution?.toLowerCase().includes('american express')) words.push('amex', 'american exp');
     if (o.institution?.toLowerCase().includes('trading 212')) words.push('trading212', 'trading 212');
     const savingsLike = ['savings', 'investment', 'pot'].includes(o.type) && amount < 0;
-    if (words.some((w: string) => w.length >= 4 && d.includes(w)) && (isLiability(o.type) || savingsLike || TRANSFER_WORDS.test(description))) {
+    if (words.some((w: string) => w.length >= 4 && d.includes(w)) && (isLiability(o.type) || savingsLike || looksLikeTransferWords(description))) {
       return o.id;
     }
   }
