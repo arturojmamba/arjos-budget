@@ -95,7 +95,7 @@ export function Transactions({ params }: { params: URLSearchParams }) {
   const months = useMemo(() => {
     const out: { month: string; days: { date: string; items: Transaction[] }[]; shown: number }[] = [];
     for (const t of items) {
-      const m = t.date.slice(0, 7);
+      const m = t.period; // grouped by the month it counts towards, as the server totals them
       if (!out.length || out[out.length - 1].month !== m) out.push({ month: m, days: [], shown: 0 });
       const cur = out[out.length - 1];
       cur.shown++;

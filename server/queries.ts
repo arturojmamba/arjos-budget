@@ -199,10 +199,8 @@ export function listTransactions(db: DB, f: TransactionFilters): {
 } {
   const where: string[] = [];
   const params: (string | number)[] = [];
-  if (f.month) {
-    where.push('t.date >= ? AND t.date <= ?');
-    params.push(`${f.month}-01`, `${f.month}-31`);
-  }
+  // A month is what counts towards it (docs/specs/month-figures.md), so its totals match every other screen.
+  if (f.month) { where.push('t.period = ?'); params.push(f.month); }
   if (f.from) { where.push('t.date >= ?'); params.push(f.from); }
   if (f.to) { where.push('t.date <= ?'); params.push(f.to); }
   if (f.period) { where.push('t.period = ?'); params.push(f.period); }
@@ -271,9 +269,9 @@ export function listTransactions(db: DB, f: TransactionFilters): {
     .filter((r) => r.amount > 0)
     .map((r) => ({ categoryId: r.id, name: r.name, colour: r.colour, amount: r.amount }));
 
-  // Count and totals per calendar month (by date) so month headers are right even when a month spans pages.
+  // Count and totals per month (the month each counts towards) so month headers are right even when a month spans pages.
   const byMonth = (db.prepare(
-    `SELECT substr(t.date, 1, 7) AS month, COUNT(DISTINCT t.id) AS n,
+    `SELECT t.period AS month, COUNT(DISTINCT t.id) AS n,
             IFNULL(SUM(CASE WHEN t.kind = 'income' THEN p.amount ELSE 0 END), 0) AS inn,
             IFNULL(SUM(CASE WHEN t.kind = 'expense' THEN -p.amount ELSE 0 END), 0) AS outt
      FROM transactions t JOIN postings p ON p.transaction_id = t.id ${whereSql}
@@ -281,14 +279,14 @@ export function listTransactions(db: DB, f: TransactionFilters): {
   ).all(...params) as { month: string; n: number; inn: number; outt: number }[])
     .map((r) => ({ month: r.month, count: r.n, in: r.inn, out: r.outt, saved: 0 }));
   const savedRows = db.prepare(
-    `SELECT substr(t.date, 1, 7) AS month, SUM(${SAVED_SQL}) AS n FROM transactions t ${whereSql ? whereSql + " AND t.kind = 'transfer'" : "WHERE t.kind = 'transfer'"} GROUP BY month`,
+    `SELECT t.period AS month, SUM(${SAVED_SQL}) AS n FROM transactions t ${whereSql ? whereSql + " AND t.kind = 'transfer'" : "WHERE t.kind = 'transfer'"} GROUP BY month`,
   ).all(...params) as { month: string; n: number }[];
   for (const r of savedRows) { const m = byMonth.find((x) => x.month === r.month); if (m) m.saved = r.n; }
 
   const limit = Math.min(Math.max(f.limit ?? 100, 1), 100000);
   const offset = Math.max(f.offset ?? 0, 0);
   const txns = db
-    .prepare(`SELECT t.* FROM transactions t ${whereSql} ORDER BY t.date DESC, t.id DESC LIMIT ? OFFSET ?`)
+    .prepare(`SELECT t.* FROM transactions t ${whereSql} ORDER BY t.period DESC, t.date DESC, t.id DESC LIMIT ? OFFSET ?`)
     .all(...params, limit, offset) as any[];
   return { items: hydrate(db, txns), total, totals: { in: totalsRow.inn, out: totalsRow.outt, moved: totalsRow.moved }, byCategory, byMonth };
 }

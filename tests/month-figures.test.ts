@@ -80,4 +80,18 @@ test('month figures: every screen gives the same November', () => {
   const t = listTransactions(db, { period: '2026-11', limit: 1 });
   assert.equal(t.totals.in, f.income, 'Transactions in');
   assert.equal(t.totals.out, f.spending, 'Transactions out');
+
+  // Transactions' month view: November lists, and totals, what counts towards November, by month header too.
+  const nov = listTransactions(db, { month: '2026-11' });
+  assert.equal(nov.totals.in, f.income, 'Transactions month in');
+  assert.equal(nov.totals.out, f.spending, 'Transactions month out');
+  assert.deepEqual(pick({ income: nov.byMonth[0].in, spending: nov.byMonth[0].out, saved: nov.byMonth[0].saved }), pick(f), 'Transactions month header');
+  assert.deepEqual(nov.byMonth.map((m) => m.month), ['2026-11']);
+  const dates = nov.items.map((x) => x.date);
+  assert.ok(dates.includes('2026-10-30'), 'October 30th pay is in November');
+  assert.ok(dates.includes('2026-12-02'), 'Sam\'s December pay-back is in November');
+  assert.ok(!nov.items.some((x) => x.date === '2026-11-30' && x.kind === 'income'), 'November 30th pay is in December');
+  // All months: grouped by the month each counts towards, newest first, so each month's rows sit together.
+  const all = listTransactions(db, {}).items.map((x) => x.period);
+  assert.deepEqual(all, [...all].sort().reverse());
 });
