@@ -8,6 +8,9 @@ import { PRESETS, applyMapping, detectPreset, findHeaderRow, guessMapping, type 
 import { loadRules, suggest } from './categorise.ts';
 import { smartCategory } from './smart.ts';
 import { lateArrivals } from '../debts.ts';
+/** A transaction's total on one account: a split purchase is one bank row however many categories it's in. */
+const TOTAL_ON_ACCOUNT = '(SELECT SUM(p2.amount) FROM postings p2 WHERE p2.transaction_id = t.id AND p2.account_id = p.account_id)';
+
 
 const MATCH_WINDOW_DAYS = 4;
 
@@ -131,7 +134,7 @@ export function previewImport(db: DB, input: PreviewInput): PreviewResult {
     const earlier = (db
       .prepare(
         `SELECT p.id AS posting_id, p.import_hash, t.id, t.date, t.description FROM postings p JOIN transactions t ON t.id = p.transaction_id
-         WHERE p.account_id = ? AND p.amount = ? AND t.date = ? AND p.import_hash IS NOT NULL ORDER BY p.id`,
+         WHERE p.account_id = ? AND ${TOTAL_ON_ACCOUNT} = ? AND t.date = ? AND p.import_hash IS NOT NULL ORDER BY p.id`,
       )
       .all(input.accountId, r.amount, r.date) as any[])
       .find((x) => !usedPostings.has(x.posting_id) && !fileHashes.has(x.import_hash));
@@ -147,9 +150,9 @@ export function previewImport(db: DB, input: PreviewInput): PreviewResult {
     // 2. Entered by hand (or created as the other side of a transfer) but not yet imported.
     const manual = db
       .prepare(
-        `SELECT p.id AS posting_id, t.id, t.date, t.description, t.kind FROM postings p JOIN transactions t ON t.id = p.transaction_id
-         WHERE p.account_id = ? AND p.amount = ? AND p.import_hash IS NULL AND t.date BETWEEN ? AND ? AND t.paid_outside IS NULL
-         ORDER BY ABS(julianday(t.date) - julianday(?)) LIMIT 5`,
+        `SELECT MIN(p.id) AS posting_id, t.id, t.date, t.description, t.kind FROM postings p JOIN transactions t ON t.id = p.transaction_id
+         WHERE p.account_id = ? AND ${TOTAL_ON_ACCOUNT} = ? AND p.import_hash IS NULL AND t.date BETWEEN ? AND ? AND t.paid_outside IS NULL
+         GROUP BY t.id ORDER BY ABS(julianday(t.date) - julianday(?)) LIMIT 5`,
       )
       .all(input.accountId, r.amount, addDays(r.date, -MATCH_WINDOW_DAYS), addDays(r.date, MATCH_WINDOW_DAYS), r.date) as any[];
     const m = manual.find((x) => !usedPostings.has(x.posting_id));
@@ -362,7 +365,8 @@ export function commitImport(db: DB, input: CommitInput) {
       if (hashTaken.get(input.accountId, row.hash)) { skipped++; continue; }
 
       if (row.action === 'link') {
-        const p = db.prepare('SELECT * FROM postings WHERE id = ? AND account_id = ? AND amount = ? AND import_hash IS NULL')
+        const p = db.prepare(`SELECT p.* FROM postings p JOIN transactions t ON t.id = p.transaction_id
+          WHERE p.id = ? AND p.account_id = ? AND ${TOTAL_ON_ACCOUNT} = ? AND p.import_hash IS NULL`)
           .get(row.matchPostingId ?? -1, input.accountId, row.amount);
         if (!p) throw new ValidationError(`Row ${row.index + 1}: the matching transaction changed — preview again`);
         db.prepare('UPDATE postings SET import_hash = ?, bank_description = ? WHERE id = ?').run(row.hash, row.bankDescription, row.matchPostingId!);

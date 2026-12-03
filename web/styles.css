@@ -1842,3 +1842,9 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 /* Beside a taller card, the month's spending line takes the spare height instead of leaving a gap (Line-Up Rule). */
 .spend-card > .spark-wrap { flex: 1 0 auto; }
 .spend-card > .spark-wrap > .spark { flex: 1 0 88px; }
+
+/* Split transaction: one row per part (category, amount, remove). */
+.split-parts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.split-parts li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
+.split-foot { display: flex; align-items: center; gap: 8px; }
+.split-link { align-self: flex-start; font-size: 12.5px; }

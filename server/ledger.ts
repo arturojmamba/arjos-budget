@@ -52,6 +52,21 @@ export interface SimpleTransactionInput {
   refund?: boolean;
   notes?: string | null;
   period?: string | null;
+  /**
+   * Income or spending split across categories: two or more parts (positive pence) that add up to
+   * the amount. Replaces categoryId. Each part becomes its own posting on the same account.
+   */
+  splits?: { categoryId: number | null; amount: Pence }[] | null;
+}
+
+function splitParts(input: SimpleTransactionInput, amount: number): { categoryId: number | null; amount: number }[] {
+  if (!input.splits || input.kind === 'transfer') return [{ categoryId: input.categoryId ?? null, amount }];
+  if (!Array.isArray(input.splits) || input.splits.length < 2) throw new ValidationError('A split needs at least two parts');
+  const parts = input.splits.map((x) => ({ categoryId: x?.categoryId ?? null, amount: assertPence(x?.amount, 'Each part') }));
+  if (parts.some((x) => x.amount <= 0)) throw new ValidationError('Each part must be more than £0');
+  const total = parts.reduce((t, x) => t + x.amount, 0);
+  if (total !== amount) throw new ValidationError(`The parts add up to £${(total / 100).toFixed(2)}, not £${(amount / 100).toFixed(2)}`);
+  return parts;
 }
 
 export function simpleToPostings(input: SimpleTransactionInput): TransactionInput {
@@ -68,12 +83,12 @@ export function simpleToPostings(input: SimpleTransactionInput): TransactionInpu
     case 'expense':
       return {
         ...base,
-        postings: [{ accountId: input.accountId, amount: input.refund ? amount : -amount, categoryId: input.categoryId ?? null }],
+        postings: splitParts(input, amount).map((x) => ({ accountId: input.accountId, amount: input.refund ? x.amount : -x.amount, categoryId: x.categoryId })),
       };
     case 'income':
       return {
         ...base,
-        postings: [{ accountId: input.accountId, amount: input.refund ? -amount : amount, categoryId: input.categoryId ?? null }],
+        postings: splitParts(input, amount).map((x) => ({ accountId: input.accountId, amount: input.refund ? -x.amount : x.amount, categoryId: x.categoryId })),
       };
     case 'transfer':
       if (!input.toAccountId) throw new ValidationError('Choose the account the money is going to');
@@ -216,12 +231,17 @@ export function updateTransaction(db: DB, id: number, input: TransactionInput) {
       "UPDATE transactions SET date = ?, period = ?, description = ?, merchant = ?, kind = ?, notes = ?, updated_at = datetime('now') WHERE id = ?",
     ).run(input.date, period, input.description.trim(), normaliseMerchant(input.description), input.kind, input.notes?.trim() || null, id);
     db.prepare('DELETE FROM postings WHERE transaction_id = ?').run(id);
+    // Each old fingerprint goes to one new posting on its account, so splitting an imported
+    // transaction keeps it recognised on re-import without copying the fingerprint to every part.
+    const left = [...oldPostings];
     const postings = input.postings.map((p) => {
-      const old = oldPostings.find((o) => o.account_id === p.accountId && o.import_hash);
+      const i = left.findIndex((o) => o.account_id === p.accountId && o.import_hash);
+      const old = i >= 0 ? left.splice(i, 1)[0] : null;
+      const bank = oldPostings.find((o) => o.account_id === p.accountId && o.bank_description);
       return {
         ...p,
         importHash: p.importHash ?? old?.import_hash ?? null,
-        bankDescription: p.bankDescription ?? old?.bank_description ?? null,
+        bankDescription: p.bankDescription ?? bank?.bank_description ?? null,
       };
     });
     insertPostings(db, id, postings);

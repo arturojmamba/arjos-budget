@@ -309,7 +309,17 @@ export function TxnRow({ t, accountId, onClick, selectable, selected, onSelect, 
     amount = t.postings.reduce((s, p) => s + p.amount, 0);
     const cat = categories.find((c) => c.id === p0.categoryId);
     const parent = cat?.parentId ? categories.find((c) => c.id === cat.parentId) : null;
-    subtitle = (
+    const split = t.postings.length > 1;
+    const partName = (id: number | null) => categories.find((c) => c.id === id)?.name ?? 'Uncategorised';
+    subtitle = split ? (
+      <>
+        <span title={t.postings.map((p) => `${partName(p.categoryId)} ${money(Math.abs(p.amount))}`).join('\n')}>
+          Split: {t.postings.slice(0, 3).map((p) => `${partName(p.categoryId)} ${money(Math.abs(p.amount))}`).join(', ')}{t.postings.length > 3 ? ` and ${t.postings.length - 3} more` : ''}
+        </span>
+        {t.postings.some((p) => p.categoryId == null) && <Badge tone="warn">Needs category</Badge>}
+        <span className="sep">·</span>{p0.accountName}
+      </>
+    ) : (
       <>
         {cat ? (parent ? `${parent.name} › ${cat.name}` : cat.name) : <Badge tone="warn">Needs category</Badge>}
         <span className="sep">·</span>{p0.accountName}

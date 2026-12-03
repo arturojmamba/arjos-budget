@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { testDb } from './fixtures.ts';
-import { createTransaction, simpleToPostings } from '../server/ledger.ts';
+import { createTransaction, updateTransaction, simpleToPostings } from '../server/ledger.ts';
 import { previewImport, commitImport, undoImport, listSkipped, restoreSkipped, dismissSkipped } from '../server/importers/import.ts';
 import { parseCsv, parseHtmlTable } from '../server/importers/csv.ts';
 import { listAccounts, monthTotals, listTransactions } from '../server/queries.ts';
@@ -285,4 +285,30 @@ test('skipped rows are kept and can be restored or dismissed', () => {
   // Undoing the import removes the restored row too.
   undoImport(db, res.batchId);
   assert.equal(listTransactions(db, { month: '2026-05' }).total, 0);
+});
+
+test('a split purchase is still one bank row: re-imports and hand-entered splits are recognised by their total', () => {
+  const { db, acc, cat } = setup();
+  const id = acc('Northbank Current');
+  const csv = `Date;Type;Merchant/Description;Debit/Credit;Balance;
+02/11/2026;PAYMENTS;BASKETCO;-£80.00;+£920.00;
+01/11/2026;BANK GIRO CREDIT;ACME LTD SALARY;+£1000.00;+£1000.00;
+`;
+  commitAll(db, id, previewImport(db, { accountId: id, csv }));
+  const shop = listTransactions(db, { search: 'basketco' }).items[0];
+  updateTransaction(db, shop.id, simpleToPostings({ kind: 'expense', date: '2026-11-02', description: 'BASKETCO', accountId: id, amount: 8000,
+    splits: [{ categoryId: cat('Groceries'), amount: 5000 }, { categoryId: cat('Shopping'), amount: 3000 }] }));
+  // The same file again (exact fingerprint), and the Excel download of it (date and total).
+  assert.equal(previewImport(db, { accountId: id, csv }).rows[0].status, 'duplicate');
+  const xls = santanderXls([santanderRow('02/11/2026', 'CARD PAYMENT TO BASKETCO', '', '£80.00', '£920.00')]);
+  assert.equal(previewImport(db, { accountId: id, csv: xls }).rows[0].status, 'duplicate');
+  // Typed in by hand as a split, then imported: linked, not added again.
+  createTransaction(db, simpleToPostings({ kind: 'expense', date: '2026-11-05', description: 'Chemist', accountId: id, amount: 1200,
+    splits: [{ categoryId: cat('Personal Care'), amount: 700 }, { categoryId: cat('Groceries'), amount: 500 }] }));
+  const later = previewImport(db, { accountId: id, csv: `Date;Type;Merchant/Description;Debit/Credit;Balance;\n05/11/2026;PAYMENTS;CHEMIST;-£12.00;+£908.00;\n` });
+  assert.equal(later.rows[0].status, 'possible_duplicate');
+  commitAll(db, id, later);
+  const chemist = listTransactions(db, { search: 'chemist' });
+  assert.equal(chemist.total, 1);
+  assert.equal(chemist.items[0].postings.length, 2, 'still split after linking');
 });

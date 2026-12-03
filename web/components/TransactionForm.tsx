@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, qs, type Transaction } from '../api.ts';
-import { parseAmount, penceToInput, monthLabel, addMonths, looksLikeTransfer } from '../format.ts';
+import { money, parseAmount, penceToInput, monthLabel, addMonths, looksLikeTransfer } from '../format.ts';
 import { AccountSelect, CategorySelect, Field, Modal, Segmented, useApp, useConfirm } from './ui.tsx';
 import { Icon } from './Icon.tsx';
 import { OutsideRepaymentForm } from './OutsideRepayment.tsx';
@@ -18,8 +18,9 @@ function fromTransaction(t: Transaction | null, accounts: { id: number; isLiabil
     return { mode: (toLiab ? 'repayment' : 'transfer') as Mode, accountId: out.accountId, toAccountId: inn.accountId, amount: inn.amount, refund: false, categoryId: null };
   }
   const p = t.postings[0];
-  const refund = t.kind === 'expense' ? p.amount > 0 : p.amount < 0;
-  return { mode: t.kind as Mode, accountId: p.accountId, toAccountId: null, amount: Math.abs(p.amount), refund, categoryId: p.categoryId };
+  const total = t.postings.reduce((s, x) => s + x.amount, 0);
+  const refund = t.kind === 'expense' ? total > 0 : total < 0;
+  return { mode: t.kind as Mode, accountId: p.accountId, toAccountId: null, amount: Math.abs(total), refund, categoryId: p.categoryId };
 }
 
 export function TransactionForm(props: {
@@ -36,7 +37,6 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
   const { accounts, categories, meta, refresh, toast } = useApp();
   const [confirm, confirmNode] = useConfirm();
   const existing = useMemo(() => fromTransaction(transaction ?? null, accounts), [transaction, accounts]);
-  const isSplit = !!transaction && transaction.kind !== 'transfer' && transaction.postings.length > 1;
 
   const lastAccount = Number(localStorageGet(LAST_ACCOUNT_KEY)) || null;
   const [mode, setMode] = useState<Mode>(existing?.mode ?? 'expense');
@@ -47,6 +47,11 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
   const [toAccountId, setToAccountId] = useState<number | null>(existing?.toAccountId ?? null);
   const [categoryId, setCategoryId] = useState<number | null>(existing?.categoryId ?? null);
   const [refund, setRefund] = useState(existing?.refund ?? false);
+  // Split across categories: one part may be left blank to take whatever's left.
+  const [parts, setParts] = useState<Part[] | null>(() =>
+    transaction && transaction.kind !== 'transfer' && transaction.postings.length > 1
+      ? transaction.postings.map((p) => ({ categoryId: p.categoryId, amount: penceToInput(Math.abs(p.amount)) }))
+      : null);
   // A category suggested from the description (rules, last time, or well-known merchants) until you pick one yourself.
   const [suggested, setSuggested] = useState<{ categoryId: number; source: string } | null>(null);
   const [picked, setPicked] = useState(!!existing?.categoryId);
@@ -59,7 +64,7 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
   const isTransfer = mode === 'transfer' || mode === 'repayment';
 
   useEffect(() => {
-    if (transaction || picked || isTransfer) return;
+    if (transaction || picked || isTransfer || parts) return;
     const d = description.trim();
     if (d.length < 2) { if (suggested) { setSuggested(null); setCategoryId(null); } return; }
     const signed = mode === 'income' ? 1 : refund ? 1 : -1;
@@ -82,11 +87,21 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
     if (!description.trim()) return setError('Add a description');
     if (!accountId) return setError('Choose an account');
     if (isTransfer && !toAccountId) return setError(mode === 'repayment' ? 'Choose the card or loan you paid' : 'Choose where the money went');
+    let splits: { categoryId: number | null; amount: number }[] | null = null;
+    if (parts && !isTransfer) {
+      const r = splitTotals(parts, pence);
+      if (r.blanks > 1) return setError('Enter an amount for each part (one can be left blank for the rest)');
+      if (r.bad) return setError('Each part needs an amount greater than £0.00');
+      if (r.left !== 0 && !r.blanks) return setError("The parts don't add up to the total yet");
+      if (r.blanks && r.left <= 0) return setError('The parts already add up to the total: remove the empty one');
+      splits = parts.map((x) => ({ categoryId: x.categoryId, amount: parseAmount(x.amount) ?? r.left }));
+    }
     const body = {
       kind: isTransfer ? 'transfer' : mode,
       date, description: description.trim(), accountId, amount: pence,
       toAccountId: isTransfer ? toAccountId : null,
-      categoryId: isTransfer ? null : categoryId,
+      categoryId: isTransfer || splits ? null : categoryId,
+      splits,
       refund: isTransfer ? false : refund,
       notes: notes.trim() || null,
       period: period || null,
@@ -119,14 +134,6 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
     }
   }
 
-  if (isSplit) {
-    return (
-      <Modal title="Split transaction" onClose={onClose}>
-        <p className="muted">This transaction is split across categories. Split editing arrives in a later phase; you can delete and re-enter it for now.</p>
-      </Modal>
-    );
-  }
-
   return (
     <Modal
       title={transaction ? 'Edit transaction' : 'Add transaction'}
@@ -143,7 +150,7 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
       <form id="txn-form" onSubmit={save} className="form">
         <Segmented<Mode>
           value={mode}
-          onChange={(m) => { setMode(m); setCategoryId(null); setPicked(false); setSuggested(null); if (m === 'repayment') setToAccountId(null); }}
+          onChange={(m) => { setMode(m); setCategoryId(null); setPicked(false); setSuggested(null); setParts(null); if (m === 'repayment') setToAccountId(null); }}
           options={[
             { value: 'expense', label: 'Expense' },
             { value: 'income', label: 'Income' },
@@ -175,15 +182,23 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
           <Field label={mode === 'repayment' ? 'Card or loan paid' : 'To'}>
             <AccountSelect value={toAccountId} onChange={setToAccountId} exclude={accountId} filter={mode === 'repayment' ? (a) => a.isLiability : (a) => !a.isLiability} />
           </Field>
+        ) : parts ? (
+          <SplitParts kind={mode as 'expense' | 'income'} parts={parts} setParts={setParts} total={parseAmount(amount)}
+            onUnsplit={() => { setCategoryId(parts[0]?.categoryId ?? null); setPicked(parts[0]?.categoryId != null); setParts(null); setError(null); }} />
         ) : (
+          <div className="field">
           <Field label="Category">
             <CategorySelect kind={mode as 'expense' | 'income'} value={categoryId} onChange={(v) => { setCategoryId(v); setPicked(true); setSuggested(null); }} />
             {suggested && suggested.categoryId === categoryId && (
               <span className="muted tiny">{suggested.source === 'rule' ? 'From your rules' : suggested.source === 'history' ? 'Like last time' : 'Suggested from the name'}. Change it if it's wrong.</span>
             )}
           </Field>
+            <button type="button" className="link-btn split-link" onClick={() => { setParts([{ categoryId, amount: '' }, { categoryId: null, amount: '' }]); setPicked(true); setSuggested(null); }}>
+              Split across categories
+            </button>
+          </div>
         )}
-        {mode === 'expense' && categoryId != null && looksLikeTransfer(categories.find((c) => c.id === categoryId)?.name ?? '') && (
+        {mode === 'expense' && !parts && categoryId != null && looksLikeTransfer(categories.find((c) => c.id === categoryId)?.name ?? '') && (
           <p className="hint-box hint-warn"><Icon name="alert" size={16} />
             <span>This would count as <strong>spending</strong>. If it's paying off a card or loan, use <button type="button" className="link-btn" onClick={() => { setMode('repayment'); setCategoryId(null); }}>Debt repayment</button>. If it's money to another of your own accounts, use <button type="button" className="link-btn" onClick={() => { setMode('transfer'); setCategoryId(null); }}>Transfer</button>. Paying a friend back? Add what you owe them under Debts, then record it as a debt repayment.</span></p>
         )}
@@ -213,6 +228,59 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
       </form>
       {confirmNode}
     </Modal>
+  );
+}
+
+interface Part { categoryId: number | null; amount: string }
+
+/** What's still to split, how many parts are blank (one may be, to take the rest), and whether any amount is invalid. */
+function splitTotals(parts: Part[], total: number | null) {
+  let sum = 0, blanks = 0, bad = false;
+  for (const x of parts) {
+    if (!x.amount.trim()) { blanks++; continue; }
+    const p = parseAmount(x.amount);
+    if (!p || p <= 0) bad = true; else sum += p;
+  }
+  return { left: (total ?? 0) - sum, blanks, bad };
+}
+
+function SplitParts({ kind, parts, setParts, total, onUnsplit }: {
+  kind: 'expense' | 'income'; parts: Part[]; setParts: (p: Part[]) => void; total: number | null; onUnsplit: () => void;
+}) {
+  const r = splitTotals(parts, total);
+  const set = (i: number, x: Partial<Part>) => setParts(parts.map((p, j) => (j === i ? { ...p, ...x } : p)));
+  const firstBlank = parts.findIndex((x) => !x.amount.trim());
+  return (
+    <div className="field">
+      <span className="field-label">Split across categories</span>
+      <ul className="split-parts">
+        {parts.map((x, i) => (
+          <li key={i}>
+            <CategorySelect kind={kind} value={x.categoryId} onChange={(v) => set(i, { categoryId: v })} />
+            <span className="amount-field compact"><span>£</span>
+              <input inputMode="decimal" value={x.amount} onChange={(e) => set(i, { amount: e.target.value })} aria-label={`Part ${i + 1} amount`}
+                placeholder={i === firstBlank && total && r.left > 0 ? penceToInput(r.left) : '0.00'} />
+            </span>
+            <button type="button" className="icon-btn" onClick={() => setParts(parts.filter((_, j) => j !== i))} disabled={parts.length <= 2} aria-label={`Remove part ${i + 1}`}>
+              <Icon name="x" size={14} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="split-foot">
+        <button type="button" className="link-btn" onClick={() => setParts([...parts, { categoryId: null, amount: '' }])}><Icon name="plus" size={14} /> Add a part</button>
+        <span className="spacer" />
+        <span className={`small ${!total || r.blanks > 1 || r.left === 0 || (r.blanks === 1 && r.left > 0) ? 'muted' : 'tone-warn'}`}>
+          {!total ? 'Enter the total first'
+            : r.blanks > 1 ? 'Leave one part empty and it gets the rest'
+            : r.blanks === 1 && r.left > 0 ? `The empty part gets the rest: ${money(r.left)}`
+            : r.left === 0 && !r.blanks ? 'Adds up to the total'
+            : r.left > 0 ? `${money(r.left)} still to split`
+            : `${money(-r.left)} more than the total`}
+        </span>
+      </div>
+      <button type="button" className="link-btn split-link" onClick={onUnsplit}>Don't split</button>
+    </div>
   );
 }
 
