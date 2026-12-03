@@ -10,6 +10,7 @@
  *   since the previous due date up to halfway to the next.
  */
 import { type DB, tx } from './db.ts';
+import { refile } from './ledger.ts';
 import { ValidationError, assertPence } from './money.ts';
 import { addDays, daysBetween, todayIso } from './dates.ts';
 import { dueDates, type RecurringRow } from './recurring.ts';
@@ -70,12 +71,14 @@ export function saveShares(db: DB, recurringId: number, input: ShareInput[], opt
     let recategorised = 0;
     if (opts.applyToPast && r.category_id && clean.length) {
       const shares = listShares(db, recurringId);
-      const upd = db.prepare('UPDATE postings SET category_id = ? WHERE id = ?');
-      const kind = db.prepare("UPDATE transactions SET kind = 'expense' WHERE id = ? AND kind = 'income'");
+      // Only plain money in: not a split, and not already someone's pay-back for a payment.
+      const plain = db.prepare(
+        `SELECT 1 FROM transactions t WHERE t.id = ? AND (SELECT COUNT(*) FROM postings p WHERE p.transaction_id = t.id) = 1
+           AND NOT EXISTS (SELECT 1 FROM owed_payments op WHERE op.transaction_id = t.id)`,
+      );
       for (const t of incoming(db, '0000-01-01', '9999-12-31')) {
-        if (t.category_id === r.category_id || !shares.some((s) => isTheirs(s, t))) continue;
-        upd.run(r.category_id, t.posting_id);
-        kind.run(t.id);
+        if (t.category_id === r.category_id || !shares.some((s) => isTheirs(s, t)) || !plain.get(t.id)) continue;
+        refile(db, t.id, { kind: 'expense', categoryId: r.category_id });
         recategorised++;
       }
     }

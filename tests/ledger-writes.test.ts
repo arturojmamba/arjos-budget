@@ -10,9 +10,6 @@ import path from 'node:path';
  * ledger operation instead.
  */
 const STILL_TO_MOVE: Record<string, number> = {
-  'server/admin.ts': 2,
-  'server/rulesuggest.ts': 1,
-  'server/shares.ts': 2,
   'server/owed.ts': 6,
 };
 

@@ -1,5 +1,5 @@
 import { type DB, tx } from './db.ts';
-import { ACCOUNT_TYPES, normaliseMerchant } from './ledger.ts';
+import { ACCOUNT_TYPES, normaliseMerchant, moveCategory, recategorise } from './ledger.ts';
 import { loadRules, ruleMatches } from './importers/categorise.ts';
 import { assertPence, ValidationError } from './money.ts';
 import { isIsoDate, todayIso } from './dates.ts';
@@ -197,7 +197,7 @@ export function deleteCategory(db: DB, id: number, reassignTo: number | null) {
   tx(db, () => {
     const ids = [id, ...(db.prepare('SELECT id FROM categories WHERE parent_id = ?').all(id) as { id: number }[]).map((r) => r.id)];
     for (const cid of ids) {
-      db.prepare('UPDATE postings SET category_id = ? WHERE category_id = ?').run(reassignTo, cid);
+      moveCategory(db, cid, reassignTo);
       db.prepare('DELETE FROM rules WHERE category_id = ?').run(cid);
     }
     db.prepare('DELETE FROM categories WHERE parent_id = ?').run(id);
@@ -214,7 +214,9 @@ export function bulkCategorise(db: DB, transactionIds: number[], categoryId: num
       const t = db.prepare('SELECT kind FROM transactions WHERE id = ?').get(id) as { kind: string } | undefined;
       if (!t || t.kind === 'transfer') continue;
       if (cat && cat.kind !== t.kind) continue;
-      db.prepare('UPDATE postings SET category_id = ? WHERE transaction_id = ?').run(categoryId, id);
+      // Someone's pay-back keeps the category of the payment it pays back.
+      if (db.prepare('SELECT 1 FROM owed_payments WHERE transaction_id = ?').get(id)) continue;
+      recategorise(db, { transactionId: id }, categoryId);
     }
   });
 }

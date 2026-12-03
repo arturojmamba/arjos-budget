@@ -80,3 +80,17 @@ test('owed: guesses and candidates by name, amount and date', () => {
   const back = money('2026-11-03', 'SAM T', 1500);
   assert.deepEqual(paybackCandidates(db, back).map((c) => [c.name, c.likely]), [['Sam', true], ['Priya', false]]);
 });
+
+test('owed: pay-backs follow a bulk recategorise and a deleted category, and bulk edits leave pay-backs alone', async () => {
+  const { bulkCategorise, deleteCategory } = await import('../server/admin.ts');
+  const { db, cat, meal, money, owedId } = setup();
+  setOwed(db, meal, [{ name: 'Sam', amount: 2000 }]);
+  const back = money('2026-11-03', 'Sam', 2000);
+  linkPayback(db, owedId('Sam'), back);
+  bulkCategorise(db, [meal, back], cat('Groceries'));
+  assert.equal(getTransaction(db, meal)!.postings[0].categoryId, cat('Groceries'));
+  assert.equal(getTransaction(db, back)!.postings[0].categoryId, cat('Groceries'), 'followed the payment');
+  deleteCategory(db, cat('Groceries'), cat('Shopping'));
+  assert.equal(getTransaction(db, back)!.postings[0].categoryId, cat('Shopping'));
+  assert.equal(getTransaction(db, back)!.paysBack?.name, 'Sam', 'still linked');
+});
