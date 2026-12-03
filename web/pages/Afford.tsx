@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.ts';
 import { AccountSelect, Badge, Card, CategorySelect, Empty, Field, Modal, Segmented, useApp, useConfirm, useData, usePageAdd, usePaged, clickableRow, LoadError } from '../components/ui.tsx';
 import { Icon } from '../components/Icon.tsx';
-import { LineChart, StackedBars, useHidden } from '../components/viz.tsx';
+import { LineChart } from '../components/viz.tsx';
 import { money, parseAmount, penceToInput, shortDate, monthLabel } from '../format.ts';
 import { navigate, setParams } from '../router.ts';
 
@@ -14,7 +14,7 @@ import { navigate, setParams } from '../router.ts';
 // Types (as the server sends them)
 
 type Kind = 'outright' | 'bnpl' | 'instalments' | 'finance' | 'card' | 'save';
-type Level = 'comfortable' | 'adjust' | 'stretching' | 'not_affordable';
+type Level = 'yes' | 'with_savings' | 'no';
 type Freq = 'weekly' | 'fortnightly' | 'monthly';
 
 interface Option {
@@ -24,7 +24,7 @@ interface Option {
   saveMonthly?: number; saveStart?: string;
 }
 interface Purchase { name: string; price: number | null; date: string; categoryId: number | null; description: string; priority: 'essential' | 'important' | 'non_essential' }
-interface Overrides { pay?: number | null; everyday?: number | null; saving?: number | null; floorPercent?: number | null; floorAmount?: number | null; accounts?: Record<string, { include: boolean; amount?: number | null }> }
+interface Overrides { pay?: number | null; everyday?: number | null; saving?: number | null; buffer?: number | null }
 
 interface Ctx {
   today: string; firstPayday: string | null;
@@ -35,31 +35,37 @@ interface Ctx {
   missing: { what: string; fix: string }[];
 }
 interface Row { n: number; date: string; label: string; payment: number; interest: number; fees: number; principal: number; remaining: number }
-interface MonthRow { month: string; income: number; bills: number; debts: number; saving: number; everyday: number; purchase: number; cards: number; end: number; freeToSpend: number; floor: number }
-interface Forecast { start: number; days: { date: string; balance: number }[]; months: MonthRow[]; lowest: { balance: number; date: string } }
+interface Forecast { start: number; days: { date: string; balance: number }[]; lowest: { balance: number; date: string } }
+type Point = { balance: number; date: string };
 interface Result {
   id: string; kind: Kind; label: string; classification: string; classificationLabel: string; schedule: Row[];
   upfront: number; regularPayment: number | null; frequency: Freq | null; payments: number; totalInterest: number; totalFees: number; totalPayable: number;
   firstDate: string | null; lastDate: string | null; warnings: string[]; blockers: string[];
   card?: { name: string; owedBefore: number; limit: number | null; available: number | null; rate: number; promoEnd: string | null };
   save?: { monthly: number; months: number; reached: string; alternatives: { monthly: number; months: number; reached: string }[] };
-  assessment: { level: Level; title: string; reasons: string[]; adjustments: string[]; checks: { key: string; label: string; ok: boolean; detail: string }[] };
-  forecast: Forecast; minFreeToSpend: number;
+  assessment: {
+    level: Level; title: string; reasons: string[]; adjustments: string[];
+    move: { amount: number; by: string; from: { name: string; amount: number }[] } | null;
+    lowest: Point; without: Point;
+  };
+  forecast: Forecast;
 }
-interface Sim { baseline: Forecast; options: Result[]; best: { id: string; why: string } | null; assumptions: { label: string; value: string; changed: boolean }[]; missing: { what: string; fix: string }[]; maxMonthlySaving: number; pool: { start: number } }
+interface Sim {
+  baseline: Forecast; options: Result[]; best: { id: string; why: string } | null; earliest: string | null; buffer: number;
+  anyway: { amount: number; balance: number; date: string; from: { name: string; amount: number }[]; covered: boolean } | null;
+  assumptions: { label: string; value: string; changed: boolean }[]; missing: { what: string; fix: string }[];
+}
 interface Saved {
   id: number; name: string; price: number; purchaseDate: string; status: 'planned' | 'bought' | 'dropped'; chosen: string | null; boughtAt: string | null; goalId: number | null; debtAccountId: number | null;
   inputs: { purchase: any; options: Option[]; overrides?: Overrides; chosen?: string | null };
-  summary: { option: string; classification: string; level: Level; title: string; upfront: number; regularPayment: number | null; frequency: Freq | null; totalPayable: number; lowest: { balance: number; date: string }; minFreeToSpend: number } | null;
+  summary: { option: string; classification: string; level: Level; title: string; upfront: number; regularPayment: number | null; frequency: Freq | null; totalPayable: number; lowest: Point } | null;
 }
 
-const LEVEL: Record<Level, { tone: 'good' | 'info' | 'warn' | 'bad'; icon: string; short: string }> = {
-  comfortable: { tone: 'good', icon: 'check', short: 'Comfortable' },
-  adjust: { tone: 'info', icon: 'info', short: 'With adjustments' },
-  stretching: { tone: 'warn', icon: 'alert', short: 'Stretching' },
-  not_affordable: { tone: 'bad', icon: 'x', short: 'Not affordable' },
+const LEVEL: Record<Level, { tone: 'good' | 'info' | 'bad'; icon: string; short: string }> = {
+  yes: { tone: 'good', icon: 'check', short: 'Yes' },
+  with_savings: { tone: 'info', icon: 'piggy-bank', short: 'With savings' },
+  no: { tone: 'bad', icon: 'x', short: 'Not yet' },
 };
-const PRIORITY = [{ value: 'essential', label: 'Essential' }, { value: 'important', label: 'Important' }, { value: 'non_essential', label: 'Non-essential' }] as const;
 const FREQ_WORD: Record<Freq, string> = { weekly: 'a week', fortnightly: 'a fortnight', monthly: 'a month' };
 
 const newId = () => Math.random().toString(36).slice(2, 8);
@@ -147,7 +153,7 @@ export function Afford({ params }: { params: URLSearchParams }) {
 }
 
 // ---------------------------------------------------------------------------
-// The simulator
+// The simulator: what you want to buy, the answer, then the ways to pay behind it.
 
 function Simulator({ ctx, planId, onSaved }: { ctx: Ctx; planId: number | null; onSaved: () => void }) {
   const { toast } = useApp();
@@ -233,54 +239,48 @@ function Simulator({ ctx, planId, onSaved }: { ctx: Ctx; planId: number | null; 
 
       <Card title="What you want to buy" className="afford-purchase">
         <fieldset className="afford-form" disabled={bought}>
-          <div className="grid-4">
+          <div className="afford-form-row">
             <Field label="Name"><input value={purchase.name} onChange={(e) => setPurchase({ ...purchase, name: e.target.value })} placeholder="e.g. New laptop" maxLength={120} /></Field>
             <Field label="Price"><PoundsInput value={purchase.price} onChange={(p) => setPurchase({ ...purchase, price: p })} placeholder="0.00" ariaLabel="Price" /></Field>
-            <Field label="Category"><CategorySelect kind="expense" value={purchase.categoryId} onChange={(id) => setPurchase({ ...purchase, categoryId: id })} noneLabel="Choose a category" /></Field>
             <Field label="When you'd buy it"><input type="date" value={purchase.date} min={ctx.today} onChange={(e) => e.target.value && setPurchase({ ...purchase, date: e.target.value })} /></Field>
+            <Field label="Category"><CategorySelect kind="expense" value={purchase.categoryId} onChange={(id) => setPurchase({ ...purchase, categoryId: id })} noneLabel="Choose a category" /></Field>
+            {!bought && <button type="button" className="btn" onClick={save}><Icon name="archive" size={16} /> {savedId ? 'Save changes' : 'Save'}</button>}
           </div>
-          <div className="afford-form-row">
-            <Field label="Priority"><Segmented value={purchase.priority} onChange={(v) => setPurchase({ ...purchase, priority: v })} options={PRIORITY as any} /></Field>
-            <Field label="Notes (optional)"><input value={purchase.description} onChange={(e) => setPurchase({ ...purchase, description: e.target.value })} maxLength={500} placeholder="Why you want it, links, anything to remember" /></Field>
-            {!bought && <button type="button" className="btn" onClick={save}><Icon name="archive" size={16} /> {savedId ? 'Save changes' : 'Save simulation'}</button>}
-          </div>
-          <p className="muted small afford-form-foot">Need a new category? <a href="#/categories">Add one in Categories</a>. {savedId ? <>Saved simulations are in <a href="#/afford?view=saved">Saved</a>.</> : 'Nothing here changes your money until you confirm a purchase.'}</p>
+          <p className="muted small afford-form-foot">Nothing here changes your money until you confirm a purchase.{savedId ? <> Saved simulations are in <a href="#/afford?view=saved">Saved</a>.</> : null}</p>
         </fieldset>
       </Card>
-      <Verdict result={result} price={purchase.price} error={error} chosen={chosen} bought={bought}
-        onChoose={(id) => setChosen(id)}
-        onConfirm={async (r) => { const id = savedId ?? (await save()); if (id) { setSavedId(id); setConfirming(r); } }} />
 
-      {purchase.price ? (
+      {!purchase.price ? (
+        <Card><Empty icon="target" title="Enter a price to see whether you can afford it">
+          Coil plays it out day by day against your current account: your pay, bills, debts, saving and usual spending.
+        </Empty></Card>
+      ) : error ? <Card><LoadError title="Couldn't work it out" error={error} /></Card>
+        : !sim || !result ? <Card><p className="muted">Working it out…</p></Card>
+        : (
         <>
+          {sim.anyway && <Anyway anyway={sim.anyway} buffer={sim.buffer} />}
+          <Answer result={result} chosen={chosen} bought={bought}
+            onChoose={(id) => setChosen(id)}
+            onConfirm={async (r) => { const id = savedId ?? (await save()); if (id) { setSavedId(id); setConfirming(r); } }} />
+
           <Card title="Ways to pay" className="afford-options" action={!bought && options.length < 8 ? <AddOption onAdd={(k, preset) => { const o = newOption(k, purchase.price, ctx, preset); setOptions([...options, o]); setSelected(o.id); }} /> : undefined}>
-            {sim?.best && <p className="afford-best"><Icon name="sparkles" size={15} /> <span><strong>Best balance:</strong> {sim.best.why}</span></p>}
-            {sim && !sim.best && options.length > 1 && <p className="afford-best bad"><Icon name="alert" size={15} /> <span>None of these work as things stand. Look at what would change it below each result, or try a later date.</span></p>}
-            <OptionsTable options={options} results={sim?.options ?? []} selected={selected} chosen={chosen} onSelect={setSelected} best={sim?.best?.id ?? null}
+            <OptionsTable options={options} results={sim.options} selected={selected} chosen={chosen} best={sim.best} onSelect={setSelected}
               onRemove={bought ? undefined : (id) => { const rest = options.filter((o) => o.id !== id); setOptions(rest); if (selected === id) setSelected(rest[0].id); if (chosen === id) setChosen(null); }} />
           </Card>
 
-          {result && (
+          {result.kind !== 'outright' && (
             <Card title={`Set up: ${result.label}`} className="afford-editor">
               <fieldset disabled={bought}>
-                <OptionEditor option={options.find((o) => o.id === result.id)!} result={result} ctx={ctx} price={purchase.price} purchaseDate={purchase.date}
-                  maxSave={sim?.maxMonthlySaving ?? 0}
+                <OptionEditor option={options.find((o) => o.id === result.id)!} result={result} ctx={ctx} purchaseDate={purchase.date}
                   onChange={(patch) => { if ('saveMonthly' in patch) touchedSave.current = true; update(result.id, patch); }} />
               </fieldset>
               <Schedule result={result} />
             </Card>
           )}
 
-          {sim && result && <Charts sim={sim} result={result} />}
-
-          {sim && result && sim.options.length > 1 && <CompareCost sim={sim} selected={selected} />}
-          {sim && result && <GoalsImpact ctx={ctx} result={result} purchaseName={purchase.name || 'this'} price={purchase.price} />}
-          {sim && result && <Assumptions ctx={ctx} sim={sim} overrides={overrides} onChange={setOverrides} disabled={bought} />}
+          <BalanceChart sim={sim} result={result} />
+          <WorkedOut ctx={ctx} sim={sim} overrides={overrides} onChange={setOverrides} disabled={bought} />
         </>
-      ) : (
-        <Card><Empty icon="target" title="Enter a price to see what it would do to your money">
-          Coil works out each way to pay against your real balances, pay, bills, debts, saving and spending, day by day.
-        </Empty></Card>
       )}
 
       {confirming && savedId && (
@@ -300,39 +300,50 @@ function AddOption({ onAdd }: { onAdd: (k: Kind, preset?: Option['preset']) => v
   );
 }
 
-// ---------------------------------------------------------------------------
-// The verdict for the selected way to pay
+/** "£625 from Harbour Savings and £100 from …" */
+const fromText = (from: { name: string; amount: number }[]) => from.map((f) => `${money(f.amount, { whole: true })} from ${f.name}`).join(' and ');
 
-function Verdict({ result, price, error, chosen, bought, onChoose, onConfirm }: {
-  result: Result | null; price: number | null; error: string | null; chosen: string | null; bought: boolean;
-  onChoose: (id: string) => void; onConfirm: (r: Result) => void;
+// ---------------------------------------------------------------------------
+// A shortfall that's there whatever you buy: said once, before the answer.
+
+function Anyway({ anyway, buffer }: { anyway: NonNullable<Sim['anyway']>; buffer: number }) {
+  return (
+    <div className="hint-box hint-warn" role="note">
+      <Icon name="alert" size={16} />
+      <span>
+        <strong>Even without buying anything, your current account would go down to {money(anyway.balance, { whole: true })} on {shortDate(anyway.date)}{buffer ? `, below the ${money(buffer, { whole: true })} you want to keep` : ''}.</strong>{' '}
+        {anyway.covered
+          ? <>Move {fromText(anyway.from)} before then. The answer below is on top of that.</>
+          : <>Your spare savings don't cover it, so look at your bills and spending first. The answer below is on top of that.</>}
+      </span>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The answer for the selected way to pay
+
+function Answer({ result, chosen, bought, onChoose, onConfirm }: {
+  result: Result; chosen: string | null; bought: boolean; onChoose: (id: string) => void; onConfirm: (r: Result) => void;
 }) {
-  if (error) return <Card title="Can you afford it?"><p className="form-error">{error}</p></Card>;
-  // With no price yet, the card below says what to do; one prompt is enough.
-  if (!price) return null;
-  if (!result) return <Card title="Can you afford it?"><p className="muted">Working it out…</p></Card>;
   const a = result.assessment;
   const l = LEVEL[a.level];
   return (
-    <Card title="Can you afford it?" className={`afford-verdict verdict-${l.tone}`}>
+    <Card className={`afford-verdict verdict-${l.tone}`}>
       <div className="verdict-head">
         <span className={`verdict-icon tone-${l.tone}`}><Icon name={l.icon} size={20} /></span>
         <div>
-          <div className="verdict-title">{a.title}</div>
-          <div className="muted small">{result.label} · {result.classificationLabel}</div>
+          <h2 className="verdict-title">{a.title}</h2>
+          <div className="muted small">{result.label}</div>
         </div>
       </div>
+      {a.move && (
+        <p className="verdict-move"><Icon name="transfer" size={15} /><span>Move {fromText(a.move.from)} into your current account before {shortDate(a.move.by)}.</span></p>
+      )}
       <ul className="verdict-reasons">{a.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
       {a.adjustments.length > 0 && (
-        <div className="verdict-adjust"><div className="field-label">What would make it work</div><ul>{a.adjustments.map((r, i) => <li key={i}>{r}</li>)}</ul></div>
+        <div className="verdict-adjust"><div className="field-label">{a.level === 'no' ? 'What would make it work' : 'Another way'}</div><ul>{a.adjustments.map((r, i) => <li key={i}>{r}</li>)}</ul></div>
       )}
-      <ul className="verdict-checks">
-        {a.checks.map((c) => (
-          <li key={c.key} className={c.ok ? 'ok' : 'no'} title={c.detail}>
-            <Icon name={c.ok ? 'check' : 'x'} size={14} /><span>{c.label}<span className="muted small"> — {c.detail}</span></span>
-          </li>
-        ))}
-      </ul>
       {result.warnings.length > 0 && <div className="verdict-warn">{result.warnings.map((w, i) => <p key={i} className="small"><Icon name="info" size={13} /> {w}</p>)}</div>}
       {!bought && (
         <div className="row gap verdict-actions">
@@ -351,22 +362,23 @@ function Verdict({ result, price, error, chosen, bought, onChoose, onConfirm }: 
 }
 
 // ---------------------------------------------------------------------------
-// Side by side
+// Side by side: what each way costs and its answer. The selected one's details are in the answer above.
 
 function OptionsTable({ options, results, selected, chosen, best, onSelect, onRemove }: {
-  options: Option[]; results: Result[]; selected: string; chosen: string | null; best: string | null; onSelect: (id: string) => void; onRemove?: (id: string) => void;
+  options: Option[]; results: Result[]; selected: string; chosen: string | null; best: Sim['best']; onSelect: (id: string) => void; onRemove?: (id: string) => void;
 }) {
   const byId = new Map(results.map((r) => [r.id, r]));
   return (
     <div className="table-wrap">
       <table className="rec-table keep-table afford-table">
         <thead><tr>
-          <th>Way to pay</th><th className="num">Up front</th><th className="num">Then</th><th className="num">Total cost</th><th className="num">Interest and fees</th><th className="num">Lowest balance</th><th>Result</th>{onRemove && <th aria-label="Remove" />}
+          <th>Way to pay</th><th className="num">Up front</th><th className="num">Then</th><th className="num">Extra cost</th><th>Answer</th>{onRemove && <th aria-label="Remove" />}
         </tr></thead>
         <tbody>
           {options.map((o) => {
             const r = byId.get(o.id);
             const l = r ? LEVEL[r.assessment.level] : null;
+            const extra = r ? r.totalInterest + r.totalFees : 0;
             return (
               <tr key={o.id} className={selected === o.id ? 'is-selected' : ''} onClick={() => onSelect(o.id)} aria-selected={selected === o.id}>
                 <td>
@@ -375,8 +387,7 @@ function OptionsTable({ options, results, selected, chosen, best, onSelect, onRe
                     <span>
                       <span className="opt-label">{r?.label ?? '…'}</span>
                       <span className="opt-tags">
-                        {r && <span className={`kind-tag kind-${r.classification}`}>{r.classificationLabel}</span>}
-                        {best === o.id && <Badge tone="good">Best balance</Badge>}
+                        {best?.id === o.id && <span title={`Best: ${best.why}`}><Badge tone="good">Best</Badge></span>}
                         {chosen === o.id && <Badge tone="info">Your choice</Badge>}
                       </span>
                     </span>
@@ -384,9 +395,7 @@ function OptionsTable({ options, results, selected, chosen, best, onSelect, onRe
                 </td>
                 <td className="num">{r ? money(r.upfront) : ''}</td>
                 <td className="num">{r?.regularPayment != null && r.payments > 1 ? <>{money(r.regularPayment)} <span className="muted small">{FREQ_WORD[r.frequency ?? 'monthly']} × {r.schedule.filter((x) => x.n > 0 && !x.label.startsWith('Final')).length}</span></> : <span className="muted">—</span>}</td>
-                <td className="num">{r ? money(r.totalPayable) : ''}</td>
-                <td className="num">{r ? (r.totalInterest + r.totalFees > 0 ? <span className="bad-text">{money(r.totalInterest + r.totalFees)}</span> : <span className="muted">None</span>) : ''}</td>
-                <td className="num">{r ? <span className={r.forecast.lowest.balance < 0 ? 'bad-text' : ''}>{money(r.forecast.lowest.balance)}</span> : ''}</td>
+                <td className="num">{r ? (extra > 0 ? money(extra) : <span className="muted">None</span>) : ''}</td>
                 <td>{r && l ? <Badge tone={l.tone}>{l.short}</Badge> : ''}</td>
                 {onRemove && <td className="num">{options.length > 1 && <button className="icon-btn" aria-label="Remove this way to pay" onClick={(e) => { e.stopPropagation(); onRemove(o.id); }}><Icon name="x" size={14} /></button>}</td>}
               </tr>
@@ -399,50 +408,59 @@ function OptionsTable({ options, results, selected, chosen, best, onSelect, onRe
 }
 
 // ---------------------------------------------------------------------------
-// Setting up one way to pay
+// Setting up one way to pay: the fields that change the answer first, the rest under More details.
 
-function OptionEditor({ option: o, result, ctx, price, purchaseDate, maxSave, onChange }: {
-  option: Option; result: Result; ctx: Ctx; price: number; purchaseDate: string; maxSave: number; onChange: (patch: Partial<Option>) => void;
+const PAYMENT_COUNTS = [3, 4, 6, 12, 18, 24, 36, 48];
+
+function OptionEditor({ option: o, result, ctx, purchaseDate, onChange }: {
+  option: Option; result: Result; ctx: Ctx; purchaseDate: string; onChange: (patch: Partial<Option>) => void;
 }) {
   const card = ctx.cards.find((c) => c.accountId === o.cardId);
+  const [more, setMore] = useState(false);
+  const spread = o.kind === 'bnpl' || o.kind === 'instalments' || o.kind === 'finance';
   return (
     <div className="afford-editor-body">
       {result.blockers.length > 0 && <div className="hint-box hint-warn"><Icon name="alert" size={16} /><span>{result.blockers.join(' ')}</span></div>}
-      {o.kind === 'outright' && <p className="muted">Paid in full on {shortDate(purchaseDate)} from your available money.</p>}
 
-      {(o.kind === 'bnpl' || o.kind === 'instalments' || o.kind === 'finance') && (
-        <div className="grid-4">
-          {o.kind === 'bnpl' && (
-            <Field label="Plan">
-              <select value={o.preset ?? 'pay_in_3'} onChange={(e) => onChange({ preset: e.target.value as Option['preset'], payments: undefined, frequency: undefined, firstPayment: undefined })}>
-                <option value="pay_in_3">Pay in 3, monthly</option><option value="pay_in_4">Pay in 4, every 2 weeks</option><option value="pay_in_30">Pay in 30 days</option>
+      {spread && (
+        <>
+          <div className="grid-4">
+            {o.kind === 'bnpl' ? (
+              <Field label="Plan">
+                <select value={o.preset ?? 'pay_in_3'} onChange={(e) => onChange({ preset: e.target.value as Option['preset'], payments: undefined, frequency: undefined, firstPayment: undefined })}>
+                  <option value="pay_in_3">Pay in 3, monthly</option><option value="pay_in_4">Pay in 4, every 2 weeks</option><option value="pay_in_30">Pay in 30 days</option>
+                </select>
+              </Field>
+            ) : (
+              <Field label="Number of payments">
+                <select value={PAYMENT_COUNTS.includes(o.payments ?? 12) ? String(o.payments ?? 12) : 'custom'}
+                  onChange={(e) => onChange({ payments: e.target.value === 'custom' ? (o.payments ?? 12) + 1 : Number(e.target.value) })}>
+                  {PAYMENT_COUNTS.map((n) => <option key={n} value={n}>{n}</option>)}<option value="custom">Custom</option>
+                </select>
+              </Field>
+            )}
+            {o.kind !== 'bnpl' && !PAYMENT_COUNTS.includes(o.payments ?? 12) && (
+              <Field label="Custom number"><input type="number" min={1} max={120} value={o.payments ?? ''} onChange={(e) => onChange({ payments: Math.max(1, Math.min(120, Number(e.target.value) || 1)) })} /></Field>
+            )}
+            <Field label="How often">
+              <select value={o.frequency ?? result.frequency ?? 'monthly'} onChange={(e) => onChange({ frequency: e.target.value as Freq })}>
+                <option value="monthly">Monthly</option><option value="fortnightly">Every 2 weeks</option><option value="weekly">Weekly</option>
               </select>
             </Field>
+            <Field label="APR" hint={o.kind === 'bnpl' ? 'Usually 0%' : '0% for interest-free'}><PercentInput value={o.apr ?? 0} onChange={(v) => onChange({ apr: v ?? 0 })} ariaLabel="APR" /></Field>
+          </div>
+          <button type="button" className="link-btn small afford-more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Fewer details' : 'More details: first payment, deposit, fees'}</button>
+          {more && (
+            <div className="grid-4">
+              <Field label="First payment"><input type="date" value={o.firstPayment ?? result.schedule.find((r) => r.n === 1)?.date ?? ''} min={purchaseDate} onChange={(e) => onChange({ firstPayment: e.target.value || undefined })} /></Field>
+              {o.kind !== 'bnpl' && <Field label="Deposit"><PoundsInput value={o.deposit ?? 0} onChange={(v) => onChange({ deposit: v ?? 0 })} ariaLabel="Deposit" /></Field>}
+              <Field label="Arrangement fee"><PoundsInput value={o.upfrontFee ?? 0} onChange={(v) => onChange({ upfrontFee: v ?? 0 })} ariaLabel="Arrangement fee" /></Field>
+              <Field label="Fee per payment"><PoundsInput value={o.paymentFee ?? 0} onChange={(v) => onChange({ paymentFee: v ?? 0 })} ariaLabel="Fee per payment" /></Field>
+              {o.kind === 'finance' && <Field label="Final (balloon) payment" hint="PCP-style, optional"><PoundsInput value={o.balloon ?? 0} onChange={(v) => onChange({ balloon: v ?? 0 })} ariaLabel="Final payment" /></Field>}
+              <Field label="Name (optional)"><input value={o.label ?? ''} onChange={(e) => onChange({ label: e.target.value || undefined })} placeholder={result.label} maxLength={60} /></Field>
+            </div>
           )}
-          {o.kind !== 'bnpl' && (
-            <Field label="Number of payments">
-              <select value={[3, 4, 6, 12, 18, 24, 36, 48].includes(o.payments ?? 12) ? String(o.payments ?? 12) : 'custom'}
-                onChange={(e) => onChange({ payments: e.target.value === 'custom' ? (o.payments ?? 12) + 1 : Number(e.target.value) })}>
-                {[3, 4, 6, 12, 18, 24, 36, 48].map((n) => <option key={n} value={n}>{n}</option>)}<option value="custom">Custom</option>
-              </select>
-            </Field>
-          )}
-          {o.kind !== 'bnpl' && ![3, 4, 6, 12, 18, 24, 36, 48].includes(o.payments ?? 12) && (
-            <Field label="Custom number"><input type="number" min={1} max={120} value={o.payments ?? ''} onChange={(e) => onChange({ payments: Math.max(1, Math.min(120, Number(e.target.value) || 1)) })} /></Field>
-          )}
-          <Field label="How often">
-            <select value={o.frequency ?? result.frequency ?? 'monthly'} onChange={(e) => onChange({ frequency: e.target.value as Freq })}>
-              <option value="monthly">Monthly</option><option value="fortnightly">Every 2 weeks</option><option value="weekly">Weekly</option>
-            </select>
-          </Field>
-          <Field label="First payment"><input type="date" value={o.firstPayment ?? result.schedule.find((r) => r.n === 1)?.date ?? ''} min={purchaseDate} onChange={(e) => onChange({ firstPayment: e.target.value || undefined })} /></Field>
-          <Field label="APR" hint={o.kind === 'bnpl' ? 'Usually 0%' : '0% for interest-free'}><PercentInput value={o.apr ?? 0} onChange={(v) => onChange({ apr: v ?? 0 })} ariaLabel="APR" /></Field>
-          {o.kind !== 'bnpl' && <Field label="Deposit"><PoundsInput value={o.deposit ?? 0} onChange={(v) => onChange({ deposit: v ?? 0 })} ariaLabel="Deposit" /></Field>}
-          <Field label="Arrangement fee"><PoundsInput value={o.upfrontFee ?? 0} onChange={(v) => onChange({ upfrontFee: v ?? 0 })} ariaLabel="Arrangement fee" /></Field>
-          <Field label="Fee per payment"><PoundsInput value={o.paymentFee ?? 0} onChange={(v) => onChange({ paymentFee: v ?? 0 })} ariaLabel="Fee per payment" /></Field>
-          {o.kind === 'finance' && <Field label="Final (balloon) payment" hint="PCP-style, optional"><PoundsInput value={o.balloon ?? 0} onChange={(v) => onChange({ balloon: v ?? 0 })} ariaLabel="Final payment" /></Field>}
-          <Field label="Name (optional)"><input value={o.label ?? ''} onChange={(e) => onChange({ label: e.target.value || undefined })} placeholder={result.label} maxLength={60} /></Field>
-        </div>
+        </>
       )}
 
       {o.kind === 'card' && (
@@ -487,12 +505,6 @@ function OptionEditor({ option: o, result, ctx, price, purchaseDate, maxSave, on
             <Field label="Starting" hint={ctx.firstPayday ? 'Default: the day after payday' : undefined}><input type="date" value={o.saveStart ?? result.firstDate ?? ''} min={ctx.today} onChange={(e) => onChange({ saveStart: e.target.value || undefined })} /></Field>
           </div>
           {result.save && (
-            <p className="afford-save-line">
-              Saving {money(result.save.monthly)} a month, you'd have {money(price)} by <strong>{shortDate(result.save.reached)}</strong> ({result.save.months} month{result.save.months === 1 ? '' : 's'}).
-              {' '}{maxSave > 0 ? <>The most you could put aside and keep Free to spend above your minimum is about <strong>{money(maxSave)}</strong> a month.</> : <>Right now there's no room to save more each month without dropping below your Free to spend minimum.</>}
-            </p>
-          )}
-          {result.save && (
             <div className="save-alts" role="group" aria-label="Other monthly amounts">
               {result.save.alternatives.map((a) => (
                 <button key={a.monthly} type="button" className={`btn btn-sm ${a.monthly === o.saveMonthly ? 'is-on' : ''}`} onClick={() => onChange({ saveMonthly: a.monthly })}>
@@ -507,8 +519,31 @@ function OptionEditor({ option: o, result, ctx, price, purchaseDate, maxSave, on
   );
 }
 
+function Schedule({ result }: { result: Result }) {
+  const { rows, pager } = usePaged(result.schedule, 6, result.id + result.schedule.length);
+  return (
+    <section className="afford-schedule" aria-label={result.kind === 'save' ? 'Saving plan' : 'Payment schedule'}>
+      <div className="field-label sched-head">{result.kind === 'save' ? 'Saving plan' : 'Payment schedule'}</div>
+      {result.schedule.length === 0 ? <p className="muted">No payments set up yet.</p> : (
+        <>
+          <div className="table-wrap">
+            <table className="rec-table keep-table sched-table">
+              <thead><tr><th>Date</th><th>Payment</th><th className="num">Amount</th><th className="num">Interest and fees</th><th className="num">{result.kind === 'save' ? 'Still to save' : 'Left to pay'}</th></tr></thead>
+              <tbody>{rows.map((r, i) => (
+                <tr key={i}><td>{shortDate(r.date)}</td><td>{r.label}</td><td className="num">{money(r.payment)}</td><td className="num">{r.interest + r.fees ? money(r.interest + r.fees) : <span className="muted">—</span>}</td><td className="num">{money(r.remaining)}</td></tr>
+              ))}</tbody>
+            </table>
+          </div>
+          {pager}
+          <p className="sched-total small">Total {money(result.totalPayable)}{result.totalInterest ? `, of which ${money(result.totalInterest)} interest` : ''}{result.totalFees ? ` and ${money(result.totalFees)} fees` : ''}.</p>
+        </>
+      )}
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------------------
-// Charts
+// The one chart: your current account day by day, with and without the purchase.
 
 const shortDay = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
@@ -525,170 +560,62 @@ function thin(days: { date: string; balance: number }[], max = 160) {
   return out;
 }
 
-function Charts({ sim, result }: { sim: Sim; result: Result }) {
-  const [hiddenF, toggleF] = useHidden();
-  const [hiddenM, toggleM] = useHidden();
-  const f = result.forecast;
-  const idx = thin(f.days);
-  const months = f.months.filter((m) => m.month <= (result.lastDate ?? '').slice(0, 7) || f.months.indexOf(m) < 4).slice(0, 25);
-  const base = new Map(sim.baseline.months.map((m) => [m.month, m]));
+function BalanceChart({ sim, result }: { sim: Sim; result: Result }) {
+  const all = result.forecast.days;
+  // From today to two months after the last payment (at least three months), where the difference shows.
+  const last = [result.lastDate, result.assessment.lowest.date, sim.anyway?.date].filter((d): d is string => !!d).sort().pop() ?? all[0].date;
+  const until = [addMonthsIso(last, 2), addMonthsIso(all[0].date, 3)].sort().pop()!;
+  const days = all.filter((d) => d.date <= until);
+  const idx = thin(days);
   return (
-    <>
-      <Card title="Your available money, day by day" className="afford-balance">
-        <p className="muted small chart-note">
-          With {result.label.toLowerCase()}, your lowest point is <strong className={f.lowest.balance < 0 ? 'bad-text' : ''}>{money(f.lowest.balance)}</strong> on {shortDate(f.lowest.date)}
-          {' '}(without it: {money(sim.baseline.lowest.balance)} on {shortDate(sim.baseline.lowest.date)}). Pay arrives on its real dates, so the line dips before each payday.
-        </p>
-        <LineChart labels={idx.map((i) => shortDay(f.days[i].date))} titles={idx.map((i) => new Date(f.days[i].date + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }))}
-          series={[
-            { key: 'with', label: `With ${result.label.toLowerCase()}`, colour: 'var(--purchase)', values: idx.map((i) => f.days[i].balance) },
-            { key: 'without', label: 'Without the purchase', colour: 'var(--spend)', values: idx.map((i) => sim.baseline.days[i]?.balance ?? null), dashed: true },
-          ]}
-          reference={{ value: 0, label: '£0' }} height={240} />
-      </Card>
-      <div className="grid-2-cards">
-        <Card title="Free to spend each month">
-          <p className="muted small chart-note">What's left after bills, debts, saving, day-to-day spending and this purchase. The line is your minimum.</p>
-          <StackedBars grouped labels={months.map((m) => monthLabel(m.month, true))} titles={months.map((m) => monthLabel(m.month))}
-            series={[
-              { key: 'before', label: 'Before', colour: 'var(--spend)', values: months.map((m) => base.get(m.month)?.freeToSpend ?? 0) },
-              { key: 'after', label: 'After', colour: 'var(--purchase)', values: months.map((m) => m.freeToSpend) },
-            ]}
-            line={{ label: 'Your minimum', colour: 'var(--warn)', values: months.map((m) => m.floor) }}
-            hidden={hiddenF} onToggle={toggleF} height={230} barHint="" />
-        </Card>
-        <Card title="Where each month's money goes">
-          <p className="muted small chart-note">With {result.label.toLowerCase()}. The line is the month's income.</p>
-          <StackedBars labels={months.map((m) => monthLabel(m.month, true))} titles={months.map((m) => monthLabel(m.month))}
-            series={[
-              { key: 'bills', label: 'Bills', colour: 'var(--bills)', values: months.map((m) => m.bills) },
-              { key: 'debts', label: 'Debt repayments', colour: 'var(--bad)', values: months.map((m) => m.debts) },
-              { key: 'saving', label: 'Saving and investing', colour: 'var(--saved)', values: months.map((m) => m.saving) },
-              { key: 'everyday', label: 'Everyday spending', colour: 'var(--spend)', values: months.map((m) => m.everyday) },
-              { key: 'purchase', label: 'This purchase', colour: 'var(--purchase)', values: months.map((m) => m.purchase) },
-            ]}
-            line={{ label: 'Income', colour: 'var(--income)', values: months.map((m) => m.income) }}
-            hidden={hiddenM} onToggle={toggleM} height={230} barHint="" />
-        </Card>
-      </div>
-    </>
-  );
-}
-
-function Schedule({ result }: { result: Result }) {
-  const { rows, pager } = usePaged(result.schedule, 6, result.id + result.schedule.length);
-  return (
-    <section className="afford-schedule" aria-label={result.kind === 'save' ? 'Saving plan' : 'Payment schedule'}>
-      <div className="field-label sched-head">{result.kind === 'save' ? 'Saving plan' : 'Payment schedule'}</div>
-      {result.schedule.length === 0 ? <p className="muted">No payments set up yet.</p> : (
-        <>
-          <div className="table-wrap"><table className="rec-table keep-table sched-table">
-            <thead><tr><th>Date</th><th>Payment</th><th className="num">Amount</th><th className="num">Interest and fees</th><th className="num">{result.kind === 'save' ? 'Still to save' : 'Left to pay'}</th></tr></thead>
-            <tbody>{rows.map((r, i) => (
-              <tr key={i}><td>{shortDate(r.date)}</td><td>{r.label}</td><td className="num">{money(r.payment)}</td><td className="num">{r.interest + r.fees ? money(r.interest + r.fees) : <span className="muted">—</span>}</td><td className="num">{money(r.remaining)}</td></tr>
-            ))}</tbody>
-          </table></div>
-          {pager}
-          <p className="sched-total small">Total {money(result.totalPayable)}{result.totalInterest ? `, of which ${money(result.totalInterest)} interest` : ''}{result.totalFees ? ` and ${money(result.totalFees)} fees` : ''}.</p>
-        </>
-      )}
-    </section>
-  );
-}
-
-function CompareCost({ sim, selected }: { sim: Sim; selected: string }) {
-  const [hidden, toggle] = useHidden();
-  const opts = sim.options.filter((o) => o.blockers.length === 0);
-  return (
-    <Card title="What each way costs">
-      <p className="muted small chart-note">The price plus any interest and fees, for each way to pay.</p>
-      <StackedBars labels={opts.map((o) => o.label)} titles={opts.map((o) => o.label)}
+    <Card title="Your current account, day by day" className="afford-balance">
+      <p className="muted small chart-note">Pay arrives on its real dates, so the line dips before each payday.{sim.buffer ? ` The line across is the ${money(sim.buffer, { whole: true })} you want to keep.` : ''}</p>
+      <LineChart labels={idx.map((i) => shortDay(days[i].date))} titles={idx.map((i) => new Date(days[i].date + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }))}
         series={[
-          { key: 'price', label: 'Price', colour: 'var(--spend)', values: opts.map((o) => o.totalPayable - o.totalInterest - o.totalFees) },
-          { key: 'interest', label: 'Interest', colour: 'var(--bad)', values: opts.map((o) => o.totalInterest) },
-          { key: 'fees', label: 'Fees', colour: 'var(--nw-cards)', values: opts.map((o) => o.totalFees) },
+          { key: 'with', label: `With ${result.label.toLowerCase()}`, colour: 'var(--purchase)', values: idx.map((i) => days[i].balance) },
+          { key: 'without', label: 'Without the purchase', colour: 'var(--spend)', values: idx.map((i) => sim.baseline.days[i]?.balance ?? null), dashed: true },
         ]}
-        selected={opts.findIndex((o) => o.id === selected)} hidden={hidden} onToggle={toggle} height={230} barHint="" />
+        reference={{ value: sim.buffer, label: sim.buffer ? 'keep at least' : '£0' }} height={240} />
     </Card>
   );
 }
 
-function GoalsImpact({ ctx, result, purchaseName, price }: { ctx: Ctx; result: Result; purchaseName: string; price: number }) {
-  const pausing = result.assessment.adjustments.join(' ');
-  return (
-    <Card title="Your goals">
-      {result.save && (
-        <div className="goal-new">
-          <div className="row gap between"><strong>New goal: {purchaseName}</strong><span className="muted small">{money(result.save.monthly)} a month</span></div>
-          <p className="muted small">Saving for it from {shortDate(result.firstDate ?? ctx.today)}, reaching {money(price)} by {shortDate(result.save.reached)}. Pressing “Save for this” adds it to Goals.</p>
-        </div>
-      )}
-      {ctx.goals.length === 0 && !result.save ? <p className="muted">You have no goals with a monthly amount.</p> : (
-        <ul className="goal-impact">
-          {ctx.goals.map((g) => {
-            const paused = pausing.includes(g.name);
-            const at = result.assessment.level === 'not_affordable' || result.assessment.level === 'stretching';
-            return (
-              <li key={g.id}>
-                <span><strong>{g.name}</strong>{g.isEmergency && <span className="muted small"> · emergency fund</span>}<br /><span className="muted small">{money(g.monthlyTarget)} a month{g.account ? ` into ${g.account}` : ''}</span></span>
-                {paused ? <Badge tone="warn">Pause to make it work</Badge> : at ? <Badge tone="warn">At risk</Badge> : <Badge tone="good">Carries on</Badge>}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </Card>
-  );
+/** The same day a number of months later (clamped to the month's end), as yyyy-mm-dd. */
+function addMonthsIso(d: string, n: number) {
+  const [y, m, day] = d.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1 + n, 1));
+  const end = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(Math.min(day, end)).padStart(2, '0')}`;
 }
 
-function Assumptions({ ctx, sim, overrides, onChange, disabled }: { ctx: Ctx; sim: Sim; overrides: Overrides; onChange: (o: Overrides) => void; disabled: boolean }) {
-  const [editing, setEditing] = useState(Object.keys(overrides).length > 0);
-  const acc = (id: number) => overrides.accounts?.[String(id)];
-  const setAcc = (id: number, v: { include: boolean; amount?: number | null } | null) => {
-    const next = { ...(overrides.accounts ?? {}) };
-    if (v) next[String(id)] = v; else delete next[String(id)];
-    onChange({ ...overrides, accounts: Object.keys(next).length ? next : undefined });
-  };
-  const floorMode = overrides.floorAmount != null ? 'amount' : 'percent';
+// ---------------------------------------------------------------------------
+// How this is worked out: the figures behind the answer, any of which you can change for this simulation.
+
+function WorkedOut({ ctx, sim, overrides, onChange, disabled }: { ctx: Ctx; sim: Sim; overrides: Overrides; onChange: (o: Overrides) => void; disabled: boolean }) {
+  const changed = sim.assumptions.some((a) => a.changed);
+  const [open, setOpen] = useState(changed);
+  const [editing, setEditing] = useState(changed);
   return (
-    <Card title="What this is based on" action={!disabled ? <button className="link-btn" onClick={() => setEditing(!editing)}>{editing ? 'Hide' : 'Change figures'}</button> : undefined}>
-      <ul className="assumptions">
-        {sim.assumptions.map((a) => <li key={a.label}><span className="field-label">{a.label}</span><span>{a.value} {a.changed && <Badge tone="info">Changed</Badge>}</span></li>)}
-      </ul>
-      {editing && (
-        <fieldset className="overrides" disabled={disabled}>
-          <p className="muted small">Changes here only apply to this simulation.</p>
-          <div className="grid-2">
-            <Field label="Your pay each payday" hint={`Usually ${money(ctx.pay.amount)}`}><PoundsInput value={overrides.pay ?? null} placeholder={penceToInput(ctx.pay.amount)} onChange={(v) => onChange({ ...overrides, pay: v })} ariaLabel="Pay" /></Field>
-            <Field label="Day-to-day spending a month" hint={`Your average: ${money(ctx.everyday.average)}`}><PoundsInput value={overrides.everyday ?? null} placeholder={penceToInput(ctx.everyday.average)} onChange={(v) => onChange({ ...overrides, everyday: v })} ariaLabel="Day-to-day spending" /></Field>
-            <Field label="Saving and investing a month" hint={`Usually ${money(ctx.savingPerMonth)}`}><PoundsInput value={overrides.saving ?? null} placeholder={penceToInput(ctx.savingPerMonth)} onChange={(v) => onChange({ ...overrides, saving: v })} ariaLabel="Saving" /></Field>
-            <Field label="Free to spend minimum">
-              <div className="row gap">
-                <Segmented value={floorMode} onChange={(m) => onChange({ ...overrides, floorAmount: m === 'amount' ? (overrides.floorAmount ?? Math.round(ctx.pay.amount / 10)) : null })} options={[{ value: 'percent', label: '%' }, { value: 'amount', label: '£' }]} />
-                {floorMode === 'percent'
-                  ? <PercentInput value={overrides.floorPercent ?? 1000} onChange={(v) => onChange({ ...overrides, floorPercent: v })} ariaLabel="Minimum percent" />
-                  : <PoundsInput value={overrides.floorAmount ?? null} onChange={(v) => onChange({ ...overrides, floorAmount: v ?? 0 })} ariaLabel="Minimum amount" />}
-              </div>
-            </Field>
-          </div>
-          <div className="field-label acc-head">Money you could use</div>
-          <ul className="acc-pool">
-            {ctx.accounts.map((a) => {
-              const o = acc(a.id);
-              const on = o ? o.include : a.defaultIncluded;
-              const protectedText = [a.emergency && `${money(a.emergency)} emergency fund`, a.goals && `${money(a.goals)} goal money`].filter(Boolean).join(', ');
-              return (
-                <li key={a.id}>
-                  <label className="check"><input type="checkbox" checked={on} onChange={(e) => setAcc(a.id, e.target.checked === a.defaultIncluded && !o?.amount ? null : { include: e.target.checked })} />
-                    <span>{a.name}<br /><span className="muted small">{money(a.balance)}{protectedText ? ` (${protectedText})` : ''}{a.type === 'investment' ? ' · investments' : ''}</span></span>
-                  </label>
-                  {on && <PoundsInput value={o?.amount ?? (a.defaultIncluded ? a.defaultAmount : Math.max(0, a.balance))} onChange={(v) => setAcc(a.id, { include: true, amount: v })} ariaLabel={`Amount of ${a.name}`} />}
-                </li>
-              );
-            })}
+    <Card title="How this is worked out" action={<button className="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</button>}>
+      {!open ? <p className="muted small worked-out-note">{changed ? 'Some figures are changed for this simulation.' : 'Your pay, bills, saving and usual spending, from your own records.'}</p> : (
+        <>
+          <ul className="assumptions">
+            {sim.assumptions.map((a) => <li key={a.label}><span className="field-label">{a.label}</span><span>{a.value} {a.changed && <Badge tone="info">Changed</Badge>}</span></li>)}
           </ul>
-          <button className="btn btn-sm" onClick={() => onChange({})}>Use my usual figures</button>
-        </fieldset>
+          {!disabled && !editing && <button className="btn btn-sm worked-out-edit" onClick={() => setEditing(true)}>Change figures</button>}
+          {editing && (
+            <fieldset className="overrides" disabled={disabled}>
+              <p className="muted small">Changes here only apply to this simulation.</p>
+              <div className="grid-2">
+                <Field label="Your pay each payday" hint={`Usually ${money(ctx.pay.amount)}`}><PoundsInput value={overrides.pay ?? null} placeholder={penceToInput(ctx.pay.amount)} onChange={(v) => onChange({ ...overrides, pay: v })} ariaLabel="Pay" /></Field>
+                <Field label="Day-to-day spending a month" hint={`Your average: ${money(ctx.everyday.average)}`}><PoundsInput value={overrides.everyday ?? null} placeholder={penceToInput(ctx.everyday.average)} onChange={(v) => onChange({ ...overrides, everyday: v })} ariaLabel="Day-to-day spending" /></Field>
+                <Field label="Saving and investing a month" hint={`Usually ${money(ctx.savingPerMonth)}`}><PoundsInput value={overrides.saving ?? null} placeholder={penceToInput(ctx.savingPerMonth)} onChange={(v) => onChange({ ...overrides, saving: v })} ariaLabel="Saving" /></Field>
+                <Field label="Keep at least this in your current account" hint="Room for the unexpected. £0 if empty."><PoundsInput value={overrides.buffer ?? null} placeholder="0.00" onChange={(v) => onChange({ ...overrides, buffer: v })} ariaLabel="Keep at least" /></Field>
+              </div>
+              <button className="btn btn-sm" onClick={() => onChange({})}>Use my usual figures</button>
+            </fieldset>
+          )}
+        </>
       )}
     </Card>
   );
@@ -701,7 +628,7 @@ function SavedList({ list, reload }: { list: Saved[]; reload: () => void }) {
   const { toast } = useApp();
   const [confirm, confirmNode] = useConfirm();
   const { rows, pager } = usePaged(list, 10, String(list.length));
-  if (!list.length) return <Card><Empty icon="target" title="No saved simulations yet">Try a purchase in New simulation and press Save simulation to keep it here.</Empty></Card>;
+  if (!list.length) return <Card><Empty icon="target" title="No saved simulations yet">Try a purchase in New simulation and press Save to keep it here.</Empty></Card>;
   async function setStatus(s: Saved, status: 'planned' | 'dropped') {
     try { await api.put(`/api/afford/plans/${s.id}/status`, { status }); reload(); } catch (e: any) { toast(e.message, 'error'); }
   }
@@ -716,7 +643,7 @@ function SavedList({ list, reload }: { list: Saved[]; reload: () => void }) {
       <p className="muted small saved-note">Each planned purchase is worked out again against today's figures, so you can compare them as things change.</p>
       <div className="table-wrap">
         <table className="rec-table keep-table saved-table">
-          <thead><tr><th>Purchase</th><th>When</th><th>Way to pay</th><th className="num">Then</th><th className="num">Total cost</th><th className="num">Lowest balance</th><th>Result</th><th aria-label="Actions" /></tr></thead>
+          <thead><tr><th>Purchase</th><th>When</th><th>Way to pay</th><th className="num">Then</th><th className="num">Extra cost</th><th className="num">Lowest balance</th><th>Answer</th><th aria-label="Actions" /></tr></thead>
           <tbody>
             {rows.map((s) => {
               const sm = s.summary;
@@ -724,9 +651,9 @@ function SavedList({ list, reload }: { list: Saved[]; reload: () => void }) {
                 <tr key={s.id} className={s.status !== 'planned' ? 'is-inactive' : ''} {...clickableRow(() => navigate(`#/afford?plan=${s.id}`), `Open ${s.name}`)}>
                   <td><strong>{s.name}</strong><br /><span className="muted small">{money(s.price)}</span></td>
                   <td>{shortDate(s.purchaseDate)}</td>
-                  <td>{s.status === 'bought' ? <Badge tone="good">Bought{s.boughtAt ? ` ${shortDate(s.boughtAt)}` : ''}</Badge> : s.status === 'dropped' ? <Badge>Dropped</Badge> : sm ? <>{sm.option}<br /><span className="muted small">{sm.classification}</span></> : <span className="muted">Open to update</span>}</td>
-                  <td className="num">{sm?.regularPayment != null ? `${money(sm.regularPayment)} ${FREQ_WORD[sm.frequency ?? 'monthly']}` : sm ? money(sm.upfront) : ''}</td>
-                  <td className="num">{sm ? money(sm.totalPayable) : ''}</td>
+                  <td>{s.status === 'bought' ? <Badge tone="good">Bought{s.boughtAt ? ` ${shortDate(s.boughtAt)}` : ''}</Badge> : s.status === 'dropped' ? <Badge>Dropped</Badge> : sm ? sm.option : <span className="muted">Open to update</span>}</td>
+                  <td className="num">{sm?.regularPayment != null ? `${money(sm.regularPayment)} ${FREQ_WORD[sm.frequency ?? 'monthly']}` : sm ? <span className="muted">Nothing</span> : ''}</td>
+                  <td className="num">{sm ? (sm.totalPayable > s.price ? money(sm.totalPayable - s.price) : <span className="muted">None</span>) : ''}</td>
                   <td className="num">{sm ? <span className={sm.lowest.balance < 0 ? 'bad-text' : ''}>{money(sm.lowest.balance)}</span> : ''}</td>
                   <td>{sm ? <Badge tone={LEVEL[sm.level].tone}>{LEVEL[sm.level].short}</Badge> : ''}</td>
                   <td className="num" onClick={(e) => e.stopPropagation()}>

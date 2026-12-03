@@ -7,9 +7,15 @@
  *   - simulate(ctx, input) is pure: it builds each payment option, forecasts your available cash day by
  *     day with and without the purchase, and assesses it. Changing the inputs only re-runs this part.
  *
+ * The question it answers: does your current account stay above your buffer (£0 unless you set one)
+ * on every day from the purchase until it's paid for? It compares the forecast with and without the
+ * purchase, so a squeeze that's there anyway is named as such and never blamed on the purchase.
+ * When the current account can't take it, spare savings (and money already saved for it in a goal)
+ * can: then the answer is how much to move across, and by when. The emergency fund is never used.
+ *
  * Rules (each one is shown to you as an assumption on the page):
- *   - Available cash is current accounts plus savings, less goal money and the emergency fund.
- *     Investments are left out. Any account can be added per simulation.
+ *   - Available money is your current accounts, less any goal money in them. Savings are only used
+ *     to cover a shortfall, never counted as spending money. Investments are left out.
  *   - Bills and income use their real dates (last working day pay, bank holidays) and your share only.
  *   - Regular saving and investing, and goals' monthly amounts, leave your available cash: that money has a job.
  *   - Day-to-day spending is spread evenly through each month from your recent average (bills left out).
@@ -37,7 +43,7 @@ export type OptionKind = 'outright' | 'bnpl' | 'instalments' | 'finance' | 'card
 export type Frequency = 'weekly' | 'fortnightly' | 'monthly';
 export type CardPlan = 'full' | 'fixed' | 'minimum' | 'promo';
 export type BnplPreset = 'pay_in_3' | 'pay_in_4' | 'pay_in_30';
-export type Level = 'comfortable' | 'adjust' | 'stretching' | 'not_affordable';
+export type Level = 'yes' | 'with_savings' | 'no';
 export type Kind = 'outright' | 'zero_percent' | 'bnpl' | 'credit' | 'card' | 'save';
 
 export interface Purchase {
@@ -78,7 +84,6 @@ export interface OptionInput {
   saveStart?: string;
 }
 
-export interface AccountOverride { include: boolean; amount?: number | null }
 export interface Overrides {
   /** Your pay, each payday. */
   pay?: number | null;
@@ -86,11 +91,8 @@ export interface Overrides {
   everyday?: number | null;
   /** Regular saving and investing (including goal amounts) a month. */
   saving?: number | null;
-  /** Free to spend must stay at least this % of the month's income (basis points: 1000 = 10%) … */
-  floorPercent?: number | null;
-  /** … or at least this amount, if set. */
-  floorAmount?: number | null;
-  accounts?: Record<string, AccountOverride>;
+  /** Your current account should stay at least this much (£0 if not set). */
+  buffer?: number | null;
 }
 
 export interface SimInput { purchase: Purchase; options: OptionInput[]; overrides?: Overrides }
@@ -113,7 +115,7 @@ export interface ContextAccount {
   id: number; name: string; type: string; colour: string; balance: number;
   /** Money with a job: the emergency fund and other goals in this account. */
   emergency: number; goals: number;
-  /** Counted by default, and how much. */
+  /** Counted as available money (current accounts), and how much: the balance less goal money. */
   defaultIncluded: boolean; defaultAmount: number;
   /** Days since the last transaction or confirmed balance, when that's a while. */
   staleDays: number | null;
@@ -147,6 +149,9 @@ export interface Context {
   savingPerMonth: number;
   cards: CardInfo[];
   goals: { id: number; name: string; monthlyTarget: number; isEmergency: boolean; account: string | null }[];
+  /** What savings could cover a shortfall: spare money in each savings account (not set aside for anything),
+   *  and each goal's money (finished goals included, as the money is still there until it's spent). */
+  savings: { spare: { name: string; amount: number }[]; goals: { name: string; saved: number; isEmergency: boolean }[] };
   missing: Missing[];
 }
 
@@ -564,12 +569,14 @@ export function loadContext(db: DB, today = todayIso(), months = 60): Context {
   const missing: Missing[] = [];
   const accounts = listAccounts(db);
   const goalData = listGoals(db, today) as any;
-  const goals = ((goalData.goals ?? []) as any[]).filter((g) => !g.archived && !g.completedAt);
+  // A finished goal still holds its money until you spend it, so it still has a job.
+  const withMoney = ((goalData.goals ?? []) as any[]).filter((g) => !g.archived);
+  const goals = withMoney.filter((g) => !g.completedAt);
 
   // Money with a job in each account: a goal that takes the rest of the account takes all of it.
   const jobs = new Map<number, { emergency: number; goals: number }>();
   for (const a of accounts) {
-    const here = goals.filter((g) => g.account?.id === a.id);
+    const here = withMoney.filter((g) => g.account?.id === a.id);
     if (!here.length) continue;
     const rest = here.find((g) => g.mode === 'rest');
     let emergency = 0, other = 0;
@@ -584,13 +591,11 @@ export function loadContext(db: DB, today = todayIso(), months = 60): Context {
     .map((a) => {
       const j = jobs.get(a.id) ?? { emergency: 0, goals: 0 };
       const everyday = ['current', 'cash'].includes(a.type);
-      const saving = ['savings', 'pot'].includes(a.type);
-      const free = Math.max(0, a.balance - j.emergency - j.goals);
       const last = [a.lastActivity, a.anchorDate].filter(Boolean).sort().pop() ?? null;
       const age = last ? daysBetween(last, today) : null;
       return {
         id: a.id, name: a.name, type: a.type, colour: a.colour, balance: a.balance, emergency: j.emergency, goals: j.goals,
-        defaultIncluded: everyday || saving, defaultAmount: everyday ? a.balance - j.emergency - j.goals : saving ? free : 0,
+        defaultIncluded: everyday, defaultAmount: everyday ? a.balance - j.emergency - j.goals : 0,
         staleDays: a.syncProvider ? null : age != null && age > 35 ? age : null,
       };
     });
@@ -708,6 +713,11 @@ export function loadContext(db: DB, today = todayIso(), months = 60): Context {
     pay: { amount: payAmount, name: pay?.name ?? null },
     savingPerMonth, cards,
     goals: goals.filter((g) => g.monthlyTarget).map((g) => ({ id: g.id, name: g.name, monthlyTarget: g.monthlyTarget, isEmergency: g.isEmergency, account: g.account?.name ?? null })),
+    savings: {
+      spare: ctxAccounts.filter((a) => ['savings', 'pot'].includes(a.type))
+        .map((a) => ({ name: a.name, amount: Math.max(0, a.balance - a.emergency - a.goals) })).filter((a) => a.amount > 0),
+      goals: withMoney.filter((g) => g.saved > 0 && g.account).map((g) => ({ name: g.name, saved: g.saved, isEmergency: !!g.isEmergency })),
+    },
     missing,
   };
 }
@@ -718,9 +728,8 @@ export function loadContext(db: DB, today = todayIso(), months = 60): Context {
 export interface MonthRow {
   month: string;
   start: number; income: number; bills: number; debts: number; saving: number; everyday: number; purchase: number; end: number;
-  /** Paying off what you owe on cards today: cash out, but not in Free to spend (that spending was counted when it happened). */
+  /** Paying off what you owe on cards: cash out, for spending counted when it happened. */
   cards: number;
-  freeToSpend: number; floor: number;
 }
 
 export interface Forecast {
@@ -733,35 +742,15 @@ export interface Forecast {
 }
 
 export interface Pool {
+  /** Available money today: your current accounts, less any goal money in them. */
   start: number;
-  /** Accounts counted, with how much of each. */
-  accounts: { id: number; name: string; amount: number; changed: boolean; protectedUsed: number }[];
-  /** Of the start, how much is goal money or the emergency fund you've chosen to count. */
-  protectedIncluded: { emergency: number; goals: number; investments: number };
+  accounts: { id: number; name: string; amount: number }[];
 }
 
-export function pool(ctx: Context, ov: Overrides = {}): Pool {
-  const out: Pool['accounts'] = [];
-  const prot = { emergency: 0, goals: 0, investments: 0 };
-  for (const a of ctx.accounts) {
-    const o = ov.accounts?.[String(a.id)];
-    const include = o ? o.include : a.defaultIncluded;
-    if (!include) continue;
-    const amount = o?.amount != null ? o.amount : o ? (a.defaultIncluded ? a.defaultAmount : Math.max(0, a.balance)) : a.defaultAmount;
-    const free = a.type === 'investment' ? 0 : Math.max(0, a.balance - a.emergency - a.goals);
-    let used = Math.max(0, amount - free);
-    if (a.type === 'investment') prot.investments += Math.max(0, amount);
-    else {
-      const fromGoals = Math.min(used, a.goals); prot.goals += fromGoals; used -= fromGoals;
-      prot.emergency += Math.min(used, a.emergency);
-    }
-    out.push({ id: a.id, name: a.name, amount, changed: !!o && (o.include !== a.defaultIncluded || o.amount != null), protectedUsed: Math.max(0, amount - free) });
-  }
-  return { start: out.reduce((s, a) => s + a.amount, 0), accounts: out, protectedIncluded: prot };
+export function pool(ctx: Context): Pool {
+  const accounts = ctx.accounts.filter((a) => a.defaultIncluded).map((a) => ({ id: a.id, name: a.name, amount: a.defaultAmount }));
+  return { start: accounts.reduce((s, a) => s + a.amount, 0), accounts };
 }
-
-/** Floor for Free to spend in a month. */
-const floorFor = (income: number, ov: Overrides) => (ov.floorAmount != null ? ov.floorAmount : Math.round((income * (ov.floorPercent ?? 1000)) / 10000));
 
 export function forecast(ctx: Context, start: number, end: string, extra: { date: string; amount: number; label: string }[], ov: Overrides = {}): Forecast {
   const today = ctx.today;
@@ -830,115 +819,140 @@ export function forecast(ctx: Context, start: number, end: string, extra: { date
     const row: MonthRow = {
       month: m, start: running, income, bills: cur ? cur.bills : sumKind('bill'), debts: cur ? cur.debts : sumKind('debt'),
       saving: cur ? Math.round(cur.saving * saveScale) : sumKind('saving'), everyday: spend,
-      purchase: sumKind('purchase'), cards: sumKind('card'), end: 0, freeToSpend: 0, floor: 0,
+      purchase: sumKind('purchase'), cards: sumKind('card'), end: 0,
     };
     // The month's cash movement (by actual date) for the ending balance.
     const lastDay = days.filter((x) => monthOf(x.date) === m).pop();
     row.end = lastDay ? lastDay.balance : running;
-    row.freeToSpend = row.income - row.bills - row.debts - row.saving - row.everyday - row.purchase;
-    row.floor = floorFor(row.income, ov);
     running = row.end;
     months.push(row);
   }
   return { start, days, months, lowest, lowestOn };
 }
 
+
 // ---------------------------------------------------------------------------
-// Assessment
+// The answer
 
 export interface Assessment {
   level: Level;
+  /** The answer in one line: "Yes, you can pay for it outright". */
   title: string;
+  /** Why, with the figures behind it. */
   reasons: string[];
+  /** What would make it work, when it doesn't. */
   adjustments: string[];
-  checks: { key: string; label: string; ok: boolean; detail: string }[];
+  /** With savings: how much to move into your current account first, from where, and by when. */
+  move: { amount: number; by: string; from: { name: string; amount: number }[] } | null;
+  /** The lowest your current account gets, with and without the purchase. */
+  lowest: { balance: number; date: string };
+  without: { balance: number; date: string };
 }
 
-const LEVEL_TITLE: Record<Level, string> = {
-  comfortable: 'Comfortably affordable',
-  adjust: 'Affordable with adjustments',
-  stretching: 'Financially stretching',
-  not_affordable: 'Not currently affordable',
-};
-
 const gbp = (p: number) => `£${(Math.abs(p) / 100).toLocaleString('en-GB', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+/** −£140 / £60 */
+const signed = (p: number) => `${p < 0 ? '−' : ''}${gbp(p)}`;
 /** 29 Nov 2026 */
 export const dayName = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-const monthName = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-export function assess(ctx: Context, b: Built, withP: Forecast, defaultPool: Forecast | null, p: Pool, ov: Overrides): Assessment {
+/** Money already saved for this purchase: a goal (not the emergency fund) whose name matches it. */
+export function savedFor(name: string, goals: Context['savings']['goals']) {
+  const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const n = norm(name);
+  if (n.length < 3) return null;
+  return goals.find((g) => {
+    const gn = norm(g.name);
+    return !g.isEmergency && gn.length >= 3 && (gn.includes(n) || n.includes(gn));
+  }) ?? null;
+}
+
+/** Interest and fees on top of the price. */
+const extraCost = (b: Built) => b.totalInterest + b.totalFees;
+
+/** Where a shortfall could come from: money saved for this first, then spare savings. Never the emergency fund. */
+export interface Sources { goal: { name: string; amount: number } | null; spare: { name: string; amount: number }[]; emergency: number }
+
+/** Whole pounds, so an amount to move is easy to type into a banking app. */
+const upToPound = (p: number) => Math.ceil(Math.max(0, p) / 100) * 100;
+
+/** How much your current account would need topping up, once, to stay at the buffer or more. */
+export const shortfall = (f: Forecast, buffer: number) => upToPound(buffer - f.lowest.balance);
+
+/** Take an amount from a list of places in order; what's left over if they don't cover it. */
+function takeFrom(places: { name: string; amount: number }[], amount: number) {
+  const take: { name: string; amount: number }[] = [];
+  let left = amount;
+  for (const pl of places) {
+    if (left <= 0) break;
+    const n = Math.min(left, pl.amount);
+    if (n > 0) { take.push({ name: pl.name, amount: n }); left -= n; }
+  }
+  return { take, left };
+}
+
+/** Spare savings after covering a shortfall that's there anyway. */
+export function spareAfter(src: Sources, anyway: number): Sources {
+  let used = anyway;
+  const spare = src.spare.map((a) => { const n = Math.min(used, a.amount); used -= n; return { ...a, amount: a.amount - n }; }).filter((a) => a.amount > 0);
+  return { ...src, spare };
+}
+
+/**
+ * The answer for one way to pay, judged on what the purchase changes: the extra top-up it needs on top of
+ * any shortfall that's there anyway (that one is shown once for the whole page, not blamed on the purchase).
+ */
+export function assess(b: Built, withP: Forecast, without: Forecast, buffer: number, src: Sources): Assessment {
+  const lowest = withP.lowest, base = without.lowest;
+  const out = { lowest, without: base, move: null, adjustments: [] as string[] };
+  if (b.blockers.length) return { ...out, level: 'no', title: 'Not like this', reasons: [...b.blockers] };
+
+  const outright = b.kind === 'outright', save = b.kind === 'save';
   const reasons: string[] = [];
   const adjustments: string[] = [];
-  const months = withP.months.filter((m) => m.purchase > 0 || m.month <= monthOf(b.lastDate ?? ctx.today) || m.month <= addMonths(monthOf(ctx.today), 3));
-  const below = months.filter((m) => m.freeToSpend < m.floor);
-  const negativeMonths = months.filter((m) => m.freeToSpend < 0);
-  const goesNegative = withP.lowest.balance < 0;
-  const usesProtected = p.protectedIncluded.emergency + p.protectedIncluded.goals + p.protectedIncluded.investments > 0;
-  const neededProtected = usesProtected && defaultPool != null && defaultPool.lowest.balance < 0 && !goesNegative;
-
-  const checks: Assessment['checks'] = [
-    { key: 'balance', label: 'Your balance never goes below £0', ok: !goesNegative,
-      // When it fails, the verdict's first reason already gives the amount and the date.
-      detail: goesNegative ? (withP.lowestOn.length ? `${withP.lowestOn.slice(0, 3).join(', ')} due when it runs out.` : 'It runs out, as above.') : `Lowest is ${gbp(withP.lowest.balance)} on ${dayName(withP.lowest.date)}.` },
-    { key: 'bills', label: 'Bills and debt payments are paid on time', ok: !goesNegative,
-      detail: goesNegative ? 'At least one payment would be due when there isn\'t enough money.' : 'Every bill and debt payment is covered on its date.' },
-    { key: 'emergency', label: 'Your emergency fund stays protected', ok: p.protectedIncluded.emergency === 0 || !neededProtected,
-      detail: p.protectedIncluded.emergency ? `You've counted ${gbp(p.protectedIncluded.emergency)} of it as available.` : 'Not counted as available.' },
-    { key: 'goals', label: 'Your goals and investing carry on', ok: p.protectedIncluded.goals + p.protectedIncluded.investments === 0 || !neededProtected,
-      detail: p.protectedIncluded.goals + p.protectedIncluded.investments ? `You've counted ${gbp(p.protectedIncluded.goals + p.protectedIncluded.investments)} of goal money or investments.` : 'Regular saving, investing and goal amounts go out as usual.' },
-    { key: 'free', label: `Free to spend stays at least ${ov.floorAmount != null ? gbp(ov.floorAmount) : `${((ov.floorPercent ?? 1000) / 100).toFixed(0)}% of income`} each month`, ok: below.length === 0,
-      detail: below.length ? `Below it in ${below.map((m) => monthName(m.month)).join(', ')}.` : 'Above it every month.' },
-  ];
-
-  if (b.blockers.length) {
-    return { level: 'not_affordable', title: LEVEL_TITLE.not_affordable, reasons: [...b.blockers], adjustments: [], checks };
+  const added = shortfall(withP, buffer) - shortfall(without, buffer);
+  const anyway = shortfall(without, buffer) > 0;
+  // With a shortfall there anyway (shown once above the options), figures are what the purchase adds to it.
+  const below = anyway ? ', lower than it would without the purchase' : buffer > 0 ? `, below the ${gbp(buffer)} you want to keep` : '';
+  let level: Level;
+  let title: string;
+  let move: Assessment['move'] = null;
+  if (added <= 0) {
+    level = 'yes';
+    const savedAll = !!src.goal && src.goal.amount >= b.totalPayable - extraCost(b);
+    title = outright ? 'Yes, you can pay for it outright' : save ? (savedAll ? "Yes, you've already saved for it" : `Yes, you can save for it by ${dayName(b.lastDate ?? withP.days[0].date)}`) : 'Yes, you can manage these payments';
+    reasons.push(anyway ? 'It doesn\'t make the shortfall above any bigger.'
+      : lowest.balance === base.balance ? `Your current account's lowest point stays at ${signed(lowest.balance)}, on ${dayName(lowest.date)}.`
+      : `Your current account's lowest point would be ${signed(lowest.balance)} on ${dayName(lowest.date)}, instead of ${signed(base.balance)}.`);
+    if (src.goal) {
+      const all = savedAll;
+      reasons.push(outright ? `You've already saved ${gbp(src.goal.amount)} for it in your ${src.goal.name} goal: move that across and your current account hardly changes.`
+        : save ? `You've already saved ${gbp(src.goal.amount)} for it in your ${src.goal.name} goal${all ? ', so there\'s nothing left to save' : ''}.`
+        : `You've already saved ${gbp(src.goal.amount)} for it in your ${src.goal.name} goal${all ? ', so you could pay outright from that instead' : ''}.`);
+    }
+  } else {
+    const places = [src.goal && { name: `your ${src.goal.name} goal`, amount: src.goal.amount }, ...src.spare].filter((x): x is { name: string; amount: number } => !!x);
+    const { take, left } = takeFrom(places, added);
+    const firstShort = withP.days.find((d) => d.balance < buffer && d.balance < (without.days.find((x) => x.date === d.date)?.balance ?? Infinity))?.date ?? lowest.date;
+    if (left <= 0) {
+      level = 'with_savings';
+      title = `Yes, if you move ${gbp(added)} from savings first`;
+      move = { amount: added, by: firstShort, from: take };
+      reasons.push(`Without that, your current account would go to ${signed(lowest.balance)} on ${dayName(lowest.date)}${below}.`);
+    } else {
+      level = 'no';
+      title = outright ? 'Not right now' : save ? `Not at ${gbp(b.regularPayment ?? 0)} a month` : 'Not with these payments';
+      reasons.push(`Your current account would go to ${signed(lowest.balance)} on ${dayName(lowest.date)}${below}.`);
+      const have = added - left;
+      reasons.push(have > 0
+        ? `Your spare savings${src.goal ? ' and the money saved for it' : ''} come to ${gbp(have)}, ${gbp(left)} short of covering that.`
+        : 'You have no spare savings to cover that.');
+      if (src.emergency >= left) reasons.push(`Only your emergency fund could cover ${have > 0 ? 'the rest' : 'it'}, and Coil never counts on that.`);
+      adjustments.push(outright ? 'Spread the cost: compare the other ways to pay.' : save ? 'Save less each month, for longer.' : 'Try more payments, a later start, or saving first.');
+    }
   }
-
-  let level: Level = 'comfortable';
-  if (goesNegative) {
-    level = 'not_affordable';
-    reasons.push(`Your available money would run out: -${gbp(withP.lowest.balance)} on ${dayName(withP.lowest.date)}, so a payment would be missed.`);
-    const monthsTo = Math.max(1, daysBetween(ctx.today, withP.lowest.date) / 30.4);
-    const short = -withP.lowest.balance;
-    // The reason above gives the shortfall and the date; say only what closes it.
-    adjustments.push(monthsTo < 1.5
-      ? 'Spend that much less day-to-day before then, which is a lot at short notice.'
-      : `Spend about ${gbp(Math.ceil(short / monthsTo))} a month less day-to-day until then.`);
-    if (b.kind === 'outright') adjustments.push('Or compare spreading the cost, or saving first.');
-    else if (b.kind !== 'save') adjustments.push('Or try a longer plan, a later purchase date, or saving first.');
-  } else if (neededProtected) {
-    level = 'stretching';
-    const parts = [p.protectedIncluded.emergency && `${gbp(p.protectedIncluded.emergency)} of your emergency fund`, p.protectedIncluded.goals && `${gbp(p.protectedIncluded.goals)} of goal money`, p.protectedIncluded.investments && `${gbp(p.protectedIncluded.investments)} of investments`].filter(Boolean);
-    reasons.push(`It only works by using ${parts.join(' and ')}. Without that, your balance would go to -${gbp(defaultPool!.lowest.balance)} on ${dayName(defaultPool!.lowest.date)}.`);
-  } else if (below.length >= 3 || negativeMonths.length >= 3) {
-    level = 'stretching';
-    reasons.push(`Free to spend drops below your minimum in ${below.length} months (${below.slice(0, 4).map((m) => monthName(m.month)).join(', ')}${below.length > 4 ? '…' : ''}).`);
-  } else if (below.length > 0) {
-    level = 'adjust';
-    reasons.push(`Free to spend dips below your minimum in ${below.map((m) => monthName(m.month)).join(' and ')}.`);
-  }
-
-  // What would fix the short months, in plain amounts.
-  if (below.length && level !== 'not_affordable') {
-    const worst = below.reduce((a, m) => (m.floor - m.freeToSpend > a.floor - a.freeToSpend ? m : a), below[0]);
-    const gap = worst.floor - worst.freeToSpend;
-    adjustments.push(`Spend ${gbp(gap)} less day to day in ${below.length === 1 ? monthName(worst.month) : 'those months'} (from about ${gbp(worst.everyday)}).`);
-    const goalAmounts = ctx.goals.filter((g) => !g.isEmergency).sort((a, c) => c.monthlyTarget - a.monthlyTarget);
-    let covered = 0; const pause: string[] = [];
-    for (const g of goalAmounts) { if (covered >= gap) break; pause.push(`${g.name} (${gbp(g.monthlyTarget)})`); covered += g.monthlyTarget; }
-    if (pause.length && covered >= gap) adjustments.push(`Or pause ${pause.join(' and ')} for ${below.length === 1 ? 'that month' : `${below.length} months`}.`);
-    if (b.kind === 'outright' || b.kind === 'save') adjustments.push('Or spread the cost: compare the other options.');
-    else if (b.payments > 0) adjustments.push('Or choose a longer plan with smaller payments.');
-  }
-
-  if (level === 'comfortable') {
-    const minFree = Math.min(...months.map((m) => m.freeToSpend - m.floor));
-    reasons.push(`All your bills, debts, saving and investing are covered, and Free to spend stays at least ${gbp(Math.max(0, minFree))} above your minimum every month.`);
-    reasons.push(`Your balance stays at ${gbp(withP.lowest.balance)} or more.`);
-  }
-  if (b.totalInterest > 0) reasons.push(`It costs ${gbp(b.totalInterest)} in interest${b.totalFees ? ` and ${gbp(b.totalFees)} in fees` : ''}.`);
-  else if (b.totalFees > 0) reasons.push(`It costs ${gbp(b.totalFees)} in fees.`);
-  return { level, title: LEVEL_TITLE[level], reasons, adjustments, checks };
+  const extra = extraCost(b);
+  if (extra > 0) reasons.push(`It costs ${gbp(extra)} more than the price, in ${b.totalInterest && b.totalFees ? 'interest and fees' : b.totalInterest ? 'interest' : 'fees'}.`);
+  return { level, title, reasons, adjustments, move, lowest, without: base };
 }
 
 // ---------------------------------------------------------------------------
@@ -947,73 +961,96 @@ export function assess(ctx: Context, b: Built, withP: Forecast, defaultPool: For
 export interface OptionResult extends Built {
   assessment: Assessment;
   forecast: Forecast;
-  minFreeToSpend: number;
 }
 
 export interface SimResult {
   purchase: Purchase;
   pool: Pool;
-  floor: { percent: number | null; amount: number | null };
+  buffer: number;
   baseline: Forecast;
   options: OptionResult[];
   best: { id: string; why: string } | null;
+  /** The first day you could pay outright and stay above your buffer from then on, if any in the next year. */
+  earliest: string | null;
+  /** Money saved for this purchase in a goal, if there is one. */
+  savedFor: { name: string; amount: number } | null;
+  /** A shortfall that's there without the purchase: how much to move into your current account anyway, by when, and from where. */
+  anyway: { amount: number; balance: number; date: string; from: { name: string; amount: number }[]; covered: boolean } | null;
   assumptions: { label: string; value: string; changed: boolean }[];
   missing: Missing[];
-  /** Save first: the most you could put aside a month and still stay healthy. */
-  maxMonthlySaving: number;
 }
 
-const LEVEL_RANK: Record<Level, number> = { comfortable: 0, adjust: 1, stretching: 2, not_affordable: 3 };
+const LEVEL_RANK: Record<Level, number> = { yes: 0, with_savings: 1, no: 2 };
 
 export function simulate(ctx: Context, input: SimInput): SimResult {
   const ov = input.overrides ?? {};
   const p = input.purchase;
-  const pl = pool(ctx, ov);
-  const defaultPl = pool(ctx, { ...ov, accounts: undefined });
+  const buffer = Math.max(0, ov.buffer ?? 0);
+  const pl = pool(ctx);
   const firstPayday = ctx.events.find((e) => e.isPay && e.date >= ctx.today)?.date ?? null;
   const built = input.options.map((o) => buildOption(ctx, p, o, firstPayday ? addDays(firstPayday, 1) : null));
-  // One horizon for everyone, so the options compare fairly: the longest plan, at least 3 months.
+  // One horizon for everyone, so the options compare fairly: a year, or longer for a longer plan.
   const lastDates = built.map((b) => b.lastDate).filter((d): d is string => !!d);
-  const latest = [addMonthsToDate(ctx.today, 3), p.date, ...lastDates].sort().pop()!;
+  const latest = [addMonthsToDate(ctx.today, 12), p.date, ...lastDates].sort().pop()!;
   const end = [monthEnd(monthOf(latest)), ctx.end].sort()[0];
 
+  const goal = savedFor(p.name, ctx.savings.goals);
+  const src: Sources = {
+    goal: goal ? { name: goal.name, amount: Math.min(goal.saved, p.price) } : null,
+    spare: ctx.savings.spare,
+    emergency: ctx.accounts.reduce((s, a) => s + a.emergency, 0),
+  };
   const baseline = forecast(ctx, pl.start, end, [], ov);
+  const need = shortfall(baseline, buffer);
+  const cover = takeFrom(src.spare, need);
+  const anyway = need > 0 ? { amount: need, balance: baseline.lowest.balance, date: baseline.lowest.date, from: cover.take, covered: cover.left <= 0 } : null;
+  const left = spareAfter(src, need);
   const options: OptionResult[] = built.map((b) => {
     const f = forecast(ctx, pl.start, end, b.flows, ov);
-    const fDefault = pl.start !== defaultPl.start ? forecast(ctx, defaultPl.start, end, b.flows, ov) : null;
-    const assessment = assess(ctx, b, f, fDefault, pl, ov);
-    const relevant = f.months.filter((m) => m.month <= monthOf(b.lastDate ?? ctx.today) || m.month <= addMonths(monthOf(ctx.today), 3));
-    return { ...b, assessment, forecast: f, minFreeToSpend: Math.min(...relevant.map((m) => m.freeToSpend)) };
+    return { ...b, assessment: assess(b, f, baseline, buffer, left), forecast: f };
   });
 
-  // Best balance: the best result, then the lowest total cost, then the most room left each month.
-  let best: SimResult['best'] = null;
-  const ranked = options.filter((o) => o.assessment.level !== 'not_affordable')
-    .sort((a, b) => LEVEL_RANK[a.assessment.level] - LEVEL_RANK[b.assessment.level] || a.totalPayable - b.totalPayable || b.minFreeToSpend - a.minFreeToSpend);
-  if (ranked.length && options.length > 1) {
-    const o = ranked[0];
-    const cheaper = options.filter((x) => x.totalPayable < o.totalPayable && x.id !== o.id);
-    const why = [
-      `${o.assessment.title.toLowerCase()}`,
-      o.totalInterest + o.totalFees === 0 ? 'costs nothing extra' : `costs ${gbp(o.totalInterest + o.totalFees)} extra`,
-      o.minFreeToSpend > 0 ? `leaves at least ${gbp(o.minFreeToSpend)} Free to spend each month` : `Free to spend goes down to ${o.minFreeToSpend < 0 ? '-' : ''}${gbp(o.minFreeToSpend)} in the tightest month`,
-    ];
-    best = { id: o.id, why: `${o.label}: ${why.join(', ')}.${cheaper.length ? ` ${cheaper.map((c) => c.label).join(', ')} would be cheaper but ${cheaper.length === 1 ? 'is' : 'are'} harder to afford.` : ''}` };
+  // The first day buying outright adds no shortfall: from that day on, the balance without it stays a price
+  // above the buffer (or above its lowest point, if that's below the buffer anyway).
+  let earliest: string | null = null;
+  let floor = Infinity;
+  const enough = Math.min(buffer, baseline.lowest.balance);
+  for (let i = baseline.days.length - 1; i >= 0; i--) {
+    const d = baseline.days[i];
+    floor = Math.min(floor, d.balance);
+    if (d.date >= p.date && floor - p.price >= enough) earliest = d.date;
+    else if (d.date >= p.date && earliest) break;
+  }
+  if (earliest === p.date) earliest = null;
+  for (const o of options) {
+    if (o.kind !== 'outright' || !earliest || o.assessment.level === 'yes') continue;
+    o.assessment.adjustments.unshift(o.assessment.level === 'no'
+      ? `Wait until ${dayName(earliest)}: from then your current account can take it.`
+      : `Or wait until ${dayName(earliest)}, when your current account can take it without savings.`);
   }
 
-  // The most you could save a month: the smallest gap between Free to spend and the minimum over the next year.
-  const next12 = baseline.months.slice(1, 13);
-  const maxMonthlySaving = next12.length ? Math.max(0, Math.min(...next12.map((m) => m.freeToSpend - m.floor))) : 0;
+  // Best: the clearest yes, then the lowest cost, then the most left at the lowest point.
+  let best: SimResult['best'] = null;
+  const ranked = options.filter((o) => o.assessment.level !== 'no')
+    .sort((a, b) => LEVEL_RANK[a.assessment.level] - LEVEL_RANK[b.assessment.level] || a.totalPayable - b.totalPayable || b.assessment.lowest.balance - a.assessment.lowest.balance);
+  if (ranked.length && options.length > 1) {
+    const o = ranked[0];
+    const extra = o.totalInterest + o.totalFees;
+    best = { id: o.id, why: `${extra ? `costs ${gbp(extra)} extra` : 'costs nothing extra'}${o.assessment.level === 'with_savings' ? `, with ${gbp(o.assessment.move!.amount)} from savings` : ''}` };
+  }
 
+  const cardShare = Math.round(Object.values(ctx.everyday.cardShare).reduce((s, x) => s + x, 0) * 100);
+  const spare = ctx.savings.spare.reduce((s, a) => s + a.amount, 0);
   const assumptions: SimResult['assumptions'] = [
-    { label: 'Available money today', value: `${gbp(pl.start)} from ${pl.accounts.map((a) => a.name).join(', ') || 'no accounts'}`, changed: pl.accounts.some((a) => a.changed) },
+    { label: 'Available money today', value: `${gbp(pl.start)} in ${pl.accounts.map((a) => a.name).join(', ') || 'no current account'}`, changed: false },
     { label: 'Your pay', value: ctx.pay.amount || ov.pay ? `${gbp(ov.pay ?? ctx.pay.amount)} each payday${ctx.pay.name ? ` (${ctx.pay.name})` : ''}` : 'Not set up', changed: ov.pay != null },
     { label: 'Day-to-day spending', value: `${gbp(ov.everyday ?? ctx.everyday.average)} a month${ov.everyday == null ? `, your average over the last ${ctx.everyday.months || 0} months` : ''}`, changed: ov.everyday != null },
     { label: 'Regular saving and investing', value: `${gbp(ov.saving ?? ctx.savingPerMonth)} a month, including goals' monthly amounts`, changed: ov.saving != null },
-    { label: 'Free to spend minimum', value: ov.floorAmount != null ? `${gbp(ov.floorAmount)} a month` : `${((ov.floorPercent ?? 1000) / 100).toFixed(0)}% of each month's income`, changed: ov.floorAmount != null || ov.floorPercent != null },
+    { label: 'Keep at least', value: buffer ? `Your current account stays at ${gbp(buffer)} or more` : 'Your current account stays at £0 or more', changed: ov.buffer != null },
+    { label: 'Savings', value: spare ? `${gbp(spare)} spare in ${ctx.savings.spare.map((a) => a.name).join(', ')} can cover a shortfall. Your emergency fund and goals are left alone, unless a goal is for this purchase.` : 'No spare savings: your emergency fund and goals are left alone, unless a goal is for this purchase.', changed: false },
     { label: 'Bills and subscriptions', value: 'Your share, on their due dates', changed: false },
-    { label: 'Credit cards', value: `${Math.round(Object.values(ctx.everyday.cardShare).reduce((s, x) => s + x, 0) * 100)}% of day-to-day spending goes on cards, and leaves your account when you pay each card off on its due date (what you owe today included)`, changed: false },
+    { label: 'Credit cards', value: `${cardShare}% of day-to-day spending goes on cards, and leaves your account when you pay each card off on its due date (what you owe today included)`, changed: false },
     { label: 'Interest', value: 'APR turned into a rate per payment: (1 + APR) ^ (1 / payments a year) − 1', changed: false },
   ];
-  return { purchase: p, pool: pl, floor: { percent: ov.floorAmount != null ? null : ov.floorPercent ?? 1000, amount: ov.floorAmount ?? null }, baseline, options, best, assumptions, missing: ctx.missing, maxMonthlySaving };
+  return { purchase: p, pool: pl, buffer, baseline, options, best, earliest, savedFor: src.goal, anyway, assumptions, missing: ctx.missing };
 }

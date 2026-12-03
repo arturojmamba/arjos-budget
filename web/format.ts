@@ -12,7 +12,7 @@ export function privateLabel(good: boolean, ifGood: string, ifBad: string, neutr
   return hidden ? neutral : good ? ifGood : ifBad;
 }
 
-export function money(p: number, opts: { sign?: boolean; abs?: boolean; compact?: boolean } = {}): string {
+export function money(p: number, opts: { sign?: boolean; abs?: boolean; compact?: boolean; whole?: boolean } = {}): string {
   if (hidden) return '£••••';
   const v = opts.abs ? Math.abs(p) : p;
   const neg = v < 0;
@@ -21,7 +21,7 @@ export function money(p: number, opts: { sign?: boolean; abs?: boolean; compact?
   if (opts.compact && abs >= 100_000_00) body = `£${(abs / 100_000_00).toFixed(1)}m`;
   else if (opts.compact && abs >= 10_000_00) body = `£${Math.round(abs / 100_000)}k`;
   else if (opts.compact) body = `£${Math.round(abs / 100).toLocaleString('en-GB')}`;
-  else if (!pence) body = `£${Math.round(abs / 100).toLocaleString('en-GB')}`;
+  else if (!pence || opts.whole) body = `£${Math.round(abs / 100).toLocaleString('en-GB')}`;
   else body = `£${Math.floor(abs / 100).toLocaleString('en-GB')}.${String(abs % 100).padStart(2, '0')}`;
   if (neg) return `−${body}`;
   if (opts.sign && v > 0) return `+${body}`;

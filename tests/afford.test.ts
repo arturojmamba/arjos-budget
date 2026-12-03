@@ -198,22 +198,31 @@ function world(opts: { balance?: number; everyday?: number } = {}) {
 
 const TODAY = '2026-11-19';
 
-test('context: available cash is current plus savings less goal money; investments are left out', () => {
+test('context: available money is your current account less goal money; savings only cover a shortfall; investments are left out', () => {
   const { db, current, savings } = world();
   createAccount(db, { name: 'Shares ISA', type: 'investment', balance: 1000000, balanceDate: '2026-11-18' });
   const ctx = loadContext(db, TODAY, 24);
   const cur = ctx.accounts.find((a) => a.id === current)!;
   const sav = ctx.accounts.find((a) => a.id === savings)!;
   assert.equal(sav.emergency, 300000);
-  assert.equal(sav.defaultAmount, 200000);
+  assert.equal(sav.defaultIncluded, false);
   assert.equal(ctx.accounts.find((a) => a.name === 'Shares ISA')!.defaultIncluded, false);
-  const pl = pool(ctx);
-  assert.equal(pl.start, cur.balance + 200000);
-  assert.deepEqual(pl.protectedIncluded, { emergency: 0, goals: 0, investments: 0 });
-  // Counting the whole savings account uses the emergency fund.
-  const all = pool(ctx, { accounts: { [String(savings)]: { include: true, amount: 500000 } } });
-  assert.equal(all.protectedIncluded.emergency, 300000);
+  assert.equal(pool(ctx).start, cur.balance);
+  assert.deepEqual(ctx.savings.spare, [{ name: 'Harbour Savings', amount: 200000 }], 'the £5,000 less the £3,000 emergency fund');
 });
+
+test('a finished goal keeps its money: it is not counted as emergency fund or spare savings', () => {
+  const { db, savings } = world();
+  createGoal(db, { name: 'New laptop', accountId: savings, mode: 'share', target: 140000 } as any);
+  db.prepare("INSERT INTO goal_moves (goal_id, date, amount) SELECT id, '2026-11-01', 144000 FROM goals WHERE name = 'New laptop'").run();
+  db.prepare("UPDATE goals SET completed_at = '2026-11-02' WHERE name = 'New laptop'").run();
+  const ctx = loadContext(db, TODAY, 24);
+  const sav = ctx.accounts.find((a) => a.id === savings)!;
+  assert.equal(sav.emergency, 300000);
+  assert.equal(sav.goals, 144000);
+  assert.deepEqual(ctx.savings.spare, [{ name: 'Harbour Savings', amount: 56000 }]);
+  assert.ok(ctx.savings.goals.some((g) => g.name === 'New laptop' && g.saved === 144000));
+})
 
 test('context: pay lands on the last working day; card repayments are left to the card; goals go out after payday', () => {
   const { db } = world();
@@ -237,29 +246,57 @@ test('missing data is named, not guessed', () => {
   assert.ok(ctx.missing.some((m) => /no card details/.test(m.what)));
 });
 
-test('a small purchase paid outright is comfortably affordable', () => {
+test('a small purchase paid outright is a yes, and the purchase is the only difference from the baseline', () => {
   const { db } = world();
   const r = simulate(loadContext(db, TODAY, 24), { purchase: { name: 'Headphones', price: 15000, date: '2026-12-02' }, options: [{ id: 'o', kind: 'outright' }] });
   const o = r.options[0];
-  assert.equal(o.assessment.level, 'comfortable', o.assessment.reasons.join(' '));
-  assert.ok(o.forecast.lowest.balance >= 0);
-  // The purchase is the only difference from the baseline.
+  assert.equal(o.assessment.level, 'yes', o.assessment.reasons.join(' '));
+  assert.equal(o.assessment.title, 'Yes, you can pay for it outright');
+  assert.equal(r.anyway, null);
   const day = (f: typeof o.forecast, d: string) => f.days.find((x) => x.date === d)!.balance;
   assert.equal(day(r.baseline, '2026-12-31') - day(o.forecast, '2026-12-31'), 15000);
   // 1 Dec: rent, the emergency fund's monthly amount (the day after payday) and a day's spending.
   assert.equal(day(r.baseline, '2026-12-01') - day(r.baseline, '2026-11-30'), -95000 - 10000 - 2904);
 });
 
-test('a big purchase that would empty the account is not affordable, with the date and why', () => {
-  const { db } = world({ balance: 30000 });
-  const r = simulate(loadContext(db, TODAY, 24), { purchase: { name: 'Laptop', price: 220000, date: '2026-11-20' }, options: [{ id: 'o', kind: 'outright' }] });
-  const a = r.options[0].assessment;
-  assert.equal(a.level, 'not_affordable');
-  assert.match(a.reasons[0], /run out/);
-  assert.equal(a.checks.find((c) => c.key === 'balance')!.ok, false);
+test('the answer is about the purchase: a tight budget with room in the account is still a yes', () => {
+  // Pay 2,800 − rent 950 − phone 20 − emergency 100 − everyday 1,600 = 130 a month to spare, and £3,000 in the account.
+  const { db } = world({ balance: 300000, everyday: 160000 });
+  const r = simulate(loadContext(db, TODAY, 24), { purchase: { name: 'Chair', price: 2000, date: '2027-01-05' }, options: [{ id: 'o', kind: 'outright' }] });
+  assert.equal(r.options[0].assessment.level, 'yes', r.options[0].assessment.reasons.join(' '));
 });
 
-test('spreading the cost can turn not affordable into affordable; the best option is explained', () => {
+test('spare savings can cover a shortfall: move this much, from here, by then', () => {
+  const { db } = world();
+  const r = simulate(loadContext(db, TODAY, 24), { purchase: { name: 'Sofa', price: 200000, date: '2026-11-20' }, options: [{ id: 'o', kind: 'outright' }] });
+  const a = r.options[0].assessment;
+  assert.equal(a.level, 'with_savings', a.reasons.join(' '));
+  assert.equal(a.move!.amount, Math.ceil(-a.lowest.balance / 100) * 100);
+  assert.equal(a.title, `Yes, if you move £${(a.move!.amount / 100).toLocaleString('en-GB')} from savings first`);
+  assert.deepEqual(a.move!.from.map((f) => f.name), ['Harbour Savings']);
+  assert.ok(a.move!.by <= a.lowest.date);
+});
+
+test('the emergency fund is never counted on', () => {
+  const { db } = world();
+  const r = simulate(loadContext(db, TODAY, 24), { purchase: { name: 'Car', price: 400000, date: '2026-11-20' }, options: [{ id: 'o', kind: 'outright' }] });
+  const a = r.options[0].assessment;
+  assert.equal(a.level, 'no');
+  assert.ok(a.reasons.some((x) => /emergency fund/.test(x)), a.reasons.join(' '));
+});
+
+test('money saved for it in a goal is used first', () => {
+  const { db, savings } = world();
+  createGoal(db, { name: 'New laptop', accountId: savings, mode: 'share', target: 140000 } as any);
+  db.prepare("INSERT INTO goal_moves (goal_id, date, amount) SELECT id, '2026-11-01', 140000 FROM goals WHERE name = 'New laptop'").run();
+  const r = simulate(loadContext(db, TODAY, 24), { purchase: { name: 'Laptop', price: 220000, date: '2026-11-20' }, options: [{ id: 'o', kind: 'outright' }] });
+  const a = r.options[0].assessment;
+  assert.deepEqual(r.savedFor, { name: 'New laptop', amount: 140000 });
+  assert.equal(a.level, 'with_savings', a.reasons.join(' '));
+  assert.equal(a.move!.from[0].name, 'your New laptop goal');
+});
+
+test('a shortfall that is there anyway is shown once, and not blamed on the purchase', () => {
   const { db } = world({ balance: 30000 });
   const r = simulate(loadContext(db, TODAY, 24), {
     purchase: { name: 'Laptop', price: 240000, date: '2026-11-20' },
@@ -270,44 +307,34 @@ test('spreading the cost can turn not affordable into affordable; the best optio
     ],
   });
   const by = (id: string) => r.options.find((o) => o.id === id)!;
-  assert.equal(by('out').assessment.level, 'not_affordable');
-  assert.notEqual(by('12').assessment.level, 'not_affordable');
+  // Rent on 1 Dec and the card on the 15th, before pay on the 30th: −£625 whatever you buy.
+  assert.equal(r.anyway!.balance, -62500);
+  assert.equal(r.anyway!.covered, true);
+  assert.equal(by('out').assessment.level, 'no');
+  assert.match(by('out').assessment.reasons[0], /lower than it would without the purchase/);
+  assert.equal(by('12').assessment.level, 'yes', by('12').assessment.reasons.join(' '));
   assert.equal(r.best!.id, '12', 'interest-free beats the same plan with interest');
   assert.ok(by('12i').totalPayable > by('12').totalPayable);
+  assert.ok(r.earliest && r.earliest > '2026-11-20', 'paying outright works later');
+  assert.match(by('out').assessment.adjustments[0], /^Wait until /);
 });
 
-test('using the emergency fund makes it stretching at best', () => {
-  const { db, savings } = world({ balance: 30000 });
-  const ctx = loadContext(db, TODAY, 24);
-  const r = simulate(ctx, {
-    purchase: { name: 'Laptop', price: 220000, date: '2026-11-20' },
-    options: [{ id: 'o', kind: 'outright' }],
-    overrides: { accounts: { [String(savings)]: { include: true, amount: 500000 } } },
-  });
-  const a = r.options[0].assessment;
-  assert.equal(a.level, 'stretching', a.reasons.join(' '));
-  assert.match(a.reasons[0], /emergency fund/);
-});
-
-test('a tight month is "with adjustments", and the adjustments name amounts', () => {
-  const { db } = world({ balance: 300000, everyday: 160000 });
-  const r = simulate(loadContext(db, TODAY, 24), { purchase: { name: 'Chair', price: 10000, date: '2027-01-05' }, options: [{ id: 'o', kind: 'outright' }] });
-  const a = r.options[0].assessment;
-  // Pay 2,800 − rent 950 − phone 20 − emergency 100 − everyday 1,600 = 130 (under the 280 minimum) in most months.
-  assert.ok(['adjust', 'stretching'].includes(a.level), a.level);
-  assert.ok(r.options[0].forecast.months.some((m) => m.freeToSpend < m.floor));
-});
-
-test('overrides change only what you change, and are marked as changed', () => {
+test('overrides change only what you change, and are marked as changed; a buffer is kept', () => {
   const { db } = world();
   const ctx = loadContext(db, TODAY, 24);
-  const base = simulate(ctx, { purchase: { name: 'X', price: 10000, date: '2026-12-02' }, options: [{ id: 'o', kind: 'outright' }] });
-  const more = simulate(ctx, { purchase: { name: 'X', price: 10000, date: '2026-12-02' }, options: [{ id: 'o', kind: 'outright' }], overrides: { everyday: 120000, floorPercent: 2000 } });
+  const purchase = { name: 'X', price: 10000, date: '2026-11-20' };
+  const base = simulate(ctx, { purchase, options: [{ id: 'o', kind: 'outright' }] });
+  const more = simulate(ctx, { purchase, options: [{ id: 'o', kind: 'outright' }], overrides: { everyday: 120000 } });
   const dec = (r: typeof base) => r.options[0].forecast.months.find((m) => m.month === '2026-12')!;
   assert.equal(dec(more).everyday - dec(base).everyday, 30000);
-  assert.equal(dec(more).floor, 2 * dec(base).floor);
   assert.equal(more.assumptions.find((a) => a.label === 'Day-to-day spending')!.changed, true);
   assert.equal(base.assumptions.every((a) => !a.changed), true);
+  // Keeping the lowest point it has without the purchase as a buffer: the purchase now needs a move from savings.
+  assert.equal(base.options[0].assessment.level, 'yes');
+  const kept = simulate(ctx, { purchase, options: [{ id: 'o', kind: 'outright' }], overrides: { buffer: base.options[0].assessment.without.balance } });
+  assert.equal(kept.options[0].assessment.level, 'with_savings', kept.options[0].assessment.reasons.join(' '));
+  assert.equal(kept.options[0].assessment.move!.amount, 10000);
+  assert.equal(kept.assumptions.find((a) => a.label === 'Keep at least')!.changed, true);
 });
 
 test('simulating changes nothing in the database', () => {

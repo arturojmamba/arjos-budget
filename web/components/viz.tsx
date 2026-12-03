@@ -159,7 +159,7 @@ export function StackedBars({ labels, titles, series, line, reference, height = 
                 <text x={padL - 8} y={y(t)} dy="0.32em" textAnchor="end" className="viz-axis">{axisMoney(t)}</text>
               </g>
             ))}
-            {labels.map((l, i) => (i % every === 0 || i === n - 1) && (
+            {labels.map((l, i) => ((i % every === 0 && n - 1 - i >= every) || i === n - 1) && (
               <text key={i} x={padL + i * band + band / 2} y={height - 8} textAnchor="middle" className={`viz-axis ${selected === i ? 'sel' : ''}`}>{fitLabel(l, band * every)}</text>
             ))}
             {labels.map((_, i) => {
@@ -267,7 +267,7 @@ export function LineChart({ labels, titles, series, height = 220, hidden, onTogg
                 <text x={padL - 8} y={y(t)} dy="0.32em" textAnchor="end" className="viz-axis">{axisFormat(t)}</text>
               </g>
             ))}
-            {labels.map((l, i) => (i % every === 0 || i === n - 1) && <text key={i} x={x(i)} y={height - 8} textAnchor="middle" className="viz-axis">{l}</text>)}
+            {labels.map((l, i) => ((i % every === 0 && n - 1 - i >= every) || i === n - 1) && <text key={i} x={x(i)} y={height - 8} textAnchor={i === n - 1 && n > 1 ? 'end' : 'middle'} className="viz-axis">{l}</text>)}
             {reference && (
               <g className="viz-ref">
                 <line x1={padL} x2={W - padR} y1={y(reference.value)} y2={y(reference.value)} />

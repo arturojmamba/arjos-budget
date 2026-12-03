@@ -52,9 +52,15 @@ export function validateInput(i: any): SimInput & { chosen: string | null } {
     if (o.payments != null && (!Number.isInteger(o.payments) || o.payments < 1 || o.payments > 120)) throw new ValidationError('Number of payments must be between 1 and 120');
     for (const k of ['firstPayment', 'saveStart', 'purchasePromoEnd'] as const) if (o[k] != null && !isIsoDate(o[k])) throw new ValidationError('Check the dates');
   }
-  const ov = i.overrides ?? {};
-  for (const k of ['pay', 'everyday', 'saving', 'floorAmount'] as const) if (ov[k] != null) assertPence(ov[k], k);
-  if (ov.floorPercent != null && (!Number.isInteger(ov.floorPercent) || ov.floorPercent < 0 || ov.floorPercent > 10000)) throw new ValidationError('The minimum must be between 0% and 100%');
+  // Only the figures you can change; older saved simulations may carry settings that no longer exist.
+  const ov: Overrides = {};
+  for (const k of ['pay', 'everyday', 'saving', 'buffer'] as const) {
+    const v = i.overrides?.[k];
+    if (v == null) continue;
+    assertPence(v, k);
+    if (v < 0) throw new ValidationError('Amounts can’t be negative');
+    ov[k] = v;
+  }
   const chosen = typeof i.chosen === 'string' && ids.has(i.chosen) ? i.chosen : null;
   return {
     purchase: { name: p.name.trim().slice(0, 120), price, date: p.date, categoryId: p.categoryId ?? null, description: p.description ? String(p.description).slice(0, 500) : null, priority },
@@ -94,7 +100,7 @@ export function listPlans(db: DB, today = todayIso()) {
         summary = {
           option: o.label, classification: o.classificationLabel, level: o.assessment.level, title: o.assessment.title,
           upfront: o.upfront, regularPayment: o.regularPayment, frequency: o.frequency, totalPayable: o.totalPayable,
-          lowest: o.forecast.lowest, minFreeToSpend: o.minFreeToSpend,
+          lowest: o.assessment.lowest,
         };
       } catch { /* inputs that no longer work (e.g. a deleted card) show without a summary */ }
     }

@@ -1,13 +1,12 @@
 # Can I afford it?
 
-Agreed on 19 Nov 2026, built in 1.18.0. Terms are in GLOSSARY.md (Can I afford it?).
+Agreed on 19 Nov 2026, built in 1.18.0. Answer and page redesigned on 3 Dec 2026. Terms are in GLOSSARY.md (Can I afford it?).
 
 ## Where it lives
 - A **Can I afford it?** page in the sidebar (Plan), a button on Overview, and G then F.
-- "Free to spend" throughout, never "disposable income".
 
 ## The purchase
-Name, price, category (existing; a link to add one), purchase date, optional notes, priority (Essential, Important, Non-essential).
+Name, price, the date you'd buy it, and category (existing; a link to add one). One row on wide screens.
 
 ## Ways to pay (compared side by side, up to 8)
 1. **Pay outright.**
@@ -15,36 +14,39 @@ Name, price, category (existing; a link to add one), purchase date, optional not
 3. **Instalments**: 3, 4, 6, 12, 18, 24, 36, 48 or any number of payments.
 4. **Credit card** (an existing card only): added to the card's balance; available credit checked against the limit; APR and any 0% offer; repay in full at the next statement, a fixed amount a month, minimum only, or clear it before the 0% offer ends. Payments clear the highest-rate balance first. No interest while a card is cleared each month (the grace period).
 5. **Finance agreement**: interest-bearing, with an optional final (balloon) payment one period after the last.
-6. **Save first**: monthly amount, months to save, the date you'd have it, other amounts to compare, the most you could save and stay healthy.
+6. **Save first**: monthly amount, months to save, the date you'd have it, other amounts to compare. Money already in a goal named like the purchase counts first.
 
-Every financed option: deposit, number of payments, APR, an arrangement fee and a fee per payment, first payment date, weekly / fortnightly / monthly. Each is labelled Interest-free (0%) finance, Buy now, pay later, or Interest-bearing credit (a BNPL plan with an APR is credit). Warnings: BNPL isn't regulated like a loan; a 0% offer ending before it's paid off; a balloon you must have ready; using most of a card's credit.
+Every financed option: number of payments, APR and how often (weekly / fortnightly / monthly); under More details, first payment date, deposit, an arrangement fee and a fee per payment. Each is labelled Interest-free (0%) finance, Buy now, pay later, or Interest-bearing credit (a BNPL plan with an APR is credit). Warnings: BNPL isn't regulated like a loan; a 0% offer ending before it's paid off; a balloon you must have ready; using most of a card's credit.
 
 Interest: an APR becomes a rate per payment as (1 + APR)^(1/payments a year) − 1. Equal (annuity) payments; interest-free plans split equally with the odd pennies on the first payment, as Klarna and PayPal do.
 
 ## Forecast (server/afford.ts)
-- Day by day from today's balances to the end of the longest option (at least 3 months, at most 5 years), with and without the purchase. Every option uses the same horizon so they compare fairly.
+- Day by day from today's current-account balance to the end of the longest option (at least 12 months, at most 5 years), with and without the purchase. Every option uses the same horizon so they compare fairly.
 - Pay, bills and subscriptions (your share), loan and BNPL repayments, regular saving and investing, and goals' monthly amounts (the day after the pay that funds the month), all on their real dates.
 - Day-to-day spending spread evenly from the average of the last three full months, with bills that weren't linked yet left out. The share usually spent on cards leaves your account on each card's due date with what you owe today, so card spending and card repayments are never both counted.
 - Monthly rows use the calendar month (income and saving by the month they're for), and this month matches the This month card (ADR 0001).
 
-## Available money
-- By default: current accounts, plus savings less goal money and the emergency fund. Investments are left out.
-- Per simulation, any account can be counted, with any amount. Counting protected money is shown in the result.
+## The money it works with
+- **Available money**: your current accounts. That's where the money goes out from, so that's what's forecast.
+- **Spare savings**: savings and pots less goal money (including finished goals that still hold their money) and the emergency fund. Coil suggests moving some only when the current account would run short.
+- **Saved for it**: a goal whose name matches the purchase is used before spare savings.
+- **Emergency fund**: never counted on. When only it could cover a shortfall, the answer says so.
+- Investments are left out.
 
-## Healthy, and the four results
-Healthy, every month: bills and debt payments paid on time, regular investing and goal amounts unchanged, normal spending covered, Free to spend at least 10% of income (or your own % or £), and the balance never below £0.
-- **Comfortably affordable**: passes everything.
-- **Affordable with adjustments**: Free to spend dips below the minimum in one or two months; Coil names the changes (spend £X less, pause a goal) with amounts.
-- **Financially stretching**: only works with goal money, the emergency fund or investments, or Free to spend stays below the minimum for three months or more.
-- **Not currently affordable**: the balance goes below £0 (a payment would be missed), or the way to pay can't work (over the credit limit, say).
-
-Every result lists its reasons and checks, the assumptions behind it, and anything missing (no pay set up, an old balance, a card with no details). Missing figures are named, never guessed.
+## The answer (one per way to pay)
+Each way is judged on the shortfall it adds: how far the current account would go below what you want to keep (£0 unless you change it), compared with not buying.
+- **Yes**: it adds no shortfall. Titles: "Yes, you can pay for it outright", "Yes, you can manage these payments", "Yes, you can save for it by …" (or "you've already saved for it").
+- **With savings**: it adds a shortfall that your goal for it or spare savings cover. The answer names the amount, where from and the date to move it by ("Move £140 from your New laptop goal into your current account before 20 Dec").
+- **Not yet**: savings don't cover it, or the way can't work (over a card's limit, say). The answer says what would make it work: the date from which paying outright needs no savings, or another way to pay.
+- Extra cost (interest and fees) is a reason, not a level. Missing figures are named, never guessed.
+- **Best**: the first Yes, then With savings, then Not yet; then the lowest total, then the highest lowest balance. Its reason ("costs nothing extra") shows on the Best badge.
+- If the account would go short **even without the purchase**, a single note says so above the answer, with spare savings to cover it if there are any; the answers are then only about what the purchase adds.
 
 ## Overrides
-Pay, day-to-day spending, regular saving and investing, the Free to spend minimum (% or £), and which accounts count and how much. Only for that simulation, and marked "Changed".
+Under How this is worked out: pay, day-to-day spending, regular saving and investing, and Keep at least (the lowest the current account should go). Only for that simulation, and marked "Changed".
 
-## Charts
-Available money day by day (with and without); Free to spend each month before and after, with the minimum; where each month's money goes; the payment schedule with what's left after each payment; what each way costs (price, interest, fees); the effect on your goals.
+## Page
+What you want to buy, the answer for the chosen way, Ways to pay (Up front, Then, Extra cost, Answer, and Best), Set up for the chosen way (not for outright), the payment schedule, the current account day by day (with and without, and the Keep at least line), and How this is worked out (collapsed).
 
 ## Saved simulations (purchase_plans)
 Save, edit, compare (each planned one is worked out again against today's figures), drop, plan again and delete. A simulation is only inputs and never changes your money.
