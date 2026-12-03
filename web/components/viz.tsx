@@ -94,6 +94,14 @@ function barPath(x: number, y: number, w: number, h: number, r: number, up: bool
  * Stacked bars (one bar per x), positive values up and negative down from zero,
  * with an optional line on the same axis and a dashed reference value.
  */
+/** An axis label that fits its column: drop a bracketed aside first, then shorten. The full name is in the tooltip. */
+function fitLabel(label: string, width: number): string {
+  const max = Math.max(4, Math.floor(width / 6.5));
+  if (label.length <= max) return label;
+  const short = label.replace(/\s*\(.*\)\s*/g, ' ').trim();
+  return short.length <= max ? short : short.slice(0, max - 1).trimEnd() + '…';
+}
+
 export function StackedBars({ labels, titles, series, line, reference, height = 240, hidden, onToggle, onBarClick, onSegmentClick, selected, legend = true, formatTotal, grouped, barHint = 'Click to focus on this' }: {
   labels: string[]; titles?: string[]; series: Series[]; line?: { label: string; colour: string; values: number[] };
   reference?: { value: number; label: string }; height?: number; hidden?: Set<string>; onToggle?: (key: string) => void;
@@ -151,7 +159,7 @@ export function StackedBars({ labels, titles, series, line, reference, height = 
               </g>
             ))}
             {labels.map((l, i) => (i % every === 0 || i === n - 1) && (
-              <text key={i} x={padL + i * band + band / 2} y={height - 8} textAnchor="middle" className={`viz-axis ${selected === i ? 'sel' : ''}`}>{l}</text>
+              <text key={i} x={padL + i * band + band / 2} y={height - 8} textAnchor="middle" className={`viz-axis ${selected === i ? 'sel' : ''}`}>{fitLabel(l, band * every)}</text>
             ))}
             {labels.map((_, i) => {
               let up = 0, down = 0;

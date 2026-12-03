@@ -49,7 +49,7 @@ export function Goals() {
         <Stat label={`Added in ${monthLabel(meta.currentMonth, true)}`} value={<Money value={t.thisMonth} />} tone={t.thisMonth > 0 ? 'info' : t.thisMonth < 0 ? 'bad' : undefined}
           sub={t.monthlyTarget ? `${money(t.monthlyTarget, { compact: true })} a month planned` : 'Set monthly amounts to plan ahead'} />
         <Stat label="Goals reached" value={<span>{t.done} <span className="muted small">of {live.filter((g) => g.target).length}</span></span>} sub="Goals with a target" />
-        <Stat label="Essentials a month" value={<Money value={data.essentials} />} sub="Rent, bills, groceries, transport (3-month average)" />
+        <Stat label="Essentials a month" value={<Money value={data.essentials} />} sub="Rent, bills, food, transport" />
       </div>
 
       <p className="muted small">Goals follow the real balance of the account they're in. One account can hold several goals.</p>
@@ -76,7 +76,7 @@ export function Goals() {
               <button className="btn btn-sm" onClick={() => setEditing({ accountId: a.id })}><Icon name="plus" size={14} /> Add a goal here</button>
             </div>
             <div className="goal-grid">
-              {goals.map((g) => <GoalCard key={g.id} g={g} essentials={data.essentials} onEdit={() => setEditing(g)} onMove={() => setMoving(g)} />)}
+              {goals.map((g) => <GoalCard key={g.id} g={g} onEdit={() => setEditing(g)} onMove={() => setMoving(g)} />)}
             </div>
           </section>
         );
@@ -99,7 +99,7 @@ export function Goals() {
         <button className="link-btn small" onClick={() => setShowArchived(!showArchived)}>{showArchived ? 'Hide finished and archived goals' : 'Show finished and archived goals'}</button>
         {showArchived && (archived.length === 0 ? <p className="muted small">None yet.</p> : (
           <div className="goal-grid" style={{ marginTop: 12 }}>
-            {archived.map((g) => <GoalCard key={g.id} g={g} essentials={data.essentials} onEdit={() => setEditing(g)} onMove={() => setMoving(g)} />)}
+            {archived.map((g) => <GoalCard key={g.id} g={g} onEdit={() => setEditing(g)} onMove={() => setMoving(g)} />)}
           </div>
         ))}
       </div>
@@ -124,12 +124,12 @@ function Ring({ value, colour, size = 64, children }: { value: number; colour: s
   );
 }
 
-function GoalCard({ g, essentials, onEdit, onMove }: { g: Goal; essentials: number; onEdit: () => void; onMove: () => void }) {
+function GoalCard({ g, onEdit, onMove }: { g: Goal; onEdit: () => void; onMove: () => void }) {
   const { meta } = useApp();
   const maxHist = Math.max(1, ...g.history.map((h) => Math.max(h.saved, g.target ?? 0)));
   const hist = g.history.slice(-6);
   let pace: React.ReactNode = null;
-  if (g.status === 'done') pace = <span className="tone-good">Reached{g.completedAt ? ` on ${shortDate(g.completedAt)}` : ''} 🎉</span>;
+  if (g.status === 'done') pace = <span className="tone-good"><Icon name="check" size={14} /> Reached{g.completedAt ? ` on ${shortDate(g.completedAt)}` : ''}</span>;
   else if (g.target && g.deadline && g.neededPerMonth != null) {
     pace = g.status === 'behind'
       ? <span className="tone-warn">Needs {money(g.neededPerMonth)} a month to reach it by {shortDate(g.deadline)}{g.avg3 > 0 ? ` (you've averaged ${money(g.avg3, { compact: true })})` : ''}</span>
@@ -161,7 +161,7 @@ function GoalCard({ g, essentials, onEdit, onMove }: { g: Goal; essentials: numb
 
       {g.target != null && (
         <div className="milestones" aria-hidden="true">
-          {[0.25, 0.5, 0.75, 1].map((m) => <span key={m} className={(g.progress ?? 0) >= m ? 'hit' : ''} style={(g.progress ?? 0) >= m ? { background: `color-mix(in srgb, ${g.colour} 22%, var(--surface))`, boxShadow: `inset 0 0 0 1px ${g.colour}` } : undefined}>{m === 1 ? <Icon name="flag" size={12} /> : `${m * 100}%`}</span>)}
+          {[0.25, 0.5, 0.75, 1].map((m) => <span key={m} className={(g.progress ?? 0) >= m ? 'hit' : ''} style={(g.progress ?? 0) >= m ? { background: `color-mix(in srgb, ${g.colour} 22%, var(--surface))`, boxShadow: `inset 0 0 0 1px ${g.colour}` } : undefined}>{`${m * 100}%`}</span>)}
         </div>
       )}
 
@@ -178,7 +178,7 @@ function GoalCard({ g, essentials, onEdit, onMove }: { g: Goal; essentials: numb
         <p className="small muted">Money put in {money(g.contributed ?? 0)} · growth <span className={g.growth >= 0 ? 'tone-good' : 'tone-bad'}>{money(g.growth, { sign: true })}</span></p>
       )}
       {g.coverMonths != null && (
-        <p className="small muted">Covers <strong className={g.coverMonths >= 3 ? 'tone-good' : 'tone-warn'}>{g.coverMonths.toFixed(1)} months</strong> of essentials ({money(essentials, { compact: true })} a month). 3–6 months is the usual aim.</p>
+        <p className="small muted">Covers <strong className={g.coverMonths >= 3 ? 'tone-good' : 'tone-warn'}>{g.coverMonths.toFixed(1)} months</strong> of essentials. 3–6 months is the usual aim.</p>
       )}
 
       <div className="mini-bars" aria-label="Saved at the end of each month">
@@ -416,7 +416,7 @@ export function GoalStrip() {
             <span className="goal-tile-text">
               <span className="strong ellipsis">{g.name}</span>
               <span className="small"><Money value={g.saved} />{g.target ? <span className="muted"> of {money(g.target, { compact: true })}</span> : null}</span>
-              <span className={`small ${g.thisMonth > 0 ? 'amt-saved' : 'muted'}`}>{g.thisMonth ? `${money(g.thisMonth, { sign: true, compact: true })} this month` : g.status === 'done' ? 'Reached 🎉' : 'Nothing added this month'}</span>
+              <span className={`small ${g.thisMonth > 0 ? 'amt-saved' : 'muted'}`}>{g.thisMonth ? `${money(g.thisMonth, { sign: true, compact: true })} this month` : g.status === 'done' ? 'Reached' : 'Nothing added this month'}</span>
             </span>
           </button>
         ))}

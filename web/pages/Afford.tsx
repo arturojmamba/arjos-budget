@@ -138,7 +138,8 @@ export function Afford({ params }: { params: URLSearchParams }) {
           options={[{ value: 'new', label: planId ? 'Simulation' : 'New simulation' }, { value: 'saved', label: `Saved${saved.data ? ` (${saved.data.length})` : ''}` }]} />
         {view === 'new' && planned > 0 && !planId && <span className="muted small">{planned} saved purchase{planned === 1 ? '' : 's'} planned</span>}
       </div>
-      {!ctx.data ? <Card><p className="muted">Reading your figures…</p></Card>
+      {ctx.error && !ctx.data ? <Card><Empty icon="alert" title="Couldn't read your figures">{ctx.error} <button className="link-btn" onClick={ctx.reload}>Try again</button></Empty></Card>
+        : !ctx.data ? <Card><p className="muted">Reading your figures…</p></Card>
         : view === 'saved' ? <SavedList list={saved.data ?? []} reload={saved.reload} />
         : <Simulator key={`${planId ?? 'new'}:${params.get('fresh') ?? ''}`} ctx={ctx.data} planId={planId} onSaved={saved.reload} />}
     </div>
@@ -278,7 +279,7 @@ function Simulator({ ctx, planId, onSaved }: { ctx: Ctx; planId: number | null; 
         </>
       ) : (
         <Card><Empty icon="target" title="Enter a price to see what it would do to your money">
-          Coil works out each way to pay against your real balances, pay, bills, debts, saving and spending, day by day. Nothing changes until you confirm a purchase.
+          Coil works out each way to pay against your real balances, pay, bills, debts, saving and spending, day by day.
         </Empty></Card>
       )}
 
@@ -307,7 +308,9 @@ function Verdict({ result, price, error, chosen, bought, onChoose, onConfirm }: 
   onChoose: (id: string) => void; onConfirm: (r: Result) => void;
 }) {
   if (error) return <Card title="Can you afford it?"><p className="form-error">{error}</p></Card>;
-  if (!price || !result) return <Card title="Can you afford it?"><p className="muted">Enter what it costs to see whether it fits.</p></Card>;
+  // With no price yet, the card below says what to do; one prompt is enough.
+  if (!price) return null;
+  if (!result) return <Card title="Can you afford it?"><p className="muted">Working it out…</p></Card>;
   const a = result.assessment;
   const l = LEVEL[a.level];
   return (
@@ -599,7 +602,7 @@ function CompareCost({ sim, selected }: { sim: Sim; selected: string }) {
   return (
     <Card title="What each way costs">
       <p className="muted small chart-note">The price plus any interest and fees, for each way to pay.</p>
-      <StackedBars labels={opts.map((o) => (o.label.length > 16 ? o.label.slice(0, 15) + '…' : o.label))} titles={opts.map((o) => o.label)}
+      <StackedBars labels={opts.map((o) => o.label)} titles={opts.map((o) => o.label)}
         series={[
           { key: 'price', label: 'Price', colour: 'var(--spend)', values: opts.map((o) => o.totalPayable - o.totalInterest - o.totalFees) },
           { key: 'interest', label: 'Interest', colour: 'var(--bad)', values: opts.map((o) => o.totalInterest) },
@@ -718,7 +721,8 @@ function SavedList({ list, reload }: { list: Saved[]; reload: () => void }) {
             {rows.map((s) => {
               const sm = s.summary;
               return (
-                <tr key={s.id} onClick={() => navigate(`#/afford?plan=${s.id}`)} className={s.status !== 'planned' ? 'is-inactive' : ''}>
+                <tr key={s.id} onClick={() => navigate(`#/afford?plan=${s.id}`)} className={s.status !== 'planned' ? 'is-inactive' : ''}
+                  tabIndex={0} aria-label={`Open ${s.name}`} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); navigate(`#/afford?plan=${s.id}`); } }}>
                   <td><strong>{s.name}</strong><br /><span className="muted small">{money(s.price)}</span></td>
                   <td>{shortDate(s.purchaseDate)}</td>
                   <td>{s.status === 'bought' ? <Badge tone="good">Bought{s.boughtAt ? ` ${shortDate(s.boughtAt)}` : ''}</Badge> : s.status === 'dropped' ? <Badge>Dropped</Badge> : sm ? <>{sm.option}<br /><span className="muted small">{sm.classification}</span></> : <span className="muted">Open to update</span>}</td>
