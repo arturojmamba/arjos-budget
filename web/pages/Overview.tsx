@@ -59,7 +59,6 @@ export function Overview({ month }: { month: string }) {
         </button>
       )}
       {/* Before there's any data the welcome is the one next step; payday is only about this month. */}
-      {hasData && isCurrent && <RunShortBanner />}
       {hasData && isCurrent && <PaydayCard />}
       {hasData && <HealthBanner />}
 
@@ -455,29 +454,6 @@ function HistoryAverages({ history }: { history: Summary['history'] }) {
 }
 
 /** A quiet nudge when the data health checks (other than uncategorised, shown above) find something. */
-interface RunShort { accounts: string[]; date: string; goingOut: string[]; lowest: number; until: string; hasPay: boolean; spareSavings: number }
-
-/** 5 Dec */
-const dayShort = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-
-/** Current accounts heading below zero before payday, on the forecast "Can I afford it?" uses. */
-function RunShortBanner() {
-  const { data } = useData<{ alert: RunShort | null }>(() => api.get('/api/run-short'), []);
-  const r = data?.alert;
-  if (!r) return null;
-  const who = r.accounts.length === 1 ? r.accounts[0] : 'Your current accounts';
-  const out = r.goingOut.length ? `, when ${r.goingOut.length <= 2 ? r.goingOut.join(' and ') : `${r.goingOut.slice(0, 2).join(', ')} and more`} go${r.goingOut.length === 1 ? 'es' : ''} out` : '';
-  return (
-    <button className="banner banner-bad" onClick={() => navigate('/bills')}
-      title="Counts your bills, pay, card payments and usual day-to-day spending until payday">
-      <Icon name="alert" size={16} />
-      <span>{who} could go below zero on {dayShort(r.date)}{out}: about {money(-r.lowest, { whole: true })} under at its lowest{r.hasPay ? ` before payday on ${dayShort(r.until)}` : ''}.
-        {r.spareSavings >= -r.lowest ? ' Spare savings would cover it.' : ''}</span>
-      <Icon name="chevron-right" size={16} />
-    </button>
-  );
-}
-
 function HealthBanner() {
   const { data } = useData<{ id: string; title: string }[]>(() => api.get('/api/health'), []);
   const issues = (data ?? []).filter((h) => h.id !== 'uncategorised');

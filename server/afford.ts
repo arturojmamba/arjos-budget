@@ -109,8 +109,6 @@ export interface CashEvent {
   /** The month it counts towards (pay landing early counts towards next month). */
   period: string;
   isPay?: boolean;
-  /** A goal's monthly amount: planned, not a payment already set up. */
-  goal?: boolean;
 }
 
 export interface ContextAccount {
@@ -653,7 +651,7 @@ export function loadContext(db: DB, today = todayIso(), months = 60): Context {
     if (date < today) date = today;
     for (const g of goalTargets) {
       const amount = m === monthOf(today) ? Math.max(0, g.monthlyTarget - Math.max(0, g.thisMonth)) : g.monthlyTarget;
-      if (amount) events.push({ date, amount: -amount, kind: 'saving', label: `${g.name} (goal)`, period: m, goal: true });
+      if (amount) events.push({ date, amount: -amount, kind: 'saving', label: `${g.name} (goal)`, period: m });
     }
   }
   events.sort((a, b) => a.date.localeCompare(b.date));

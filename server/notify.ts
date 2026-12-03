@@ -15,7 +15,6 @@ import { listBudgets } from './budgets.ts';
 import { weekly, weekStart } from './insights.ts';
 import { ValidationError } from './money.ts';
 import { balanceCheckins } from './checkins.ts';
-import { runShort } from './runshort.ts';
 
 export interface NotifySettings {
   enabled: boolean;
@@ -100,7 +99,6 @@ export function markSent(db: DB, keys: string[], today = todayIso()) {
   setSetting(db, SENT_KEY, JSON.stringify(all));
 }
 
-const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const list = (names: string[]) => names.length <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -130,19 +128,6 @@ export function dueNotifications(db: DB, today = todayIso(), s = notifySettings(
         : `${list(soon.map((o) => o.name))}${s.showAmounts ? `, ${money(total)} in total` : ''}.`;
       // One notice covering several bills; each bill's own key is marked so it's never sent twice.
       out.push({ key: soon.map((o) => `bill:${o.recurringId}:${o.dueDate}`).join('|'), kind: 'bills', title, body, route: '/bills' });
-    }
-  }
-
-  // Current accounts heading below zero before payday: once per pay cycle (keyed by how far we looked).
-  if (s.bills) {
-    const r = runShort(db, today);
-    if (r) {
-      const who = r.accounts.length === 1 ? r.accounts[0] : 'Your current accounts';
-      add({ key: `runshort:${r.until}`, kind: 'bills', title: `${who} could run short`,
-        body: s.showAmounts
-          ? `Below zero from around ${shortDay(r.date)}, about £${Math.round(Math.abs(r.lowest) / 100).toLocaleString('en-GB')} at its lowest${r.hasPay ? ' before payday' : ''}.`
-          : `It could go below zero from around ${shortDay(r.date)}${r.hasPay ? ', before payday' : ''}.`,
-        route: '/' });
     }
   }
 
