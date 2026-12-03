@@ -29,6 +29,7 @@ export interface OwedView {
   forgiven: boolean;
   /** Set when it's this person's share of a shared bill, owed on the bill's payment for one due date. */
   fromBill: string | null;
+  shareId: number | null;
   payments: { id: number; transactionId: number; date: string; amount: number }[];
 }
 
@@ -52,7 +53,7 @@ export function owedFor(db: DB, transactionIds: number[]): Map<number, OwedView[
     const mine = pays.filter((p) => p.owed_id === r.id);
     const paid = mine.reduce((s, p) => s + p.amount, 0);
     const v: OwedView = {
-      id: r.id, transactionId: r.transaction_id, name: r.name, amount: r.amount, paid, remaining: Math.max(0, r.amount - paid), forgiven: !!r.forgiven_at, fromBill: r.bill_name ?? null,
+      id: r.id, transactionId: r.transaction_id, name: r.name, amount: r.amount, paid, remaining: Math.max(0, r.amount - paid), forgiven: !!r.forgiven_at, fromBill: r.bill_name ?? null, shareId: r.recurring_share_id,
       payments: mine.map((p) => ({ id: p.id, transactionId: p.transaction_id, date: p.date, amount: p.amount })),
     };
     out.set(r.transaction_id, [...(out.get(r.transaction_id) ?? []), v]);

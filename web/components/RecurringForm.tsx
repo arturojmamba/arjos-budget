@@ -31,7 +31,6 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
   const [active, setActive] = useState(item?.active ?? true);
   const [tab, setTab] = useState<'details' | 'history'>('details');
   const [shares, setShares] = useState<ShareDraft[]>((item?.shares ?? []).map((x) => ({ id: x.id, name: x.name, amount: penceToInput(x.amount), accountId: x.accountId, matchPattern: x.matchPattern ?? '' })));
-  const [applyToPast, setApplyToPast] = useState(!item?.shares.length);
   const shareable = type === 'bill' || type === 'subscription';
   const [error, setError] = useState<string | null>(null);
 
@@ -79,11 +78,10 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
       let rid = item?.id;
       if (item) await api.put(`/api/recurring/${item.id}`, body);
       else rid = (await api.post<{ id: number }>('/api/recurring', body)).id;
-      let moved = 0;
       if (rid && (shareBody.length || item?.shares.length)) {
-        moved = (await api.put<{ recategorised: number }>(`/api/recurring/${rid}/shares`, { shares: shareable ? shareBody : [], applyToPast: applyToPast && shareBody.length > 0 })).recategorised;
+        await api.put(`/api/recurring/${rid}/shares`, { shares: shareable ? shareBody : [] });
       }
-      toast(item ? (moved ? `Saved · ${moved} past payment${moved === 1 ? '' : 's'} from them now count against ${name}` : 'Saved') : `${name} added`);
+      toast(item ? 'Saved' : `${name} added`);
       refresh();
       onClose();
     } catch (err: any) { setError(err.message); }
@@ -159,8 +157,7 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
               <span>Bonuses are handled automatically. If a bonus comes in the same payment as your salary, it's matched as that month's pay and shown as extra, and your usual salary stays the same. If it's paid separately, categorise it as <strong>Bonuses</strong>. To plan for one, add it as a one-off.</span></p>
           )}
           {shareable && frequency !== 'once' && (
-            <SharedWith shares={shares} setShares={setShares} total={parseAmount(amount) ?? 0} applyToPast={applyToPast} setApplyToPast={setApplyToPast}
-              hadShares={!!item?.shares.length} categoryName={categories.find((c) => c.id === categoryId)?.name ?? null} />
+            <SharedWith shares={shares} setShares={setShares} total={parseAmount(amount) ?? 0} />
           )}
           {shareable && frequency !== 'once' ? (
             <>
@@ -192,8 +189,8 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
 interface ShareDraft { id?: number; name: string; amount: string; accountId: number | null; matchPattern: string }
 
 /** People who pay you back for their part of this bill. */
-function SharedWith({ shares, setShares, total, applyToPast, setApplyToPast, hadShares, categoryName }: {
-  shares: ShareDraft[]; setShares: (s: ShareDraft[]) => void; total: number; applyToPast: boolean; setApplyToPast: (v: boolean) => void; hadShares: boolean; categoryName: string | null;
+function SharedWith({ shares, setShares, total }: {
+  shares: ShareDraft[]; setShares: (s: ShareDraft[]) => void; total: number;
 }) {
   const { accounts } = useApp();
   const [open, setOpen] = useState(shares.length > 0);
@@ -216,7 +213,7 @@ function SharedWith({ shares, setShares, total, applyToPast, setApplyToPast, had
   return (
     <fieldset className="share-box">
       <legend>Shared with</legend>
-      <p className="muted small">People who pay you back for their part. Their payments count against {categoryName ?? 'this bill'}, so your spending shows only your share.</p>
+      <p className="muted small">People who pay you back for their part. Each time it's paid, they owe you their share, and their payment is linked to it when it comes in, so your spending shows only your share.</p>
       {shares.map((s, i) => (
         <div key={i} className="share-row">
           <input aria-label="Name" value={s.name} onChange={(e) => set(i, { name: e.target.value })} placeholder="Name on their payment" />
@@ -236,10 +233,6 @@ function SharedWith({ shares, setShares, total, applyToPast, setApplyToPast, had
           <span className={`small ${back > total ? 'tone-bad' : 'muted'}`}>They pay {money(back)} · <strong>you pay {money(Math.max(0, total - back))}</strong></span>
         )}
       </div>
-      {shares.length > 0 && (
-        <label className="check"><input type="checkbox" checked={applyToPast} onChange={(e) => setApplyToPast(e.target.checked)} />
-          <span>{hadShares ? 'Also update' : 'Also move'} their past payments to {categoryName ?? 'this category'} (matched by name, in any word order)</span></label>
-      )}
     </fieldset>
   );
 }
@@ -288,8 +281,10 @@ export function ShareGrid({ item }: { item: Recurring }) {
               <td>{s.name} <span className="muted small">{money(s.amount)}</span></td>
               {cycles.map((c) => {
                 const p = c.people.find((x) => x.shareId === s.id);
-                return <td key={c.dueDate} className="num" title={p?.paidDate ? `${money(p.paid)} on ${shortDate(p.paidDate)}` : 'Not yet'}>
-                  {p && p.paid > 0 ? <span className={p.paid < p.expected ? 'tone-warn' : 'tone-good'}>{p.paid === p.expected ? '✓' : money(p.paid)}</span> : <span className="muted">–</span>}
+                const title = p?.paidDate ? `${money(p.paid)} on ${shortDate(p.paidDate)}` : !c.matched ? 'Not paid yet: nothing owed for this date' : p?.forgotten ? 'Forgotten' : 'Not yet';
+                return <td key={c.dueDate} className="num" title={title}>
+                  {p && p.paid > 0 ? <span className={p.paid < p.expected ? 'tone-warn' : 'tone-good'}>{p.paid === p.expected ? '✓' : money(p.paid)}</span>
+                    : p?.forgotten ? <span className="muted small">Forgot</span> : <span className="muted">{c.matched ? '–' : '·'}</span>}
                 </td>;
               })}
             </tr>

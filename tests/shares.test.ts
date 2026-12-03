@@ -38,9 +38,8 @@ test('sharing a subscription shows your share and who has paid', () => {
   for (const p of ['Sam Patel', 'MAX REED', 'Priya Shah']) payBack('2026-10-15', p);
   payBack('2026-10-15', 'Sam Patel', 500, (db.prepare("SELECT id FROM accounts WHERE name = 'Northbank Current'").get() as any).id); // different account: not Tunebox
 
-  const r = saveShares(db, tunebox, people(lark), { applyToPast: true });
   // Sharing the bill makes October's payment owed by each of them, and links the pay-backs already in.
-  assert.equal(r.recategorised, 0, 'nothing left for apply-to-past: the pay-backs were linked');
+  saveShares(db, tunebox, people(lark));
   const item = listRecurring(db).find((i) => i.id === tunebox)!;
   assert.equal(item.sharedBack, 2000);
   assert.equal(item.yourShare, 400);

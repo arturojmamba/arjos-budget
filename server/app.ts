@@ -328,7 +328,7 @@ route('PUT', '/api/recurring/:id', ({ db, params, body }) => { updateRecurring(d
 route('PUT', '/api/recurring/:id/review', ({ db, params, body }) => { reviewRecurring(db, id(params), body ?? {}); return { ok: true }; });
 route('DELETE', '/api/recurring/:id', ({ db, params }) => { deleteRecurring(db, id(params)); return { ok: true }; });
 route('POST', '/api/recurring/:id/payment', ({ db, params, body }) => { setPayment(db, id(params), body); return { ok: true }; });
-route('PUT', '/api/recurring/:id/shares', ({ db, params, body }) => saveShares(db, id(params), body?.shares ?? [], { applyToPast: body?.applyToPast === true }));
+route('PUT', '/api/recurring/:id/shares', ({ db, params, body }) => saveShares(db, id(params), body?.shares ?? []));
 route('GET', '/api/recurring/suggestions', ({ db }) => suggestRecurring(db));
 route('POST', '/api/recurring/suggestions/dismiss', ({ db, body }) => { dismissSuggestion(db, (body as any)?.key); return { ok: true }; });
 route('GET', '/api/upcoming', ({ db, query }) => {

@@ -176,8 +176,8 @@ export function Bills() {
 /** "Shared · 4 of 5 paid" for the latest due date that has started collecting. */
 function SharedTag({ i }: { i: Recurring }) {
   const { meta } = useApp();
-  // Most recent due date on or before today, else the next one.
-  const c = i.shareCycles.find((x) => x.dueDate <= meta.today) ?? i.shareCycles[0];
+  // Most recent due date the bill has been paid for, else the most recent one, else the next.
+  const c = i.shareCycles.find((x) => x.dueDate <= meta.today && x.matched) ?? i.shareCycles.find((x) => x.dueDate <= meta.today) ?? i.shareCycles[0];
   if (!c) return null;
   const all = c.paidCount === i.shares.length;
   return <span className={`tag ${all ? 'tag-good' : ''}`} title={`${shortDate(c.dueDate)}: ${c.people.filter((p) => p.paid > 0).map((p) => p.name).join(', ') || 'nobody yet'}`}>

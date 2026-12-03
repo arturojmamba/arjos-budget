@@ -165,7 +165,7 @@ const music = rec('Tunebox Family', 'subscription', 1799, '2026-01-11', card, ca
 rec('Cloud storage', 'subscription', 249, '2026-01-14', card, cat('Subscriptions'), 'cloudnest');
 rec('Savings', 'saving', 30000, '2026-01-01', current, null, 'to easy access saver', { transferAccountId: savings });
 rec('ISA', 'saving', 25000, '2026-01-02', current, null, 'trading 212 isa', { transferAccountId: isa });
-saveShares(db, music, [{ name: 'Sam Rivers', amount: 600, accountId: current }, { name: 'Jo Marlow', amount: 600, accountId: current }], { applyToPast: true });
+saveShares(db, music, [{ name: 'Sam Rivers', amount: 600, accountId: current }, { name: 'Jo Marlow', amount: 600, accountId: current }]);
 autoMatch(db);
 
 // Rules (a few, as if built up over time)

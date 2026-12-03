@@ -91,8 +91,9 @@ export function payday(db: DB, cycleIn?: string | null, today = todayIso()) {
   for (const h of healthChecks(db, today)) looseEnds.push({ title: h.title, detail: h.detail, link: h.link, linkLabel: h.linkLabel });
   for (const r of listRecurring(db) as any[]) {
     if (!r.active || !r.shares?.length) continue;
-    const c = r.shareCycles.find((x: any) => x.dueDate <= today);
-    const missing = c ? c.people.filter((p: any) => !p.paid).map((p: any) => p.name) : [];
+    // The latest due date the bill has been paid for: before that, nobody owes anything yet.
+    const c = r.shareCycles.find((x: any) => x.dueDate <= today && x.matched);
+    const missing = c ? c.people.filter((p: any) => !p.paid && !p.forgotten).map((p: any) => p.name) : [];
     if (missing.length) looseEnds.push({ title: `${r.name}: ${missing.length} of ${r.shares.length} haven't paid you back`, detail: `${missing.join(', ')} for ${c.dueDate}. Their payments may just not be imported yet.`, link: '/bills', linkLabel: 'Open Bills' });
   }
 

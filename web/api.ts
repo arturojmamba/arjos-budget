@@ -27,6 +27,7 @@ export interface Owed {
   id: number; transactionId: number; name: string; amount: number; paid: number; remaining: number; forgiven: boolean;
   /** The shared bill this person's share comes from (set on Bills, not with Split with people). */
   fromBill: string | null;
+  shareId: number | null;
   payments: { id: number; transactionId: number; date: string; amount: number }[];
 }
 /** Someone who still owes you, from GET /api/owed. */
@@ -114,7 +115,7 @@ export interface Recurring {
   shares: RecurringShare[]; sharedBack: number; yourShare: number; monthlyNet: number; shareCycles: ShareCycle[];
 }
 export interface RecurringShare { id?: number; name: string; matchPattern: string | null; amount: number; accountId: number | null }
-export interface ShareCycle { dueDate: string; paidCount: number; received: number; people: { shareId: number; name: string; expected: number; paid: number; paidDate: string | null }[] }
+export interface ShareCycle { dueDate: string; matched: boolean; paidCount: number; received: number; people: { shareId: number; name: string; expected: number; paid: number; paidDate: string | null; forgotten: boolean }[] }
 export interface Occurrence {
   recurringId: number; name: string; type: RecurringType; dueDate: string; period: string; expected: number; status: OccurrenceStatus;
   paidAmount: number | null; paidDate: string | null; transactionId: number | null; accountName: string;

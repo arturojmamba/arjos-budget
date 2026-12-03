@@ -102,3 +102,24 @@ test('bill shares: money in before the bill is paid waits, then pays back that c
   createTransaction(db, simpleToPostings({ kind: 'income', date: addDays(due, -6), description: 'PRIYA', accountId: acc, amount: 600, categoryId: null }));
   assert.equal(paymentsInFor(db, priya.id)[0]?.likely, true, 'before the payment, inside the window');
 });
+
+test('bill shares: the Bills grid and Payday read who paid from what\'s owed on each payment', async () => {
+  const { listRecurring } = await import('../server/recurring.ts');
+  const { payday } = await import('../server/payday.ts');
+  const { forgiveOwed } = await import('../server/owed.ts');
+  const { db, bill, due, pay, moneyIn } = setup();
+  const cycle = () => listRecurring(db).find((r: any) => r.id === bill)!.shareCycles.find((c: any) => c.dueDate === due)!;
+  const loose = () => payday(db).close.looseEnds.filter((l: any) => l.title.startsWith('Streamly'));
+  // Money from Sam before the bill is paid: nothing owed yet, so nothing to chase either.
+  moneyIn(600, 'SAM');
+  assert.equal(cycle().matched, false);
+  assert.equal(cycle().paidCount, 0);
+  assert.equal(loose().length, 0);
+  const p = pay();
+  assert.equal(cycle().matched, true);
+  assert.deepEqual(cycle().people.map((x: any) => [x.name, x.paid]), [['Sam', 600], ['Priya', 0]]);
+  assert.match(loose()[0].title, /1 of 2 haven't paid you back/);
+  forgiveOwed(db, getTransaction(db, p)!.owed.find((o) => o.name === 'Priya')!.id);
+  assert.equal(cycle().people[1].forgotten, true);
+  assert.equal(loose().length, 0, 'forgotten: no longer chased');
+});
