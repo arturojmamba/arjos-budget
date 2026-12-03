@@ -3,7 +3,7 @@ import { type DB, tx } from '../db.ts';
 import { ValidationError } from '../money.ts';
 import { addDays, daysBetween, isIsoDate } from '../dates.ts';
 import { createTransaction, isLiability, normaliseMerchant, type Kind } from '../ledger.ts';
-import { parseCsv } from './csv.ts';
+import { parseStatement } from './csv.ts';
 import { PRESETS, applyMapping, detectPreset, findHeaderRow, guessMapping, type Mapping, type RawRow } from './presets.ts';
 import { loadRules, suggest } from './categorise.ts';
 import { smartCategory } from './smart.ts';
@@ -60,7 +60,7 @@ export interface PreviewInput {
 export function previewImport(db: DB, input: PreviewInput): PreviewResult {
   const account = db.prepare('SELECT * FROM accounts WHERE id = ?').get(input.accountId) as any;
   if (!account) throw new ValidationError('Choose an account to import into');
-  const all = parseCsv(input.csv ?? '');
+  const all = parseStatement(input.csv ?? '');
   if (all.length < 2) throw new ValidationError('That file has no rows');
   const headerIdx = findHeaderRow(all);
   const headers = all[headerIdx];
@@ -91,6 +91,10 @@ export function previewImport(db: DB, input: PreviewInput): PreviewResult {
   const occurrences = new Map<string, number>();
   const usedPostings = new Set<number>();
   const rows: PreviewRow[] = [];
+  // Fingerprints first, so a loose match below never takes an entry another row matches exactly.
+  const hashes = new Map<number, string>();
+  for (const r of raw) if (!r.error && r.date !== null && r.amount !== null) hashes.set(r.index, rowHash(input.accountId, r, occurrences));
+  const fileHashes = new Set(hashes.values());
 
   for (const r of raw) {
     const base = {
@@ -105,7 +109,7 @@ export function previewImport(db: DB, input: PreviewInput): PreviewResult {
       rows.push({ ...base, hash: null, status: 'error', error: r.error ?? 'Invalid row', action: 'skip', kind: 'expense', categoryId: null, transferAccountId: null, suggestionSource: 'none' });
       continue;
     }
-    const hash = rowHash(input.accountId, r, occurrences);
+    const hash = hashes.get(r.index)!;
 
     // 1. Already imported (exact fingerprint).
     const dup = db
@@ -118,6 +122,24 @@ export function previewImport(db: DB, input: PreviewInput): PreviewResult {
       rows.push({
         ...base, hash, status: 'duplicate', action: 'skip', kind: 'expense', categoryId: null, transferAccountId: null, suggestionSource: 'none',
         match: { transactionId: dup.id, postingId: dup.posting_id, date: dup.date, description: dup.description, accountName: account.name },
+      });
+      continue;
+    }
+
+    // 1b. Imported before from a different download of the same account (a CSV, then the bank's
+    //     Excel file): the description differs, so match on date and amount, one entry each.
+    const earlier = (db
+      .prepare(
+        `SELECT p.id AS posting_id, p.import_hash, t.id, t.date, t.description FROM postings p JOIN transactions t ON t.id = p.transaction_id
+         WHERE p.account_id = ? AND p.amount = ? AND t.date = ? AND p.import_hash IS NOT NULL ORDER BY p.id`,
+      )
+      .all(input.accountId, r.amount, r.date) as any[])
+      .find((x) => !usedPostings.has(x.posting_id) && !fileHashes.has(x.import_hash));
+    if (earlier) {
+      usedPostings.add(earlier.posting_id);
+      rows.push({
+        ...base, hash, status: 'duplicate', action: 'skip', kind: 'expense', categoryId: null, transferAccountId: null, suggestionSource: 'none',
+        match: { transactionId: earlier.id, postingId: earlier.posting_id, date: earlier.date, description: earlier.description, accountName: account.name },
       });
       continue;
     }

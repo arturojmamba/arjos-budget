@@ -93,7 +93,13 @@ export function Import() {
     if (!f) return;
     const reader = new FileReader();
     reader.onload = () => {
-      const next = { name: f.name, text: decodeFile(reader.result as ArrayBuffer) };
+      const buf = reader.result as ArrayBuffer;
+      if (isSpreadsheet(buf)) {
+        setFile(null); setPreview(null); setRows([]);
+        return setError(`${f.name} is an Excel workbook, which Coil can't read. Download the statement as CSV instead, or save it as CSV from Excel.`);
+      }
+      setError(null);
+      const next = { name: f.name, text: decodeFile(buf) };
       setFile(next);
       setResult(null);
       // Guess the account from the filename if none chosen yet.
@@ -207,12 +213,12 @@ export function Import() {
               onDrop={(e) => { e.preventDefault(); setDragging(false); onFile(e.dataTransfer.files[0]); }}
               onClick={() => inputRef.current?.click()}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inputRef.current?.click(); } }}
-              role="button" tabIndex={0} aria-label="Choose a CSV file to import"
+              role="button" tabIndex={0} aria-label="Choose a statement file to import"
             >
               <Icon name="upload" size={28} />
-              <p><strong>Drop a CSV export here</strong> or click to choose a file</p>
+              <p><strong>Drop a statement here</strong> (CSV, or Santander's Excel download) or click to choose a file</p>
               <p className="muted small">Lloyds, Amex, Chase, Starling and Santander export layouts are recognised automatically. Other layouts can be mapped by hand.</p>
-              <input ref={inputRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+              <input ref={inputRef} type="file" accept=".csv,.xls,text/csv,application/vnd.ms-excel" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
             </div>
             {file && !accountId && <p className="form-error">Choose which account this file is for.</p>}
             {busy && <div className="loading" />}
@@ -340,7 +346,9 @@ function ImportRow({ r, accountId, onChange, onNewCategory, source }: { r: Row; 
       </td>
       <td className={`num nowrap ${r.amount! > 0 ? 'amt-in' : ''}`}>{r.amount! > 0 ? money(r.amount!, { sign: true }) : money(-r.amount!)}</td>
       <td>
-        {r.status === 'duplicate' && <span className="muted small"><Icon name="check" size={14} /> Already imported</span>}
+        {r.status === 'duplicate' && (
+          <span className="muted small"><Icon name="check" size={14} /> Already imported{r.match && r.match.description !== r.description ? ` as “${r.match.description}”` : ''}</span>
+        )}
         {r.status === 'possible_duplicate' && r.match?.fromAccountName && (
           <div className="match">
             <select value={r.action} onChange={(e) => onChange(r.index, { action: e.target.value as Action })}>
@@ -557,6 +565,12 @@ function RestoreModal({ row, onClose }: { row: SkippedRow; onClose: () => void }
  * Most banks export UTF-8, but some (Santander) still use Windows-1252, where £ is a
  * single byte that UTF-8 can't read. Try UTF-8 strictly and fall back.
  */
+/** A real Excel workbook: .xlsx is a zip (PK), old .xls is an OLE file (D0 CF 11 E0). */
+function isSpreadsheet(buf: ArrayBuffer): boolean {
+  const b = new Uint8Array(buf.slice(0, 4));
+  return (b[0] === 0x50 && b[1] === 0x4b) || (b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0);
+}
+
 function decodeFile(buf: ArrayBuffer): string {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
   catch { return new TextDecoder('windows-1252').decode(buf); }

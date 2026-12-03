@@ -86,6 +86,13 @@ export const PRESETS: Preset[] = [
     note: 'Santander\'s Midata export: one signed money column and a line with the overdraft limit at the end, which is left out.',
   },
   {
+    id: 'santander_xls',
+    label: 'Santander current account (Excel)',
+    signature: ['date', 'description', 'money in', 'money out', 'balance'],
+    mapping: { date: 'Date', description: ['Description'], debit: 'Money Out', credit: 'Money In', balance: 'Balance' },
+    note: 'Santander\'s Excel download is a web page with a table in it; the rows are read from that.',
+  },
+  {
     id: 'chase',
     label: 'Chase UK',
     signature: ['date', 'transaction description', 'amount'],
@@ -133,7 +140,7 @@ export function guessMapping(headers: string[]): Mapping | null {
 export function findHeaderRow(rows: string[][]): number {
   for (let i = 0; i < Math.min(rows.length, 15); i++) {
     const cells = rows[i].map(norm);
-    if (cells.some((c) => c.includes('date')) && cells.some((c) => /amount|debit|credit|paid|value/.test(c))) return i;
+    if (cells.some((c) => c.includes('date')) && cells.some((c) => /amount|debit|credit|paid|value|money (in|out)/.test(c))) return i;
   }
   return 0;
 }

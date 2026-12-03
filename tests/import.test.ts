@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { testDb } from './fixtures.ts';
 import { createTransaction, simpleToPostings } from '../server/ledger.ts';
 import { previewImport, commitImport, undoImport, listSkipped, restoreSkipped, dismissSkipped } from '../server/importers/import.ts';
-import { parseCsv } from '../server/importers/csv.ts';
+import { parseCsv, parseHtmlTable } from '../server/importers/csv.ts';
 import { listAccounts, monthTotals, listTransactions } from '../server/queries.ts';
 
 function setup() {
@@ -87,6 +87,71 @@ test('reads Santander Midata exports, including £ from a Latin-1 file', () => {
     assert.match(p.rows[1].bankDescription, /\| DD$/);
     assert.deepEqual(p.anchor, { date: '2026-11-04', balance: 117655 });
   }
+});
+
+/** Santander's "Excel" download, which is really an HTML table, with made-up rows. */
+const td = (text: string) => `<td id="TDListadoBorderBottom"><font id="CuerpoDetalle">${text}</font></td>`;
+const santanderRow = (date: string, desc: string, inn: string, out: string, bal: string, cur = '') =>
+  `<tr style="height:30pt"><td id="TDSeparadorInicial" />${td(date)}<td id="TDListadoBorderBottom" />${td(desc)}<td id="TDListadoBorderBottom" />` +
+  `<td id="CuerpoDetalle">${inn ? `<font id="CuerpoDetalle"> ${inn}</font>` : '<font id="CuerpoDetalle" />'}</td>` +
+  `<td id="CuerpoDetalle">${out ? `<font id="CuerpoDetalle"> ${out}</font>` : '<font id="CuerpoDetalle" />'}</td>` +
+  `<td id="CuerpoDetalle"><font id="CuerpoDetalle"> ${bal}</font></td><td id="CuerpoDetalleDoble">${cur ? `<font id="CuerpoDetalle">${cur}</font>` : '<font id="CuerpoDetalle" />'}</td></tr>`;
+const santanderXls = (rows: string[]) => `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml"><head><style type="text/css">#CuerpoDetalle {font-size:10pt}</style></head><body><table>
+<tr><td id="CabeceraTitulo">Transactions</td></tr>
+<tr><td>Account name 0000:</td><td>01/10/2026 to 04/11/2026</td></tr>
+<tr><td /></tr>
+<tr style="height:31.5pt"><td /><td id="TDSubTituloBorderBotton">Date</td><td /><td id="TDSubTituloBorderBotton">Description</td><td /><td id="TDSubTituloBorderBotton">Money in</td><td id="TDSubTituloBorderBotton">Money Out</td><td id="TDSubTituloBorderBotton"> Balance</td></tr>
+<tr><td /></tr>
+${rows.join('\n')}
+<tr><td /></tr>
+</table></body></html>`;
+const SANTANDER_XLS = santanderXls([
+  santanderRow('04/11/2026', 'CARD PAYMENT TO BASKETCO STORES &amp; CAFE', '', '£23.45', '£1,176.55'),
+  santanderRow('02/11/2026', 'DIRECT DEBIT PAYMENT TO CREST CARD', '', '£300.00', '£1,200.00', 'GBP'),
+  santanderRow('31/10/2026', 'ACME LTD SALARY', '£1,500.00', '', '£1,500.00', 'GBP'),
+]);
+
+test("reads Santander's Excel download, which is an HTML table", () => {
+  const { db, acc } = setup();
+  const p = previewImport(db, { accountId: acc('Northbank Current'), csv: SANTANDER_XLS });
+  assert.equal(p.presetId, 'santander_xls');
+  assert.equal(p.summary.error, 0);
+  assert.deepEqual(p.rows.map((r) => r.amount), [-2345, -30000, 150000]);
+  assert.equal(p.rows[0].description, 'CARD PAYMENT TO BASKETCO STORES & CAFE');
+  assert.equal(p.rows[2].date, '2026-10-31');
+  assert.deepEqual(p.anchor, { date: '2026-11-04', balance: 117655 });
+});
+
+test('the same statement from a different download is not imported twice', () => {
+  const { db, acc } = setup();
+  const id = acc('Northbank Current');
+  // Two genuine £5.00 payments on the same day, plus a row only the later download has.
+  const csv = `Date;Type;Merchant/Description;Debit/Credit;Balance;
+02/11/2026;PAYMENTS;CAFE LUMEN;-£5.00;+£990.00;
+02/11/2026;PAYMENTS;BAKERY ROW;-£5.00;+£995.00;
+01/11/2026;BANK GIRO CREDIT;ACME LTD SALARY;+£1000.00;+£1000.00;
+`;
+  const first = previewImport(db, { accountId: id, csv });
+  assert.equal(commitAll(db, id, first).created, 3);
+  const xls = santanderXls([
+    santanderRow('03/11/2026', 'NEW SHOP', '', '£12.00', '£978.00'),
+    santanderRow('02/11/2026', 'CARD PAYMENT TO CAFE LUMEN', '', '£5.00', '£990.00'),
+    santanderRow('02/11/2026', 'CARD PAYMENT TO BAKERY ROW', '', '£5.00', '£995.00'),
+    santanderRow('01/11/2026', 'BANK GIRO CREDIT ACME LTD SALARY', '£1,000.00', '', '£1,000.00'),
+  ]);
+  const again = previewImport(db, { accountId: id, csv: xls });
+  assert.deepEqual(again.rows.map((r) => [r.description, r.status]), [
+    ['NEW SHOP', 'new'],
+    ['CARD PAYMENT TO CAFE LUMEN', 'duplicate'],
+    ['CARD PAYMENT TO BAKERY ROW', 'duplicate'],
+    ['BANK GIRO CREDIT ACME LTD SALARY', 'duplicate'],
+  ]);
+});
+
+test('HTML tables keep empty and self-closing cells so columns line up', () => {
+  assert.deepEqual(parseHtmlTable('<table><tr><td /><td>a</td><td></td><td>b&nbsp;c</td></tr><tr><td/></tr><tr><th>x</th><td>&#163;1</td></tr></table>'),
+    [['', 'a', '', 'b c'], ['x', '£1']]);
 });
 
 test('a single Debit/Credit column is not read as both money out and money in', () => {
