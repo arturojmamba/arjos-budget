@@ -206,7 +206,8 @@ export function Import() {
               onDragLeave={() => setDragging(false)}
               onDrop={(e) => { e.preventDefault(); setDragging(false); onFile(e.dataTransfer.files[0]); }}
               onClick={() => inputRef.current?.click()}
-              role="button" tabIndex={0}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inputRef.current?.click(); } }}
+              role="button" tabIndex={0} aria-label="Choose a CSV file to import"
             >
               <Icon name="upload" size={28} />
               <p><strong>Drop a CSV export here</strong> or click to choose a file</p>
@@ -394,7 +395,10 @@ function ImportRow({ r, accountId, onChange, onNewCategory, source }: { r: Row; 
       </td>
       <td className="center">
         {canRemember(r) ? (
-          <input type="checkbox" checked={!!r.remember} onChange={(e) => onChange(r.index, { remember: e.target.checked })} aria-label="Remember for next time" title="Create a rule for this merchant" />
+          <label className="remember-all" title="Create a rule for this merchant">
+            <input type="checkbox" checked={!!r.remember} onChange={(e) => onChange(r.index, { remember: e.target.checked })} aria-label="Remember for next time" />
+            <span className="remember-row-label muted small">Remember for next time</span>
+          </label>
         ) : null}
       </td>
     </tr>

@@ -212,8 +212,9 @@ route('DELETE', '/api/categories/:id', ({ db, params, query }) => {
 });
 
 // ---------- Transactions ----------
-route('GET', '/api/transactions', ({ db, query }) =>
-  listTransactions(db, {
+/** The filters the transactions list understands, shared with the CSV export so it exports what the list shows. */
+function transactionFilters(db: Parameters<typeof listTransactions>[0], query: URLSearchParams) {
+  return {
     month: query.get('month') && query.get('month') !== 'all' ? query.get('month')! : undefined,
     from: query.get('from') || undefined,
     to: query.get('to') || undefined,
@@ -226,6 +227,11 @@ route('GET', '/api/transactions', ({ db, query }) =>
     uncategorised: query.get('uncategorised') === '1',
     period: /^\d{4}-\d{2}$/.test(query.get('period') ?? '') ? query.get('period')! : undefined,
     linked: (['bills', 'not-bills', 'debts'] as const).find((x) => x === query.get('linked')),
+  };
+}
+route('GET', '/api/transactions', ({ db, query }) =>
+  listTransactions(db, {
+    ...transactionFilters(db, query),
     limit: query.get('limit') === 'all' ? 100000 : int(query.get('limit')),
     offset: int(query.get('offset')),
   }),
@@ -261,13 +267,7 @@ route('POST', '/api/transactions/bulk-delete', ({ db, body }) => {
 route('POST', '/api/transactions/merge-transfer', ({ db, body }) => ({ id: mergeIntoTransfer(db, Number(body.outId), Number(body.inId)) }));
 
 route('GET', '/api/export/transactions.csv', ({ db, query }) => {
-  const { items } = listTransactions(db, {
-    month: query.get('month') && query.get('month') !== 'all' ? query.get('month')! : undefined,
-    accountId: int(query.get('accountId')),
-    categoryId: int(query.get('categoryId')),
-    search: query.get('search') || undefined,
-    limit: 1000000,
-  } as any);
+  const { items } = listTransactions(db, { ...transactionFilters(db, query), limit: 1000000 });
   const esc = (v: unknown) => {
     const s = v == null ? '' : String(v);
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;

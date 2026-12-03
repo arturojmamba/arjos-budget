@@ -15,15 +15,23 @@ const occColour = (o: { type: string; isDebt?: boolean }) => (o.isDebt ? SERIES.
 
 export function Bills() {
   const { meta, categories } = useApp();
-  const { data: items } = useData<Recurring[]>(() => api.get('/api/recurring'), []);
-  const { data: monthItems } = useData<Occurrence[]>(() => api.get(`/api/upcoming${qs({ month: meta.currentMonth })}`), []);
+  const { data: items, error: itemsError, reload: reloadItems } = useData<Recurring[]>(() => api.get('/api/recurring'), []);
+  const { data: monthItems, error: monthError, reload: reloadMonth } = useData<Occurrence[]>(() => api.get(`/api/upcoming${qs({ month: meta.currentMonth })}`), []);
   const [day, setDay] = useState<string | null>(null);
-  const { data: plan } = useData<Plan>(() => api.get(`/api/plan${qs({ month: meta.currentMonth })}`), []);
+  const { data: plan, error: planError, reload: reloadPlan } = useData<Plan>(() => api.get(`/api/plan${qs({ month: meta.currentMonth })}`), []);
   const { data: suggestions } = useData<Suggestion[]>(() => api.get('/api/recurring/suggestions'), []);
   const [editing, setEditing] = useState<{ item?: Recurring; draft?: RecurringDraft } | null>(null);
   usePageAdd('Add bill', () => setEditing({}));
   const [paying, setPaying] = useState<Occurrence | null>(null);
 
+  const loadError = itemsError ?? monthError ?? planError;
+  if (loadError && (!items || !monthItems || !plan)) return (
+    <div className="page"><Card>
+      <Empty icon="alert" title="Couldn't load your bills and income">
+        {loadError} <button className="link-btn" onClick={() => { reloadItems(); reloadMonth(); reloadPlan(); }}>Try again</button>
+      </Empty>
+    </Card></div>
+  );
   if (!items || !monthItems || !plan) return <div className="loading" />;
   // The rest of this month: anything due from today, plus anything still unpaid from earlier.
   const upcoming = monthItems.filter((o) => (day ? o.dueDate === day : o.dueDate >= meta.today || o.status === 'overdue' || o.status === 'due'));
@@ -44,7 +52,7 @@ export function Bills() {
           sub={plan.committedShare != null ? `${pct(plan.committedShare)} of income · bills, savings${plan.debtTotal ? ', debts' : ''}` : 'Bills and savings due'} />
         <Stat label="Bills still to pay" value={<Money value={plan.billsRemaining} />} sub={`${money(plan.billsPaid, { compact: true })} of ${money(plan.billsTotal, { compact: true })} bills paid`} />
         <Stat label="Regular costs per month" value={<Money value={plan.monthly.bills + plan.monthly.subscriptions} />}
-          sub={`Bills and subscriptions on average, yearly ones spread out · ${money(plan.monthly.subscriptions, { compact: true })} subscriptions`} />
+          sub="Bills and subscriptions, yearly ones spread out" />
         <Stat label="Income this month" value={<Money value={plan.incomeExpected} />}
           sub={`${money(plan.incomeReceived, { compact: true })} received${plan.incomeExtra > 0 ? ` · incl. ${money(plan.incomeExtra, { compact: true })} above usual pay` : ''}`} />
       </div>
@@ -116,7 +124,8 @@ export function Bills() {
               <thead><tr><th>Name</th><th>How often</th><th className="num">Amount</th>{list.some((x) => x.frequency !== 'monthly' && !x.oneOff) && <th className="num">Per month</th>}<th>Next due</th><th>Account</th></tr></thead>
               <tbody>
                 {list.map((i) => (
-                  <tr key={i.id} onClick={() => setEditing({ item: i })} className={i.active ? '' : 'is-inactive'}>
+                  <tr key={i.id} onClick={() => setEditing({ item: i })} className={i.active ? '' : 'is-inactive'}
+                    tabIndex={0} aria-label={`Edit ${i.name}`} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setEditing({ item: i }); } }}>
                     <td>
                       <span className="rec-name">
                         <Bubble colour={i.categoryColour ?? TYPE_COLOUR[i.type]} icon={i.categoryIcon ?? TYPE_ICON[i.type]} size={30} />

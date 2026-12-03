@@ -58,6 +58,7 @@ export function Transactions({ params }: { params: URLSearchParams }) {
   const [byCat, setByCat] = useState<{ categoryId: number | null; name: string; colour: string; amount: number }[]>([]);
   const [byMonth, setByMonth] = useState<MonthTotals[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Transaction | 'new' | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [bulkCat, setBulkCat] = useState<number | null>(null);
@@ -67,6 +68,7 @@ export function Transactions({ params }: { params: URLSearchParams }) {
   useEffect(() => {
     let live = true;
     setLoading(true);
+    setLoadError(null);
     api.get<{ items: Transaction[]; total: number; totals: { in: number; out: number; moved: number }; byCategory: typeof byCat; byMonth: MonthTotals[] }>(`/api/transactions${query}`).then((r) => {
       if (!live) return;
       setItems(r.items);
@@ -76,6 +78,12 @@ export function Transactions({ params }: { params: URLSearchParams }) {
       setByMonth(r.byMonth);
       setLoading(false);
       setSelected(new Set());
+    }).catch((e: Error) => {
+      if (!live) return;
+      // Don't leave the last view's numbers next to the error.
+      setItems([]); setTotal(0); setTotals({ in: 0, out: 0, moved: 0 }); setByCat([]); setByMonth([]);
+      setLoadError(e.message);
+      setLoading(false);
     });
     return () => { live = false; };
   }, [query, version]);
@@ -125,7 +133,7 @@ export function Transactions({ params }: { params: URLSearchParams }) {
       <div className="toolbar">
         <div className="search">
           <Icon name="search" size={16} />
-          <input placeholder="Search description, notes or amount" value={searchText} onChange={(e) => setSearchText(e.target.value)} aria-label="Search transactions" />
+          <input placeholder="Search transactions" title="Searches descriptions, notes and amounts" value={searchText} onChange={(e) => setSearchText(e.target.value)} aria-label="Search transactions" />
           {searchText && <button className="icon-btn sm" onClick={() => setSearchText('')} aria-label="Clear search"><Icon name="x" size={14} /></button>}
         </div>
         <select value={f.month} onChange={(e) => update({ month: e.target.value })} aria-label="Month">
@@ -163,7 +171,7 @@ export function Transactions({ params }: { params: URLSearchParams }) {
           </select>
           per page
         </label>
-        <a className="btn btn-sm" href={`/api/export/transactions.csv${qs({ month: monthQ, accountId: f.accountId, categoryId: f.categoryId, search: f.search })}`}>
+        <a className="btn btn-sm" href={`/api/export/transactions.csv${qs({ ...f, month: monthQ })}`} title="Download every transaction these filters show, across all pages">
           <Icon name="download" size={14} /> Export
         </a>
       </div>
@@ -182,7 +190,11 @@ export function Transactions({ params }: { params: URLSearchParams }) {
       )}
 
       <section className="card">
-        {loading && items.length === 0 ? <div className="loading" /> : items.length === 0 ? (
+        {loadError ? (
+          <Empty icon="alert" title="Couldn't load transactions">
+            {loadError} <button className="link-btn" onClick={refresh}>Try again</button>
+          </Empty>
+        ) : loading && items.length === 0 ? <div className="loading" /> : items.length === 0 ? (
           <Empty icon="list" title={filtered ? 'No transactions match these filters' : `Nothing in ${monthLabel(f.month)} yet`}>
             {monthQ
               ? <button className="link-btn" onClick={() => update({ month: 'all' })}>Look in all months</button>
@@ -199,7 +211,7 @@ export function Transactions({ params }: { params: URLSearchParams }) {
                   {mt && (
                     <span className={`month-head-totals ${months.length === 1 ? 'single' : ''}`}>
                       {mt.in > 0 && <span className="small">In <Money value={mt.in} className="amt-in" /></span>}
-                      <span className="small">Spent <Money value={mt.out} /></span>
+                      {(mt.out > 0 || (mt.in <= 0 && mt.saved === 0)) && <span className="small">Spent <Money value={mt.out} /></span>}
                       {mt.saved !== 0 && <span className="small">Saved <Money value={mt.saved} className="amt-saved" /></span>}
                     </span>
                   )}
@@ -310,7 +322,7 @@ export function TxnRow({ t, accountId, onClick, selectable, selected, onSelect, 
   }
   const isRepayment = t.kind === 'transfer' && t.postings.some((p) => p.amount > 0 && p.accountIsLiability);
   const saving = savingDirection(t);
-  if (saving) bubble = <Bubble colour="var(--saved)" icon={saving === 'in' ? '🐷' : '↩️'} />;
+  if (saving) bubble = <Bubble colour="var(--saved)" icon={saving === 'in' ? 'piggy-bank' : 'undo'} />;
   return (
     <li className={`txn ${selected ? 'is-selected' : ''}`}>
       {selectable && (
