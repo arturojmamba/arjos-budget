@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { api, qs, type Account, type IsaAllowance, type ValuationPoint } from '../api.ts';
 import { ACCOUNT_TYPE_LABELS, money, parseAmount, penceToInput, shortDate, timeAgo, pct } from '../format.ts';
-import { Card, Field, Modal, Money, useApp, useConfirm, Stat, Badge, Progress, useData, usePageAdd } from '../components/ui.tsx';
+import { Card, Field, Modal, Money, useApp, useConfirm, Stat, Badge, Progress, Segmented, useData, usePageAdd } from '../components/ui.tsx';
 import { ValueLine } from '../components/charts.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { navigate } from '../router.ts';
@@ -50,7 +50,7 @@ export function Accounts() {
         </Card>
       ))}
 
-      <IsaCard />
+      <Allowances />
 
       <ArchivedAccounts />
 
@@ -231,9 +231,60 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
   );
 }
 
-function IsaCard() {
-  const { data } = useData<IsaAllowance>(() => api.get('/api/isa'), []);
-  if (!data || data.accounts.length === 0) return null;
+/** The two tax-year allowances side by side, or whichever applies. */
+function Allowances() {
+  const { data: isa } = useData<IsaAllowance>(() => api.get('/api/isa'), []);
+  const { data: interest, reload: reloadInterest } = useData<SavingsInterest>(() => api.get('/api/savings-interest'), []);
+  const showIsa = !!isa && isa.accounts.length > 0;
+  const showInterest = !!interest && (interest.earned > 0 || interest.accounts.length > 0);
+  if (!showIsa && !showInterest) return null;
+  return (
+    <div className={showIsa && showInterest ? 'grid-2-cards' : undefined}>
+      {showIsa && <IsaCard data={isa!} />}
+      {showInterest && <InterestCard data={interest!} onChange={reloadInterest} />}
+    </div>
+  );
+}
+
+interface SavingsInterest {
+  taxYear: string; start: string; end: string; band: 'basic' | 'higher' | 'additional'; allowance: number; earned: number;
+  remaining: number; projected: number | null; accounts: { id: number; name: string; colour: string; amount: number; payments: number }[];
+}
+const BANDS = [{ value: 'basic', label: 'Basic rate' }, { value: 'higher', label: 'Higher rate' }, { value: 'additional', label: 'Additional rate' }] as const;
+
+/** Interest outside ISAs and pensions this tax year, against the Personal Savings Allowance. */
+function InterestCard({ data, onChange }: { data: SavingsInterest; onChange: () => void }) {
+  const { toast } = useApp();
+  const over = data.remaining < 0;
+  const share = data.allowance > 0 ? data.earned / data.allowance : 1;
+  const setBand = async (band: SavingsInterest['band']) => {
+    try { await api.put('/api/savings-interest', { band }); onChange(); } catch (e: any) { toast(e.message); }
+  };
+  const heading = data.allowance === 0
+    ? <>At additional rate there's no tax-free allowance, so tax is due on all of it.</>
+    : over
+      ? <><strong className="tone-bad"><Money value={-data.remaining} /></strong> over your <Money value={data.allowance} /> tax-free allowance. Tax is due on the interest above it.</>
+      : <><Money value={data.remaining} /> of your <Money value={data.allowance} /> tax-free allowance left.</>;
+  return (
+    <Card title={`Savings interest ${data.taxYear}`} action={<span className="muted small">Personal Savings Allowance</span>}>
+      <div className="isa">
+        <div className="row gap" style={{ justifyContent: 'space-between' }}>
+          <span><Money value={data.earned} className="strong" /> <span className="muted">earned outside ISAs</span></span>
+          <Segmented value={data.band} onChange={setBand} options={BANDS.map((b) => ({ value: b.value, label: b.label }))} />
+        </div>
+        {data.allowance > 0 && <Progress value={data.earned} max={data.allowance} tone={share >= 1 ? 'bad' : share >= 0.8 ? 'warn' : 'good'} />}
+        <p className="small">{heading}</p>
+        <p className="muted small">
+          {data.projected != null && data.projected > data.earned && <>At this rate, about {money(data.projected, { whole: true })} by {shortDate(data.end)}{data.allowance > 0 && data.projected > data.allowance && !over ? ', which is over the allowance' : ''}. </>}
+          {data.accounts.length > 1 && <>From {data.accounts.map((a) => a.name).join(', ')}. </>}
+          Interest is income in your Interest category; ISAs and pensions are tax-free and left out.
+        </p>
+      </div>
+    </Card>
+  );
+}
+
+function IsaCard({ data }: { data: IsaAllowance }) {
   const share = data.used / data.allowance;
   return (
     <Card title={`ISA allowance ${data.taxYear}`} action={<span className="muted small">6 Apr to 5 Apr</span>}>
