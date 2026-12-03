@@ -371,22 +371,25 @@ export function useFitRows(total: number, fallback: number, { pagerHeight = 52, 
 
 
 /**
- * The top-right Add button follows the page: Bills adds a bill, Budgets a budget, and so on. A page
- * registers its own "add" with usePageAdd; anywhere else the button adds a transaction.
+ * The top-right main button follows the page: the page's own next step (Bills adds a bill, Import
+ * chooses a statement, Investing syncs). A page registers it with usePageAdd, or passes null to
+ * leave the space clear; anywhere else the button adds a transaction.
  */
-type PageAdd = { label: string; run: () => void };
+type PageAdd = { label: string | null; run: () => void; icon: string; disabled: boolean };
 let pageAdd: PageAdd | null = null;
 const pageAddListeners = new Set<() => void>();
 const announcePageAdd = () => pageAddListeners.forEach((f) => f());
-export function usePageAdd(label: string, run: () => void) {
+export function usePageAdd(label: string | null, run: () => void = () => {}, opts: { icon?: string; disabled?: boolean } = {}) {
   const latest = useRef(run);
   latest.current = run;
+  const icon = opts.icon ?? 'plus';
+  const disabled = !!opts.disabled;
   useEffect(() => {
-    const me: PageAdd = { label, run: () => latest.current() };
+    const me: PageAdd = { label, run: () => latest.current(), icon, disabled };
     pageAdd = me;
     announcePageAdd();
     return () => { if (pageAdd === me) { pageAdd = null; announcePageAdd(); } };
-  }, [label]);
+  }, [label, icon, disabled]);
 }
 export function useCurrentPageAdd(): PageAdd | null {
   const [, bump] = useState(0);

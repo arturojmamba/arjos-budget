@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { api } from '../api.ts';
 import { amountsHidden, money, parseAmount, penceToInput, pct, shortDate, timeAgo } from '../format.ts';
-import { Card, Empty, Field, Modal, Money, Segmented, Stat, useApp, useConfirm, useData, usePaged, clickableRow } from '../components/ui.tsx';
+import { Card, Empty, Field, Modal, Money, Segmented, Stat, useApp, useConfirm, useData, usePaged, usePageAdd, clickableRow } from '../components/ui.tsx';
 import { ValueLine } from '../components/charts.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { useT212 } from '../components/T212.tsx';
@@ -111,6 +111,8 @@ function TradingAccount({ accountId, onSynced }: { accountId: number; onSynced: 
   const reload = () => { reloadOwn(); onSynced(); };
   const t212 = useT212(reload);
   const [open, setOpen] = useState<string | null>(null);
+  const syncingNow = !!t212.status?.running;
+  usePageAdd(syncingNow ? 'Syncing…' : 'Sync now', () => t212.sync(), { icon: 'refresh', disabled: syncingNow || !meta.trading212.configured });
   const { params } = useRoute();
   const raw = params.get('view');
   const tab: 'holdings' | 'returns' | 'isa' = raw === 'isa' ? 'isa' : raw === 'returns' || raw === 'performance' ? 'returns' : 'holdings';
@@ -134,11 +136,6 @@ function TradingAccount({ accountId, onSynced }: { accountId: number; onSynced: 
             {s.firstDeposit && ` · investing since ${shortDate(s.firstDeposit)}`}
           </span>
         </div>
-        {data.account.synced && (
-          <button className="btn" onClick={() => t212.sync()} disabled={syncing || !meta.trading212.configured}>
-            <Icon name="refresh" size={16} /> {syncing ? 'Syncing…' : 'Sync now'}
-          </button>
-        )}
       </div>
 
       <div className="stats">
@@ -547,6 +544,7 @@ function ManualAccount({ a, onChange }: { a: InvAccount; onChange: () => void })
   const { data, reload } = useData(() => api.get<{ entries: PutInEntry[]; openingChoice: InvAccount['openingChoice'] }>(`/api/accounts/${a.id}/put-in`), [a.id]);
   const [valuing, setValuing] = useState(false);
   const [editing, setEditing] = useState<PutInEntry | 'new' | null>(null);
+  usePageAdd('Update value', () => setValuing(true), { icon: 'refresh' });
   const tab = params.get('view') === 'isa' && a.wrapper === 'isa' ? 'isa' : 'putin';
   const changed = () => { reload(); onChange(); refresh(); };
   async function openingIs(value: boolean) {
@@ -564,7 +562,6 @@ function ManualAccount({ a, onChange }: { a: InvAccount; onChange: () => void })
           <h2 className="inv-title">{a.name}</h2>
           <span className="muted small">{a.institution ? `${a.institution} · ` : ''}{a.valueDate ? `Value from ${shortDate(a.valueDate)}` : 'Value not set yet'} · you keep this one up to date</span>
         </div>
-        <button className="btn" onClick={() => setValuing(true)}><Icon name="refresh" size={16} /> Update value</button>
       </div>
 
       {choice && (

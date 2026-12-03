@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { api } from '../api.ts';
 import { money, shortDate } from '../format.ts';
-import { AccountSelect, Badge, Card, CategorySelect, Empty, Field, Modal, Money, NewCategoryModal, Segmented, useApp, useConfirm, useData, usePaged } from '../components/ui.tsx';
+import { AccountSelect, Badge, Card, CategorySelect, Empty, Field, Modal, Money, NewCategoryModal, Segmented, useApp, useConfirm, useData, usePaged, usePageAdd } from '../components/ui.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { navigate } from '../router.ts';
 
@@ -77,6 +77,8 @@ export function Import() {
   const [result, setResult] = useState<{ created: number; matched: number; skipped: number; rulesCreated: number; late?: number; accountName?: string; accountType?: string } | null>(null);
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  // While a statement is being checked, the page's own Import button is the next step.
+  usePageAdd(preview ? null : 'Choose a statement', () => inputRef.current?.click(), { icon: 'upload' });
   const account = accounts.find((a) => a.id === accountId);
 
   async function runPreview(opts: { file?: { name: string; text: string }; presetId?: string; flip?: boolean; mapping?: Mapping | null; accountId?: number | null } = {}) {

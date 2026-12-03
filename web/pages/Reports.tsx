@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, qs } from '../api.ts';
 import { money, monthLabel, pct, shortDate, niceName } from '../format.ts';
-import { Card, Empty, Money, Segmented, Stat, useApp, useData, useFitRows, usePaged, clickableRow, LoadError } from '../components/ui.tsx';
+import { Card, Empty, Money, Segmented, Stat, useApp, useData, useFitRows, usePaged, usePageAdd, clickableRow, LoadError } from '../components/ui.tsx';
 import { IncomeSpendBars } from '../components/charts.tsx';
 import { StackedBars, useHidden } from '../components/viz.tsx';
 import { Icon, CatGlyph } from '../components/Icon.tsx';
@@ -25,6 +25,7 @@ const PERIODS: { value: Period; label: React.ReactNode }[] = [
 const periodWords = (n: number) => (n === 24 ? '2 years' : `${n} months`);
 
 export function Reports({ params }: { params: URLSearchParams }) {
+  usePageAdd(null);
   const raw = params.get('tab') ?? 'spending';
   const tab: Tab = OLD[raw] ?? (TABS.some((t) => t.value === raw) ? raw as Tab : 'spending');
   const months = (PERIODS.some((p) => p.value === params.get('months')) ? params.get('months') : '12') as Period;

@@ -226,7 +226,12 @@ export function App() {
                 <Icon name={hidden ? 'eye-off' : 'eye'} size={19} />
               </button>
               {page.path === '/' && <a className="btn afford-btn" href="#/afford" title="Try a purchase before you buy it (G then F)"><Icon name="scale" size={16} /> <span>Can I afford it?</span></a>}
-              <button className="btn btn-primary add-btn" onClick={() => (pageAdd ? pageAdd.run() : setAdding(true))} title={pageAdd ? pageAdd.label : 'Add transaction (N)'} aria-label={pageAdd ? pageAdd.label : 'Add transaction'}><Icon name="plus" size={16} /> <span>{pageAdd ? pageAdd.label : 'Add transaction'}</span></button>
+              {pageAdd?.label !== null && (
+                <button className="btn btn-primary add-btn" onClick={() => (pageAdd ? pageAdd.run() : setAdding(true))} disabled={pageAdd?.disabled}
+                  title={pageAdd ? pageAdd.label! : 'Add transaction (N)'} aria-label={pageAdd ? pageAdd.label! : 'Add transaction'}>
+                  <Icon name={pageAdd?.icon ?? 'plus'} size={16} /> <span>{pageAdd ? pageAdd.label : 'Add transaction'}</span>
+                </button>
+              )}
             </div>
           </header>
 

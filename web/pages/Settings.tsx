@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { api, APP_NAME, type Appearance } from '../api.ts';
 import { applyAppearance, Avatar } from '../App.tsx';
-import { Badge, Card, Field, Segmented, useApp, useConfirm, useData, usePaged } from '../components/ui.tsx';
+import { Badge, Card, Field, Segmented, useApp, useConfirm, useData, usePaged, usePageAdd } from '../components/ui.tsx';
 import { navigate, setParams, useRoute } from '../router.ts';
 import { Icon } from '../components/Icon.tsx';
 import { T212Card } from '../components/T212.tsx';
@@ -27,6 +27,7 @@ const TABS: { key: TabKey; label: string; icon: string; hint: string }[] = [
 ];
 
 export function Settings() {
+  usePageAdd(null);
   const { params } = useRoute();
   const raw = params.get('tab') as TabKey | null;
   const tab: TabKey = TABS.some((t) => t.key === raw) ? raw! : 'profile';
