@@ -12,7 +12,7 @@
 import { type DB, tx, getSetting, setSetting } from './db.ts';
 import { ValidationError, assertPence } from './money.ts';
 import { addDays, addMonths, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
-import { isLiability } from './ledger.ts';
+import { isLiability, createOutsideEntry, updateOutsideEntry, makeTransfer, movePosting } from './ledger.ts';
 import { createAccount, updateAccount } from './admin.ts';
 import { createRecurring, dueDates, occurrences } from './recurring.ts';
 import { listAccounts } from './queries.ts';
@@ -416,16 +416,16 @@ function repaymentBill(db: DB, debtId: number) {
  * Record a repayment that didn't go through any of your accounts. It takes the amount off what you owe,
  * counts as a debt repayment (not spending), and can tick off a due repayment in Bills and income.
  */
+const outsideDescription = (i: { method: keyof typeof OUTSIDE_LABEL; note?: string | null }) => {
+  const note = i.note?.trim() || null;
+  return note ? `${OUTSIDE_LABEL[i.method]}: ${note}`.slice(0, 200) : OUTSIDE_LABEL[i.method];
+};
+
 export function recordOutsideRepayment(db: DB, debtId: number, i: OutsideRepayment): number {
   checkOutside(db, debtId, i);
   let id = 0;
   tx(db, () => {
-    const note = i.note?.trim() || null;
-    const r = db.prepare(
-      `INSERT INTO transactions (date, period, description, merchant, kind, notes, paid_outside) VALUES (?, ?, ?, ?, 'transfer', ?, ?)`,
-    ).run(i.date, monthOf(i.date), note ? `${OUTSIDE_LABEL[i.method]}: ${note}`.slice(0, 200) : OUTSIDE_LABEL[i.method], OUTSIDE_LABEL[i.method].toLowerCase(), null, i.method);
-    id = Number(r.lastInsertRowid);
-    db.prepare('INSERT INTO postings (transaction_id, account_id, amount) VALUES (?, ?, ?)').run(id, debtId, i.amount);
+    id = createOutsideEntry(db, { date: i.date, description: outsideDescription(i), merchant: OUTSIDE_LABEL[i.method].toLowerCase(), accountId: debtId, amount: i.amount, method: i.method });
     if (i.dueDate) {
       const bill = repaymentBill(db, debtId);
       if (!bill) throw new ValidationError('This debt has no repayment in Bills and income to tick off');
@@ -442,11 +442,8 @@ export function updateOutsideRepayment(db: DB, txnId: number, i: Omit<OutsideRep
   const t = db.prepare('SELECT t.id, p.account_id FROM transactions t JOIN postings p ON p.transaction_id = t.id WHERE t.id = ? AND t.paid_outside IS NOT NULL').get(txnId) as { id: number; account_id: number } | undefined;
   if (!t) throw new ValidationError('Repayment not found');
   checkOutside(db, t.account_id, i);
-  const note = i.note?.trim() || null;
   tx(db, () => {
-    db.prepare(`UPDATE transactions SET date = ?, period = ?, description = ?, merchant = ?, paid_outside = ?, updated_at = datetime('now') WHERE id = ?`)
-      .run(i.date, monthOf(i.date), note ? `${OUTSIDE_LABEL[i.method]}: ${note}`.slice(0, 200) : OUTSIDE_LABEL[i.method], OUTSIDE_LABEL[i.method].toLowerCase(), i.method, txnId);
-    db.prepare('UPDATE postings SET amount = ? WHERE transaction_id = ?').run(i.amount, txnId);
+    updateOutsideEntry(db, txnId, { date: i.date, description: outsideDescription(i), merchant: OUTSIDE_LABEL[i.method].toLowerCase(), amount: i.amount, method: i.method });
     db.prepare('UPDATE recurring_payments SET amount = ?, paid_date = ? WHERE transaction_id = ?').run(i.amount, i.date, txnId);
   });
 }
@@ -473,15 +470,14 @@ export function linkToDebt(db: DB, debtId: number, transactionIds: number[], opt
       const out = ps.find((p) => p.amount < 0 && !isLiability(p.type));
       if (!out) throw new ValidationError(`"${t.description}" isn't a payment out of a bank account`);
       if (t.kind === 'expense' && ps.length === 1) {
-        db.prepare('UPDATE postings SET category_id = NULL WHERE id = ?').run(out.id);
-        db.prepare('INSERT INTO postings (transaction_id, account_id, amount) VALUES (?, ?, ?)').run(id, debtId, -out.amount);
+        // A payment becomes a transfer to the debt, counted in the month the money left.
+        makeTransfer(db, id, { accountId: debtId });
       } else if (t.kind === 'transfer' && ps.length === 2) {
         const other = ps.find((p) => p.id !== out.id)!;
         if (!isLiability(other.type)) throw new ValidationError(`"${t.description}" is a transfer between your own accounts`);
         if (other.account_id === debtId) throw new ValidationError(`"${t.description}" is already linked to this debt`);
-        db.prepare('UPDATE postings SET account_id = ? WHERE id = ?').run(debtId, other.id);
+        movePosting(db, other.id, debtId);
       } else throw new ValidationError(`"${t.description}" can't be linked (it's split or not a payment)`);
-      db.prepare("UPDATE transactions SET kind = 'transfer', period = substr(date, 1, 7), updated_at = datetime('now') WHERE id = ?").run(id);
     }
     // Payments from before the confirmed balance: take them off now if asked, otherwise they're offered for review.
     if (opts.takeOff !== undefined) {

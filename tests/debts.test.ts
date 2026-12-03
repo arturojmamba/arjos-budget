@@ -205,6 +205,23 @@ test('linking payments to a debt turns spending into repayments', () => {
   assert.throws(() => linkToDebt(db, id, [spend]), /already linked/);
 });
 
+test('a payment people owe you part of can\'t be linked to a debt; a payment with a set month counts when the money left', async () => {
+  const { setOwed } = await import('../server/owed.ts');
+  const { getTransaction } = await import('../server/queries.ts');
+  const { db, acc, cat } = setup();
+  const northbank = acc('Northbank Current');
+  const id = createDebt(db, { name: 'Loan', debtType: 'personal_loan', originalBalance: 50000, owed: 50000, apr: 0, minType: 'fixed', minFixed: 5000 } as any);
+  const shared = createTransaction(db, simpleToPostings({ kind: 'expense', date: '2026-11-21', description: 'Dinner', accountId: northbank, categoryId: cat('Eating Out'), amount: 6000 }));
+  setOwed(db, shared, [{ name: 'Sam', amount: 2000 }]);
+  assert.throws(() => linkToDebt(db, id, [shared]), /Sam owes you part of this/);
+  // Counted towards December by hand; once it's a repayment it counts in November, when it left.
+  const pay = createTransaction(db, simpleToPostings({ kind: 'expense', date: '2026-11-30', description: 'LOAN', accountId: northbank, categoryId: cat('Shopping'), amount: 5000, period: '2026-12' }));
+  linkToDebt(db, id, [pay]);
+  const t = getTransaction(db, pay)!;
+  assert.equal(t.kind, 'transfer');
+  assert.equal(t.period, '2026-11');
+});
+
 test('repayments dated on the day the balance was confirmed can be taken off', () => {
   const { db, acc } = setup();
   const northbank = acc('Northbank Current');

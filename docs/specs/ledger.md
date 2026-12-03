@@ -20,7 +20,7 @@ Writes to `transactions` and `postings` were spread over nine files, and each ru
 
 1. Ledger operations, the import change log, and the test that lists raw writes outside the ledger. (Done: `recategorise`, `moveCategory`, `makeTransfer`, `movePosting`, `attachImport`, `undoImportBatch`, `createOutsideEntry`, `updateOutsideEntry`, `refile`.)
 2. Import (link, move, merge, undo). (Done.)
-3. Debts (link to a debt, outside repayments).
+3. Debts (link to a debt, outside repayments). (Done.)
 4. Money put in.
 5. Card payments (the doubled-payment fix).
 6. Admin and rules (bulk recategorise, delete a category, rule fill-in) and shared bills.
