@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { api } from '../api.ts';
 import { amountsHidden, money, parseAmount, penceToInput, pct, privateLabel, shortDate, timeAgo } from '../format.ts';
-import { Badge, Card, Empty, Field, Modal, Money, Segmented, Stat, useApp, useConfirm, useData, usePaged } from '../components/ui.tsx';
+import { Badge, Card, Empty, Field, Modal, Money, Segmented, Stat, useApp, useConfirm, useData, usePaged, rowActivate } from '../components/ui.tsx';
 import { Donut, ValueLine } from '../components/charts.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { useT212 } from '../components/T212.tsx';
@@ -231,7 +231,7 @@ function TradingAccount({ accountId, onSynced }: { accountId: number; onSynced: 
                 </tr></thead>
                 <tbody>
                   {sorted.map((h) => (
-                    <tr key={h.ticker} onClick={() => setOpen(h.ticker)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setOpen(h.ticker); }}>
+                    <tr key={h.ticker} onClick={() => setOpen(h.ticker)} {...rowActivate(() => setOpen(h.ticker))}>
                       <td>
                         <div className="hold-name">
                           <span className="ticker-badge">{h.symbol.slice(0, 5)}</span>
@@ -320,7 +320,7 @@ function PieCard({ pie, onOpen }: { pie: Pie; onOpen: (t: string) => void }) {
           <thead><tr><th>Holding</th><th className="num">Target</th><th className="num">Now</th><th className="num">Return</th></tr></thead>
           <tbody>
             {pie.holdings.map((h) => (
-              <tr key={h.ticker} onClick={() => onOpen(h.ticker)}>
+              <tr key={h.ticker} onClick={() => onOpen(h.ticker)} {...rowActivate(() => onOpen(h.ticker))}>
                 <td title={h.name}><span className="ticker-badge sm">{h.symbol.slice(0, 5)}</span> <span className="ellipsis">{h.name}</span></td>
                 <td className="num muted">{h.target != null ? pct(h.target) : '–'}</td>
                 <td className="num">{h.current != null ? pct(h.current) : '–'}
@@ -432,8 +432,7 @@ function Performance({ onOpen }: { onOpen: (t: string) => void }) {
           sub={`since ${shortDate(data.since)} (${months} month${months === 1 ? '' : 's'})`} />
         <Stat label="A year, at this rate" value={data.annual != null ? signedPct(data.annual) : '–'} tone={(data.annual ?? 0) >= 0 ? 'good' : 'bad'}
           sub={data.annualReliable ? 'money-weighted annual return' : 'under a year in: treat this as rough'} />
-        <Stat label="Up or down" value={<Money value={data.gain} sign />} tone={data.gain >= 0 ? 'good' : 'bad'} sub={`value ${money(data.value)} vs ${money(data.netIn)} put in`} />
-        <Stat label="Fees and stamp duty" value={<Money value={data.costs.fees} />} sub={data.costs.pctOfBought != null ? `${pct(data.costs.pctOfBought, 2)} of the ${money(data.costs.bought)} you've bought` : undefined} />
+        <Stat label="Fees and stamp duty" value={<Money value={data.costs.fees} />} sub={data.costs.pctOfBought != null ? `${pct(data.costs.pctOfBought, 2)} of ${money(data.costs.bought)} bought` : undefined} />
       </div>
       <p className="muted small">“Return so far” weighs each deposit by how long it's been invested, so money you added last week doesn't drag the figure down or prop it up. A simple value-against-money-in figure would be {data.simpleReturn != null ? signedPct(data.simpleReturn) : '–'}; it understates the swing when most of your money went in recently.</p>
       <div className="inv-grid">
@@ -457,7 +456,7 @@ function Performance({ onOpen }: { onOpen: (t: string) => void }) {
             <div><span className="muted small">Put in, net</span><strong>{money(data.netIn)}</strong></div>
             <div><span className="muted small">Worth now</span><strong>{money(data.value)}</strong></div>
           </div>
-          <p className="muted small" style={{ marginTop: 10 }}>Counted from {shortDate(data.since)}{data.since > '2024' ? '' : ''}. Value as of {shortDate(data.asOf)}.</p>
+          <p className="muted small" style={{ marginTop: 10 }}>Counted from {shortDate(data.since)}. Value as of {shortDate(data.asOf)}.</p>
         </Card>
       </div>
       <Card title="What made the return" pad={false} action={<Segmented value={group} onChange={setGroup} options={[{ value: 'pie', label: 'By pie' }, { value: 'holding', label: 'By holding' }]} />}>
@@ -482,7 +481,7 @@ function Performance({ onOpen }: { onOpen: (t: string) => void }) {
             <thead><tr><th>Holding</th><th className="num hide-sm">Still own</th><th className="num hide-sm">Sold</th><th className="num hide-sm">Dividends</th><th>Return</th><th className="num">£</th><th className="num">%</th></tr></thead>
             <tbody>
               {data.holdings.map((h) => (
-                <tr key={h.ticker} className="clickable" onClick={() => onOpen(h.ticker)}>
+                <tr key={h.ticker} className="clickable" onClick={() => onOpen(h.ticker)} {...rowActivate(() => onOpen(h.ticker))}>
                   <td><span className="row gap nowrap"><span className="ticker-badge sm">{h.symbol.slice(0, 5)}</span><span className="ellipsis" style={{ maxWidth: 200 }} title={h.name}>{h.name}</span>{!h.open && <span className="tag">Sold</span>}</span></td>
                   <td className={`num hide-sm ${tone(h.unrealised)}`}>{h.open ? money(h.unrealised, { sign: true }) : '–'}</td>
                   <td className={`num hide-sm ${tone(h.realised)}`}>{h.realised ? money(h.realised, { sign: true }) : '–'}</td>
@@ -538,9 +537,10 @@ function IsaAllowance() {
           <div className="row small muted"><span>£0</span><span className="spacer" /><span>{money(data.allowance, { compact: true })}</span></div>
           {data.over > 0 && <p className="tone-bad small">You've paid in {money(data.over)} more than the allowance. Contact your ISA provider about the excess.</p>}
           <ul className="isa-facts">
-            <li><span className="grow">Paid in this tax year</span><strong>{money(data.paidIn)}</strong></li>
+            {/* Paid in and taken out only add something when they differ from "Allowance used" above. */}
+            {data.paidIn !== data.used && <li><span className="grow">Paid in this tax year</span><strong>{money(data.paidIn)}</strong></li>}
             {data.notThisYear > 0 && <li><span className="grow">Transferred in from other ISAs (doesn't use allowance)</span><strong>{money(data.notThisYear)}</strong></li>}
-            <li><span className="grow">Taken out</span><strong>{money(data.withdrawn)}</strong></li>
+            {data.withdrawn > 0 && <li><span className="grow">Taken out</span><strong>{money(data.withdrawn)}</strong></li>}
             {data.withdrawn > 0 && <li><span className="grow">Put back since (doesn't use allowance)</span><strong>{money(data.replaced)}</strong></li>}
             {data.replaceable > 0 && <li className="tone-good"><span className="grow">Can still put back without using allowance</span><strong>{money(data.replaceable)}</strong></li>}
             <li><span className="grow">Days left in the tax year</span><strong>{data.daysLeft}</strong></li>
@@ -556,7 +556,7 @@ function IsaAllowance() {
                       <input type="checkbox" checked={x.flexible} onChange={(e) => setFlexible(x.id, e.target.checked)} /> Flexible ISA
                     </label>
                   </span>
-                  <strong>{money(x.used)}</strong>
+                  {data.accounts.length > 1 && <strong>{money(x.used)}</strong>}
                 </li>
               ))}
             </ul>
@@ -700,7 +700,7 @@ function PutInList({ entries, isa, onEdit }: { entries: PutInEntry[]; isa: boole
         <thead><tr><th>Date</th><th>From</th>{isa && <th className="hide-sm">Allowance</th>}<th className="num">Amount</th></tr></thead>
         <tbody>
           {rows.map((e) => (
-            <tr key={e.id} className="clickable" onClick={() => onEdit(e)}>
+            <tr key={e.id} className="clickable" onClick={() => onEdit(e)} {...rowActivate(() => onEdit(e), `Edit ${shortDate(e.date)} ${money(Math.abs(e.amount))}`)}>
               <td className="nowrap">{shortDate(e.date)}</td>
               <td>{e.outside ? 'Outside Coil' : e.from ?? '–'}{e.note && <span className="muted small"> · {e.note}</span>}</td>
               {isa && <td className="hide-sm small">{e.amount < 0 ? <span className="muted">Taken out</span> : e.notThisYear ? <span className="muted">Not this year's (transferred in)</span> : <span>{taxYearOf(e.date)} allowance</span>}</td>}

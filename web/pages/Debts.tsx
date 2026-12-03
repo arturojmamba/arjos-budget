@@ -78,12 +78,12 @@ export function Debts() {
       )}
 
 
-      <DebtSection title="Credit cards" sub={cards.length ? `${money(owedIn(cards))} on ${cards.length} card${cards.length === 1 ? '' : 's'}` : undefined}
+      <DebtSection title="Credit cards" sub={cards.length > 1 ? `${money(owedIn(cards))} on ${cards.length} cards` : undefined}
         empty="Add your credit cards on the Accounts page." items={cards} onEdit={setEditing} />
-      <DebtSection title="Pay in 3 and buy now, pay later" sub={bnpl.length ? `${money(owedIn(bnpl))} left to pay` : undefined}
+      <DebtSection title="Pay in 3 and buy now, pay later" sub={bnpl.length > 1 ? `${money(owedIn(bnpl))} left to pay` : undefined}
         action={<button className="btn btn-sm" onClick={() => setEditing('new-pay3')}><Icon name="plus" size={14} /> Add pay in 3</button>}
-        empty={<>Nothing to pay. Track a Klarna, PayPal or Clearpay plan with <button className="link-btn" onClick={() => setEditing('new-pay3')}>Add pay in 3</button>.</>} items={bnpl} onEdit={setEditing} />
-      <DebtSection title="Loans and other debts" sub={loans.length ? `${money(owedIn(loans))} owed` : undefined}
+        empty="Nothing to pay. Track a Klarna, PayPal or Clearpay plan here." items={bnpl} onEdit={setEditing} />
+      <DebtSection title="Loans and other debts" sub={loans.length > 1 ? `${money(owedIn(loans))} owed` : undefined}
         empty="No loans. Add a loan, car finance or money you owe someone with Add debt at the top." items={loans} onEdit={setEditing} />
 
       <Timeline />
@@ -272,7 +272,7 @@ function BalanceNote({ d }: { d: DebtItem }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="balance-note small">
-      <button className="link-btn small" onClick={() => setOpen(!open)}>{open ? 'Hide breakdown' : `How is ${money(d.owed)} worked out?`}</button>
+      <button className="link-btn small" onClick={() => setOpen(!open)}>{open ? 'Hide breakdown' : 'How is this worked out?'}</button>
       {open && (
         <div className="muted">
           <div className="bn-row"><span>Balance you confirmed on {shortDate(b.confirmedOn)}</span><Money value={b.confirmedOwed} /></div>

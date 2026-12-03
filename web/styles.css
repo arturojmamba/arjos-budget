@@ -1088,6 +1088,9 @@ kbd { font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding
 .pie-table td { padding: 7px 6px; border-top: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pie-table tbody tr { cursor: pointer; }
 .pie-table tbody tr:hover td { background: var(--surface-2); }
+/* Clickable table rows that take keyboard focus (see rowActivate). */
+tbody tr[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 .pie-table .num, .hold-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .drift { font-size: 11px; margin-left: 4px; vertical-align: 1px; }
 .drift.over { color: var(--warn-text); } .drift.under { color: var(--info-text); }

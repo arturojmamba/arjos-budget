@@ -292,6 +292,17 @@ export function Stat({ label, value, sub, tone }: { label: string; value: React.
 export { money };
 
 /** Paging for a list inside a card: "11–20 of 23" with previous / next arrows. Hidden when it all fits. */
+/** Lets a clickable table row be reached with Tab and opened with Enter or Space, like a button. */
+export function rowActivate(open: () => void, label?: string) {
+  return {
+    tabIndex: 0,
+    'aria-label': label,
+    onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+      if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); }
+    },
+  };
+}
+
 export function usePaged<T>(list: T[], size: number, resetKey: string) {
   const [page, setPage] = React.useState(0);
   React.useEffect(() => setPage(0), [resetKey]);
