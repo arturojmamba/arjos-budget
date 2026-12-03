@@ -4,7 +4,7 @@ import { testDb } from './fixtures.ts';
 import { createTransaction, simpleToPostings } from '../server/ledger.ts';
 import { createRecurring, listRecurring } from '../server/recurring.ts';
 import { monthPlan } from '../server/plan.ts';
-import { saveShares, shareMatches, shareCategoryFor } from '../server/shares.ts';
+import { saveShares, shareMatches } from '../server/shares.ts';
 import { monthSpending } from '../server/queries.ts';
 import { previewImport } from '../server/importers/import.ts';
 
@@ -39,7 +39,8 @@ test('sharing a subscription shows your share and who has paid', () => {
   payBack('2026-10-15', 'Sam Patel', 500, (db.prepare("SELECT id FROM accounts WHERE name = 'Northbank Current'").get() as any).id); // different account: not Tunebox
 
   const r = saveShares(db, tunebox, people(lark), { applyToPast: true });
-  assert.equal(r.recategorised, 4);
+  // Sharing the bill makes October's payment owed by each of them, and links the pay-backs already in.
+  assert.equal(r.recategorised, 0, 'nothing left for apply-to-past: the pay-backs were linked');
   const item = listRecurring(db).find((i) => i.id === tunebox)!;
   assert.equal(item.sharedBack, 2000);
   assert.equal(item.yourShare, 400);
@@ -56,15 +57,16 @@ test('sharing a subscription shows your share and who has paid', () => {
   assert.equal(monthPlan(db, '2026-11').monthly.subscriptions, 400);
 });
 
-test('new imports from those people are categorised against the subscription', () => {
-  const { db, cat, lark, tunebox } = setup();
+test('new imports from those people pay back the bill\'s payment for that cycle', () => {
+  const { db, cat, lark, tunebox, charge } = setup();
   saveShares(db, tunebox, people(lark));
-  assert.equal(shareCategoryFor(db, lark, 'PRIYA SHAH', 400), cat('Subscriptions'));
-  assert.equal(shareCategoryFor(db, lark, 'PRIYA SHAH', -400), null, 'paying them is not a refund');
+  charge('2026-11-15');
   const p = previewImport(db, { accountId: lark, csv: 'Date,Counter Party,Reference,Type,Amount (GBP),Balance (GBP)\n15/11/2026,Priya Shah,Tunebox,FASTER PAYMENT,4.00,100.00\n', presetId: 'lark' } as any);
   const row = p.rows.find((x: any) => x.description.includes('Priya'))!;
   assert.equal(row.categoryId, cat('Subscriptions'));
   assert.equal(row.kind, 'expense');
+  assert.equal(row.paysBack?.name, 'Priya Shah');
+  assert.equal(row.paysBack?.forDate, '2026-11-15');
 });
 
 test('validation', () => {

@@ -70,13 +70,13 @@ test('owed: editing the payment moves its pay-backs; deleting it releases them',
 });
 
 test('owed: guesses and candidates by name, amount and date', () => {
-  const { db, meal, money } = setup();
+  const { db, acc, meal, money } = setup();
   setOwed(db, meal, [{ name: 'Sam', amount: 2000 }, { name: 'Priya', amount: 2000 }]);
   const taken = new Map<number, number>();
-  assert.equal(guessPayback(db, 'FASTER PAYMENT PRIYA K', 2000, '2026-11-05', taken)?.name, 'Priya');
-  assert.equal(guessPayback(db, 'FASTER PAYMENT PRIYA K', 500, '2026-11-05', taken), null, 'already claimed by the row above');
-  assert.equal(guessPayback(db, 'SAM', 2000, '2027-01-15', new Map()), null, 'too long after');
-  assert.equal(guessPayback(db, 'SAM', 2500, '2026-11-05', new Map()), null, 'more than owed');
+  assert.equal(guessPayback(db, 'FASTER PAYMENT PRIYA K', 2000, '2026-11-05', acc, taken)?.name, 'Priya');
+  assert.equal(guessPayback(db, 'FASTER PAYMENT PRIYA K', 500, '2026-11-05', acc, taken), null, 'already claimed by the row above');
+  assert.equal(guessPayback(db, 'SAM', 2000, '2027-01-15', acc, new Map()), null, 'too long after');
+  assert.equal(guessPayback(db, 'SAM', 2500, '2026-11-05', acc, new Map()), null, 'more than owed');
   const back = money('2026-11-03', 'SAM T', 1500);
   assert.deepEqual(paybackCandidates(db, back).map((c) => [c.name, c.likely]), [['Sam', true], ['Priya', false]]);
 });

@@ -79,3 +79,26 @@ test('bill shares: deleting the bill drops what is still owed, keeps what was pa
   deleteRecurring(db, bill);
   assert.deepEqual(owed(p), [['Sam', 600, 600, null]]);
 });
+
+test('bill shares: money in before the bill is paid waits, then pays back that cycle in the bill\'s month', async () => {
+  const { guessPayback, paymentsInFor } = await import('../server/owed.ts');
+  const { db, acc, cat, due, pay, owed } = setup();
+  // Sam pays a few days early; Priya pays into another account than the one set for her.
+  const other = (db.prepare("SELECT id FROM accounts WHERE name != 'Northbank Current' AND type = 'current' LIMIT 1").get() as { id: number } | undefined)?.id;
+  const early = createTransaction(db, simpleToPostings({ kind: 'income', date: addDays(due, -4), description: 'SAM FOR STREAMLY', accountId: acc, amount: 600, categoryId: null }));
+  assert.equal(getTransaction(db, early)!.paysBack, null, 'nothing owed yet');
+  const p = pay();
+  const back = getTransaction(db, early)!;
+  assert.equal(back.paysBack?.name, 'Sam');
+  assert.equal(back.kind, 'expense');
+  assert.equal(back.period, getTransaction(db, p)!.period);
+  assert.equal(back.postings[0].categoryId, cat('Entertainment'));
+  assert.deepEqual(owed(p).map((o) => [o[0], o[2]]), [['Sam', 600], ['Priya', 0]]);
+  // Priya: same rule for import guesses and for "Paid back", in the cycle's window, either side of the due date.
+  const priya = getTransaction(db, p)!.owed.find((o) => o.name === 'Priya')!;
+  assert.equal(guessPayback(db, 'PRIYA', 600, addDays(due, -10), acc, new Map())?.name, 'Priya');
+  assert.equal(guessPayback(db, 'PRIYA', 600, addDays(due, 40), acc, new Map()), null, 'next cycle\'s window');
+  if (other) assert.equal(guessPayback(db, 'PRIYA', 600, due, other, new Map())?.name, 'Priya', 'no account set for her: any account');
+  createTransaction(db, simpleToPostings({ kind: 'income', date: addDays(due, -6), description: 'PRIYA', accountId: acc, amount: 600, categoryId: null }));
+  assert.equal(paymentsInFor(db, priya.id)[0]?.likely, true, 'before the payment, inside the window');
+});

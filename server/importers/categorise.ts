@@ -1,6 +1,5 @@
 import type { DB } from '../db.ts';
 import { normaliseMerchant } from '../ledger.ts';
-import { shareCategoryFor } from '../shares.ts';
 
 export interface Suggestion {
   kind: 'expense' | 'income' | 'transfer';
@@ -57,10 +56,6 @@ export function ruleMatches(rule: RuleRow, description: string): boolean {
  *  3. fall back to income/expense by sign, uncategorised.
  */
 export function suggest(db: DB, rules: RuleRow[], accountId: number, description: string, amount: number, date?: string | null): Suggestion {
-  // Someone paying you back for a shared bill: a refund against that bill's category.
-  const shared = shareCategoryFor(db, accountId, description, amount);
-  if (shared) return { kind: 'expense', categoryId: shared, transferAccountId: null, description, source: 'rule' };
-
   const merchantForRules = normaliseMerchant(description);
   for (const rule of rules) {
     if (rule.account_id != null && rule.account_id !== accountId) continue;

@@ -242,7 +242,7 @@ export function previewImport(db: DB, input: PreviewInput): PreviewResult {
     const taken = new Map<number, number>();
     const incoming = rows.filter((r) => r.action === 'create' && r.kind !== 'transfer' && r.amount! > 0).sort((x, y) => x.date!.localeCompare(y.date!) || x.index - y.index);
     for (const r of incoming) {
-      const back = guessPayback(db, `${r.description} ${r.bankDescription}`, r.amount!, r.date!, taken);
+      const back = guessPayback(db, `${r.description} ${r.bankDescription}`, r.amount!, r.date!, account.id, taken);
       if (!back) continue;
       Object.assign(r, { kind: 'expense', categoryId: back.categoryId, suggestionSource: 'match', smartMatch: undefined,
         paysBack: { owedId: back.owedId, name: back.name, forDescription: back.forDescription, forDate: back.forDate } });

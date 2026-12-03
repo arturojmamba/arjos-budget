@@ -12,7 +12,8 @@
 import { type DB, tx } from './db.ts';
 import { ValidationError, assertPence } from './money.ts';
 import { addDays, todayIso } from './dates.ts';
-import { shareMatches } from './shares.ts';
+import { shareMatches, cycleWindow } from './shares.ts';
+import type { RecurringRow } from './recurring.ts';
 import { refile, type Kind } from './ledger.ts';
 
 /** A pay-back is looked for this long after the payment. */
@@ -215,28 +216,77 @@ export function outstandingOwed(db: DB): OutstandingOwed[] {
   }));
 }
 
+/**
+ * How someone's pay-back is recognised, the same for a split payment and a shared bill:
+ * - a split payment's is looked for from the payment's date up to PAYBACK_WINDOW_DAYS after;
+ * - a shared bill's in that due date's window (it can come before the bill is paid), with the text
+ *   and account set for that person on the bill.
+ */
+export function paybackRule(db: DB, o: { id: number; name: string; date: string }) {
+  const bill = db.prepare(
+    `SELECT r.*, rp.due_date, s.match_pattern AS their_text, s.account_id AS their_account FROM owed o
+     JOIN recurring_shares s ON s.id = o.recurring_share_id JOIN recurring r ON r.id = s.recurring_id
+     JOIN recurring_payments rp ON rp.recurring_id = r.id AND rp.transaction_id = o.transaction_id
+     WHERE o.id = ?`,
+  ).get(o.id) as (RecurringRow & { due_date: string; their_text: string | null; their_account: number | null }) | undefined;
+  if (!bill) return { from: o.date, to: addDays(o.date, PAYBACK_WINDOW_DAYS), pattern: o.name, accountId: null as number | null };
+  return { ...cycleWindow(bill, bill.due_date), pattern: bill.their_text || o.name, accountId: bill.their_account };
+}
+
+/** Their name (or text) in the description, any word order, into their account when one is set. */
+function looksLikeTheirs(rule: { pattern: string; accountId: number | null }, description: string, accountId: number) {
+  return (rule.accountId == null || rule.accountId === accountId) && shareMatches(rule.pattern, description);
+}
+
+/**
+ * When a shared bill's cycle becomes owed: money in already there that pays it back (in its window,
+ * their name, no more than they owe) is linked, oldest first.
+ */
+export function linkWaitingPaybacks(db: DB, owedId: number) {
+  const o = outstandingOwed(db).find((x) => x.id === owedId);
+  if (!o) return;
+  const rule = paybackRule(db, o);
+  const money = db.prepare(
+    `SELECT t.id, t.description, p.amount, p.account_id FROM transactions t JOIN postings p ON p.transaction_id = t.id
+     WHERE t.kind != 'transfer' AND t.date BETWEEN ? AND ? AND p.amount > 0
+       AND (SELECT COUNT(*) FROM postings p2 WHERE p2.transaction_id = t.id) = 1
+       AND NOT EXISTS (SELECT 1 FROM owed_payments op WHERE op.transaction_id = t.id)
+     ORDER BY t.date, t.id`,
+  ).all(rule.from, rule.to) as { id: number; description: string; amount: number; account_id: number }[];
+  let left = o.remaining;
+  for (const m of money) {
+    if (m.amount > left || !looksLikeTheirs(rule, m.description, m.account_id)) continue;
+    linkPayback(db, owedId, m.id);
+    left -= m.amount;
+    if (!left) break;
+  }
+}
+
 /** Who an incoming payment could be paying back: everyone owed at least this much from before it, best guess first. */
 export function paybackCandidates(db: DB, paybackId: number): (OutstandingOwed & { likely: boolean })[] {
   const t = db.prepare('SELECT date, description FROM transactions WHERE id = ?').get(paybackId) as { date: string; description: string } | undefined;
   const amount = (db.prepare('SELECT SUM(amount) AS n FROM postings WHERE transaction_id = ?').get(paybackId) as { n: number | null }).n ?? 0;
   if (!t || amount <= 0) return [];
+  const accountId = (db.prepare('SELECT account_id FROM postings WHERE transaction_id = ? LIMIT 1').get(paybackId) as { account_id: number }).account_id;
   return outstandingOwed(db)
-    .filter((o) => o.date <= t.date && o.remaining >= amount)
-    .map((o) => ({ ...o, likely: shareMatches(o.name, t.description) }))
+    .map((o) => ({ o, rule: paybackRule(db, o) }))
+    .filter(({ o, rule }) => t.date >= rule.from && o.remaining >= amount)
+    .map(({ o, rule }) => ({ ...o, likely: looksLikeTheirs(rule, t.description, accountId) }))
     .sort((a, b) => Number(b.likely) - Number(a.likely) || (b.date < a.date ? -1 : 1));
 }
 
 /**
  * For an import: the person this money in most likely pays back (their name in the description,
- * no more than they still owe, within 60 days of the payment). `taken` holds amounts already
+ * no more than they still owe, in the window `paybackRule` gives). `taken` holds amounts already
  * claimed by earlier rows of the same file.
  */
-export function guessPayback(db: DB, description: string, amount: number, date: string, taken: Map<number, number>) {
+export function guessPayback(db: DB, description: string, amount: number, date: string, accountId: number, taken: Map<number, number>) {
   if (amount <= 0) return null;
   for (const o of outstandingOwed(db)) {
     const left = o.remaining - (taken.get(o.id) ?? 0);
-    if (amount > left || o.date > date || addDays(o.date, PAYBACK_WINDOW_DAYS) < date) continue;
-    if (!shareMatches(o.name, description)) continue;
+    const rule = paybackRule(db, o);
+    if (amount > left || date < rule.from || date > rule.to) continue;
+    if (!looksLikeTheirs(rule, description, accountId)) continue;
     taken.set(o.id, (taken.get(o.id) ?? 0) + amount);
     const target = spendingOf(db, o.transactionId);
     return { owedId: o.id, name: o.name, forDescription: o.description, forDate: o.date, categoryId: target.categoryId };
@@ -244,20 +294,21 @@ export function guessPayback(db: DB, description: string, amount: number, date: 
   return null;
 }
 
-/** For "Paid back": money in since the payment, no more than they still owe, not linked to anyone; their name first. */
+/** For "Paid back": money in from when their pay-back is looked for, no more than they still owe, not linked to anyone; their name first. */
 export function paymentsInFor(db: DB, owedId: number) {
   const o = outstandingOwed(db).find((x) => x.id === owedId);
   if (!o) return [];
+  const rule = paybackRule(db, o);
   const rows = db.prepare(
-    `SELECT t.id, t.date, t.description, p.amount, a.name AS account_name FROM transactions t
+    `SELECT t.id, t.date, t.description, p.amount, p.account_id, a.name AS account_name FROM transactions t
      JOIN postings p ON p.transaction_id = t.id JOIN accounts a ON a.id = p.account_id
      WHERE t.kind != 'transfer' AND t.date >= ? AND p.amount > 0 AND p.amount <= ?
        AND (SELECT COUNT(*) FROM postings p2 WHERE p2.transaction_id = t.id) = 1
        AND NOT EXISTS (SELECT 1 FROM owed_payments op WHERE op.transaction_id = t.id)
      ORDER BY t.date DESC, t.id DESC LIMIT 200`,
-  ).all(o.date, o.remaining) as { id: number; date: string; description: string; amount: number; account_name: string }[];
+  ).all(rule.from, o.remaining) as { id: number; date: string; description: string; amount: number; account_id: number; account_name: string }[];
   return rows
-    .map((r) => ({ id: r.id, date: r.date, description: r.description, amount: r.amount, accountName: r.account_name, likely: shareMatches(o.name, r.description) }))
+    .map((r) => ({ id: r.id, date: r.date, description: r.description, amount: r.amount, accountName: r.account_name, likely: looksLikeTheirs(rule, r.description, r.account_id) }))
     .sort((a, b) => Number(b.likely) - Number(a.likely) || (a.date < b.date ? 1 : -1))
     .slice(0, 30);
 }
@@ -303,7 +354,8 @@ export function syncBillShares(db: DB, recurringId?: number) {
       for (const s of shares) {
         const o = existing.find((x) => x.transaction_id === txn && x.recurring_share_id === s.id);
         if (!o) {
-          db.prepare('INSERT INTO owed (transaction_id, name, amount, sort_order, recurring_share_id) VALUES (?, ?, ?, ?, ?)').run(txn, s.name, s.amount, s.sort_order, s.id);
+          const id = Number(db.prepare('INSERT INTO owed (transaction_id, name, amount, sort_order, recurring_share_id) VALUES (?, ?, ?, ?, ?)').run(txn, s.name, s.amount, s.sort_order, s.id).lastInsertRowid);
+          linkWaitingPaybacks(db, id);
         } else if (o.paid === 0) {
           db.prepare('UPDATE owed SET name = ?, amount = ?, sort_order = ? WHERE id = ?').run(s.name, s.amount, s.sort_order, o.id);
         } else {

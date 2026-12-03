@@ -98,15 +98,13 @@ export function saveShares(db: DB, recurringId: number, input: ShareInput[], opt
   });
 }
 
-/** The category to give a newly imported payment if it's someone paying you back. */
-export function shareCategoryFor(db: DB, accountId: number, description: string, amount: number): number | null {
-  if (amount <= 0) return null;
-  const rows = db.prepare(
-    `SELECT s.*, r.category_id AS cat FROM recurring_shares s JOIN recurring r ON r.id = s.recurring_id
-     WHERE r.active = 1 AND r.category_id IS NOT NULL ORDER BY s.id`,
-  ).all() as unknown as (ShareRow & { cat: number })[];
-  const hit = rows.find((s) => isTheirs(s, { description, account_id: accountId }));
-  return hit ? hit.cat : null;
+/** When a pay-back for this due date is looked for: from halfway since the previous due date up to halfway to the next. */
+export function cycleWindow(r: RecurringRow, due: string) {
+  const next = dueDates(r, addDays(due, 1), addDays(due, 400))[0];
+  const prev = dueDates(r, addDays(due, -400), addDays(due, -1)).pop();
+  const before = Math.floor(daysBetween(prev ?? addDays(due, -30), due) / 2);
+  const after = Math.ceil(daysBetween(due, next ?? addDays(due, 30)) / 2);
+  return { from: addDays(due, -before), to: addDays(due, after - 1) };
 }
 
 export interface ShareCycle {
@@ -123,13 +121,7 @@ export function shareCycles(db: DB, r: RecurringRow, count = 6, today = todayIso
   // Due dates up to a little ahead (people sometimes pay before the bill).
   const dues = dueDates(r, addDays(today, -400), addDays(today, 16)).slice(-count).reverse();
   if (!dues.length) return [];
-  const windowOf = (due: string) => {
-    const next = dueDates(r, addDays(due, 1), addDays(due, 400))[0];
-    const prev = dueDates(r, addDays(due, -400), addDays(due, -1)).pop();
-    const before = Math.floor(daysBetween(prev ?? addDays(due, -30), due) / 2);
-    const after = Math.ceil(daysBetween(due, next ?? addDays(due, 30)) / 2);
-    return { from: addDays(due, -before), to: addDays(due, after - 1) };
-  };
+  const windowOf = (due: string) => cycleWindow(r, due);
   const span = { from: windowOf(dues[dues.length - 1]).from, to: windowOf(dues[0]).to };
   const money = incoming(db, span.from, span.to);
   return dues.map((due) => {
