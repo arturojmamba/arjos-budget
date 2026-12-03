@@ -64,6 +64,38 @@ test('detects the Lloyds and Amex CSV formats with correct signs', () => {
   assert.equal(a.rows[1].description, 'MARKETFIELD S/MKTS, LONDON');
 });
 
+/** Santander's Midata export layout with made-up rows: semicolons, £ inside signed amounts, a footer line. */
+const SANTANDER_MIDATA = `Date;Type;Merchant/Description;Debit/Credit;Balance;
+04/11/2026;CARD PAYMENT;CARD PAYMENT TO BASKETCO STORES ON 03-11-2026;-£23.45;+£1176.55;
+02/11/2026;DD;DIRECT DEBIT PAYMENT TO CREST CARD REF 0001, MANDATE NO 0002;-£300.00;+£1200.00;
+31/10/2026;BANK GIRO CREDIT;ACME LTD SALARY;+£1,500.00;+£1500.00;
+
+Arranged overdraft limit;02/12/2026;+£0.00;
+`;
+
+test('reads Santander Midata exports, including £ from a Latin-1 file', () => {
+  const { db, acc } = setup();
+  const id = acc('Northbank Current');
+  // As decoded properly (Windows-1252) and as a UTF-8 reader mangles it (£ becomes U+FFFD).
+  for (const csv of [SANTANDER_MIDATA, SANTANDER_MIDATA.replaceAll('£', '�')]) {
+    const p = previewImport(db, { accountId: id, csv });
+    assert.equal(p.presetId, 'santander_midata');
+    assert.equal(p.rows.length, 3, 'the overdraft-limit footer is not a transaction');
+    assert.equal(p.summary.error, 0);
+    assert.deepEqual(p.rows.map((r) => r.amount), [-2345, -30000, 150000]);
+    assert.equal(p.rows[2].date, '2026-10-31');
+    assert.match(p.rows[1].bankDescription, /\| DD$/);
+    assert.deepEqual(p.anchor, { date: '2026-11-04', balance: 117655 });
+  }
+});
+
+test('a single Debit/Credit column is not read as both money out and money in', () => {
+  const { db, acc } = setup();
+  const csv = `Date;Description;Debit/Credit\n04/11/2026;Coffee;-3.20\n03/11/2026;Refund;+5.00\n`;
+  const p = previewImport(db, { accountId: acc('Northbank Current'), csv });
+  assert.deepEqual(p.rows.map((r) => r.amount), [-320, 500]);
+});
+
 test('identical same-day rows are kept; re-importing is a no-op', () => {
   const { db, acc } = setup();
   const id = acc('Northbank Current');

@@ -93,7 +93,7 @@ export function Import() {
     if (!f) return;
     const reader = new FileReader();
     reader.onload = () => {
-      const next = { name: f.name, text: String(reader.result) };
+      const next = { name: f.name, text: decodeFile(reader.result as ArrayBuffer) };
       setFile(next);
       setResult(null);
       // Guess the account from the filename if none chosen yet.
@@ -105,7 +105,7 @@ export function Import() {
       }
       runPreview({ file: next, accountId: acc });
     };
-    reader.readAsText(f);
+    reader.readAsArrayBuffer(f);
   }
 
   function updateRow(index: number, patch: Partial<Row>, applyToSimilar = false) {
@@ -211,7 +211,7 @@ export function Import() {
             >
               <Icon name="upload" size={28} />
               <p><strong>Drop a CSV export here</strong> or click to choose a file</p>
-              <p className="muted small">Lloyds, Amex, Chase and Starling export layouts are recognised automatically. Other layouts can be mapped by hand.</p>
+              <p className="muted small">Lloyds, Amex, Chase, Starling and Santander export layouts are recognised automatically. Other layouts can be mapped by hand.</p>
               <input ref={inputRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
             </div>
             {file && !accountId && <p className="form-error">Choose which account this file is for.</p>}
@@ -551,4 +551,13 @@ function RestoreModal({ row, onClose }: { row: SkippedRow; onClose: () => void }
       </div>
     </Modal>
   );
+}
+
+/**
+ * Most banks export UTF-8, but some (Santander) still use Windows-1252, where £ is a
+ * single byte that UTF-8 can't read. Try UTF-8 strictly and fall back.
+ */
+function decodeFile(buf: ArrayBuffer): string {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch { return new TextDecoder('windows-1252').decode(buf); }
 }

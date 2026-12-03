@@ -15,7 +15,7 @@ const SETUP: { title: string; to: string; where: string; body: React.ReactNode }
   },
   {
     title: 'Import your transactions', to: '/import', where: 'Import',
-    body: <>Download a CSV from your bank's website and drop it on Import, choosing the account it came from. Lloyds, Amex, Chase and Starling layouts are recognised on their own; for any other bank you match the columns once. Coil spots rows you've already imported, and matches transfers between your own accounts so they aren't counted as spending.</>,
+    body: <>Download a CSV from your bank's website and drop it on Import, choosing the account it came from. Lloyds, Amex, Chase, Starling and Santander layouts are recognised on their own; for any other bank you match the columns once. Coil spots rows you've already imported, and matches transfers between your own accounts so they aren't counted as spending.</>,
   },
   {
     title: 'Check your categories', to: '/categories', where: 'Categories',

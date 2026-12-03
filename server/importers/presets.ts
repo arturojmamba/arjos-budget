@@ -79,6 +79,13 @@ export const PRESETS: Preset[] = [
     },
   },
   {
+    id: 'santander_midata',
+    label: 'Santander current account',
+    signature: ['date', 'type', 'merchant/description', 'debit/credit', 'balance'],
+    mapping: { date: 'Date', description: ['Merchant/Description'], amount: 'Debit/Credit', balance: 'Balance', extra: ['Type'] },
+    note: 'Santander\'s Midata export: one signed money column and a line with the overdraft limit at the end, which is left out.',
+  },
+  {
     id: 'chase',
     label: 'Chase UK',
     signature: ['date', 'transaction description', 'amount'],
@@ -112,8 +119,9 @@ export function guessMapping(headers: string[]): Mapping | null {
   const date = find(/^(transaction )?date$/i, /date/i);
   const description = find(/description|narrative|details|merchant|payee|counter ?party|name/i);
   const debit = find(/debit|paid out|money out|withdrawal/i);
-  const credit = find(/credit|paid in|money in|deposit/i);
-  const amount = find(/^amount/i, /amount|value/i);
+  const credit = headers.find((h) => h !== debit && /credit|paid in|money in|deposit/i.test(h));
+  // One "Debit/Credit" column holds signed amounts.
+  const amount = find(/^amount/i, /amount|value/i, /debit.*credit|credit.*debit/i);
   const balance = find(/balance/i);
   if (!date || !description) return null;
   if (debit && credit) return { date, description: [description], debit, credit, balance };
@@ -153,7 +161,8 @@ export function applyMapping(headers: string[], rows: string[][], mapping: Mappi
   if (iDesc.length === 0) throw new Error('Description column not found');
   if (iAmount < 0 && (iDebit < 0 || iCredit < 0)) throw new Error('Amount column(s) not found');
 
-  return rows.map((r, index) => {
+  const out: RawRow[] = [];
+  rows.forEach((r, index) => {
     const description = iDesc.map((i) => r[i] ?? '').filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
     const extras = iExtra.map((i) => r[i]).filter(Boolean);
     const date = parseBankDate(r[iDate] ?? '', mapping.dateFormat ?? 'DMY');
@@ -176,9 +185,14 @@ export function applyMapping(headers: string[], rows: string[][], mapping: Mappi
       amount: amount === 0 ? null : amount,
       balance,
     };
+    // A line with neither a date nor an amount is a summary the bank adds (an overdraft
+    // limit, a closing total), not a transaction, so it is left out rather than shown as an error.
+    const rawAmount = iAmount >= 0 ? r[iAmount] : (r[iDebit] || r[iCredit]);
+    if (!date && !rawAmount) return;
     if (!date) row.error = `Unrecognised date "${r[iDate] ?? ''}"`;
     else if (amount === null) row.error = 'No amount';
     else if (amount === 0) row.error = 'Zero amount';
-    return row;
+    out.push(row);
   });
+  return out;
 }

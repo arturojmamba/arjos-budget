@@ -30,7 +30,8 @@ export function parseMoney(input: string | number | null | undefined): Pence | n
     negative = !negative;
     s = s.replace(/\s*DR$/i, '');
   }
-  s = s.replace(/[£$€\s,]/g, '');
+  // \uFFFD is a £ from a Latin-1 file read as UTF-8 (Santander exports).
+  s = s.replace(/[£$€\uFFFD\s,]/g, '');
   if (s.startsWith('+')) s = s.slice(1);
   if (s.startsWith('-')) {
     negative = !negative;
