@@ -179,8 +179,14 @@ function BudgetCard({ b, month, isCurrent, onEdit }: { b: BudgetView; month: str
   );
 }
 
+/** How each budget has gone over the last six months, from /api/reports/budgets. */
+interface TrackRecord { id: number; verdict: 'realistic' | 'too-tight' | 'roomy' | 'new'; suggestion: number | null; under: number; months: number }
+const VERDICT = { realistic: { tone: 'good', text: 'Realistic' }, 'too-tight': { tone: 'bad', text: 'Usually over' }, roomy: { tone: 'info', text: 'Room to spare' }, new: { tone: 'neutral', text: 'Too new to tell' } } as const;
+
 function Compare({ budgets }: { budgets: BudgetView[] }) {
+  const { data: record } = useData<TrackRecord[]>(() => api.get('/api/reports/budgets'), []);
   if (budgets.length === 0) return null;
+  const rec = (id: number) => record?.find((r) => r.id === id);
   const cols = budgets[0].history;
   const totals = cols.map((_, i) => budgets.reduce((s, b) => s + b.history[i].spent, 0));
   const limits = cols.map((_, i) => budgets.reduce((s, b) => s + b.history[i].limit, 0));
@@ -188,7 +194,7 @@ function Compare({ budgets }: { budgets: BudgetView[] }) {
     <Card title="Month by month" pad={false} action={<span className="muted small">Spent against each month's limit</span>}>
       <div className="compare-wrap">
         <table className="compare-table">
-          <thead><tr><th>Budget</th>{cols.map((c) => <th key={c.key}>{c.short}</th>)}<th>Average</th></tr></thead>
+          <thead><tr><th>Budget</th>{cols.map((c) => <th key={c.key}>{c.short}</th>)}<th>Average</th><th>Limit</th></tr></thead>
           <tbody>
             {budgets.map((b) => {
               const avg = Math.round(b.history.slice(0, -1).reduce((s, h) => s + h.spent, 0) / Math.max(1, b.history.length - 1));
@@ -199,6 +205,7 @@ function Compare({ budgets }: { budgets: BudgetView[] }) {
                     <td key={h.key} className={`${h.spent > h.limit ? 'over' : ''} ${i === b.history.length - 1 ? 'cur' : ''}`} title={`Limit ${money(h.limit)}`}>{h.spent ? money(h.spent) : '—'}</td>
                   ))}
                   <td className="muted">{money(avg)}</td>
+                  <td><LimitVerdict r={rec(b.id)} /></td>
                 </tr>
               );
             })}
@@ -206,11 +213,12 @@ function Compare({ budgets }: { budgets: BudgetView[] }) {
               <td><strong>Total</strong></td>
               {totals.map((t, i) => <td key={i} className={`${t > limits[i] ? 'over' : ''} ${i === totals.length - 1 ? 'cur' : ''}`}><strong>{money(t)}</strong></td>)}
               <td className="muted">{money(Math.round(totals.slice(0, -1).reduce((s, t) => s + t, 0) / Math.max(1, totals.length - 1)))}</td>
+              <td />
             </tr>
           </tbody>
         </table>
       </div>
-      <p className="muted small" style={{ padding: '10px 20px 16px' }}>The average leaves out the current month. ▲ and red mean over that month's limit.</p>
+      <p className="muted small" style={{ padding: '10px 20px 16px' }}>The average leaves out the current month. ▲ and red mean over that month's limit. Limit says how today's limit compares with what you've actually spent, with a better limit where one would fit.</p>
     </Card>
   );
 }
@@ -608,5 +616,16 @@ function GoalCard({ g, month, isCurrent, onEdit }: { g: BudgetView; month: strin
         ))}
       </div>
     </div>
+  );
+}
+
+function LimitVerdict({ r }: { r: TrackRecord | undefined }) {
+  if (!r) return null;
+  const v = VERDICT[r.verdict];
+  const hint = r.suggestion && (r.verdict === 'too-tight' || r.verdict === 'roomy') ? `Try ${money(r.suggestion, { whole: true })}` : null;
+  return (
+    <span className="limit-verdict" title={r.months ? `Within the limit in ${r.under} of ${r.months} months` : undefined}>
+      <Badge tone={v.tone}>{v.text}</Badge>{hint && <span className="muted small">{hint}</span>}
+    </span>
   );
 }

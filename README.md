@@ -13,7 +13,7 @@ Made for UK banking: pay on the last working day funds the next month, bank holi
 - **Plan payday:** cover bills, set budgets, move money to goals
 - **Budgets, savings goals and debts**, with payoff plans
 - **Investing** via Trading 212 (read-only): returns, fees and your ISA allowance
-- **Reports:** where the money went, week by week or year by year
+- **Reports:** where the money went, money in and out, net worth over time, and a printable year in review
 - **Notifications** for bills due, payday, your week and budgets, with amounts hidden unless you turn them on
 - **Passcode lock**, with Touch ID on Mac
 

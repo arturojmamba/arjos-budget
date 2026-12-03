@@ -166,7 +166,7 @@ export function Payday({ params }: { params: URLSearchParams }) {
             </div>
           ))}
         </div>
-        <StepFoot onDone={() => check('close')} label="Month closed" done={data.steps.close} onUndo={() => check('close', false)} extra={<button className="link-btn small" onClick={() => navigate('/reports?view=budgets')}>See budget track record</button>} />
+        <StepFoot onDone={() => check('close')} label="Month closed" done={data.steps.close} onUndo={() => check('close', false)} extra={<button className="link-btn small" onClick={() => navigate('/budgets')}>See how your budgets have gone</button>} />
       </Step>
 
       {/* 3. Plan */}
