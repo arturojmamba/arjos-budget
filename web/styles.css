@@ -1065,17 +1065,6 @@ kbd { font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding
 /* Investing */
 .inv-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .inv-title { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
-.inv-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: stretch; }
-.alloc { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
-.alloc-list { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 6px; }
-.alloc-list li { display: flex; align-items: center; gap: 10px; font-size: 14px; min-width: 0; }
-.alloc-list i { width: 10px; height: 10px; border-radius: 3px; flex: 0 0 auto; }
-.alloc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
-.alloc-pct { font-variant-numeric: tabular-nums; color: var(--text-2); }
-.pie-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 18px; align-items: stretch; }
-.pie-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
-.pie-nums > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; background: var(--surface-2); border-radius: 10px; min-width: 0; }
-.pie-goal { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 .pie-table { width: 100%; border-collapse: collapse; font-size: 13.5px; table-layout: fixed; }
 .pie-table th { text-align: left; font-size: 12px; font-weight: 600; color: var(--text-3); padding: 4px 6px; }
 .pie-table th:first-child { width: 52%; }
@@ -1083,8 +1072,6 @@ kbd { font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding
 .pie-table tbody tr { cursor: pointer; }
 .pie-table tbody tr:hover td { background: var(--surface-2); }
 .pie-table .num, .hold-table .num { text-align: right; font-variant-numeric: tabular-nums; }
-.drift { font-size: 11px; margin-left: 4px; vertical-align: 1px; }
-.drift.over { color: var(--warn-text); } .drift.under { color: var(--info-text); }
 .table-wrap { overflow-x: auto; }
 .hold-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .hold-table th { text-align: left; font-size: 12px; font-weight: 600; color: var(--text-2); padding: 4px 12px 8px; white-space: nowrap; }
@@ -1097,9 +1084,16 @@ kbd { font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ticker-badge { flex: 0 0 auto; min-width: 46px; height: 30px; padding: 0 6px; border-radius: 8px; display: inline-grid; place-items: center; background: var(--accent-soft); color: var(--text); font-size: 11px; font-weight: 700; letter-spacing: 0.02em; }
 .ticker-badge.sm { min-width: 40px; height: 22px; font-size: 11px; border-radius: 6px; vertical-align: middle; }
-.weight { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
-.weight .progress { width: 56px; }
 .hold-foot { padding: 10px 20px 14px; margin: 0; }
+.inv-note { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13.5px; color: var(--text-2); }
+.inv-share { display: inline-block; width: 72px; margin: 0 8px 0 0; vertical-align: middle; }
+.pie-rows td .muted.small { display: block; margin-top: 2px; white-space: normal; }
+.pie-rows tr.sub-row td:first-child { padding-left: 42px; }
+.pie-rows tr.sub-row td { background: var(--surface-2); }
+.pie-detail > td { background: var(--surface-2); padding: 6px 20px 12px 42px !important; }
+.pie-detail .pie-table { margin-bottom: 6px; }
+.isa-sources { display: flex; flex-direction: column; gap: 8px; }
+.isa-sources p { margin: 0; }
 .activity { list-style: none; margin: 0; padding: 0; }
 .activity li { display: flex; align-items: center; gap: 12px; padding: 10px 20px; border-top: 1px solid var(--border); }
 .card-pad .activity li { padding: 10px 0; }
@@ -1110,14 +1104,11 @@ kbd { font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding
 .act-withdrawal, .act-sell { color: var(--warn-text); }
 .act-autoinvest, .act-buy { color: var(--accent-text); }
 .sub-head { margin: 4px 0 8px; font-size: 14px; }
-@media (max-width: 960px) { .inv-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 640px) {
   .hide-sm { display: none; }
-  .pie-grid { grid-template-columns: minmax(0, 1fr); }
   .hold-name { max-width: 190px; }
   .hold-table th:first-child, .hold-table td:first-child { padding-left: 14px; }
   .hold-table th:last-child, .hold-table td:last-child { padding-right: 14px; }
-  .alloc { justify-content: center; }
 }
 .investing .card-head select { width: auto; }
 @media (max-width: 640px) {
@@ -1417,10 +1408,6 @@ button.viz-key:hover { background: var(--surface-2); color: var(--text); }
 .isa-facts li { display: flex; align-items: center; gap: 10px; }
 .isa-facts .grow { flex: 1; min-width: 0; }
 @media (max-width: 640px) { .perf-bar { width: 60px; } }
-@media (max-width: 640px) {
-  .isa-match .ellipsis { display: inline-block; max-width: 120px; vertical-align: bottom; }
-  .isa-match td, .isa-match th { padding-left: 10px; padding-right: 10px; }
-}
 .btn-danger-outline { color: var(--bad-text); border-color: color-mix(in srgb, var(--bad) 45%, var(--border)); }
 .btn-danger-outline:hover:not(:disabled) { background: color-mix(in srgb, var(--bad) 10%, transparent); }
 .t212-account { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); align-items: center; }
@@ -1493,10 +1480,10 @@ button.viz-key:hover { background: var(--surface-2); color: var(--text); }
 .plan-sub::before { content: ' · '; }
 .plan-wide .plan-sub { display: block; }
 .plan-wide .plan-sub::before { content: none; }
-:is(.grid-main, .grid-2-cards, .cols-2, .cols-main-side, .inv-grid, .pie-grid, .settings-grid) > .card { display: flex; flex-direction: column; }
-:is(.grid-main, .grid-2-cards, .cols-2, .cols-main-side, .inv-grid, .pie-grid, .settings-grid) > .card > .card-pager { margin-top: auto; }
+:is(.grid-main, .grid-2-cards, .cols-2, .cols-main-side, .settings-grid) > .card { display: flex; flex-direction: column; }
+:is(.grid-main, .grid-2-cards, .cols-2, .cols-main-side, .settings-grid) > .card > .card-pager { margin-top: auto; }
 /* A column of cards next to a taller card: the last one fills the rest, so both sides end level. */
-:is(.grid-main, .grid-2-cards, .cols-2, .cols-main-side, .inv-grid) > .stack > .card:last-child { flex: 1 1 auto; }
+:is(.grid-main, .grid-2-cards, .cols-2, .cols-main-side) > .stack > .card:last-child { flex: 1 1 auto; }
 /* The breakdown fits its card: tighter cells, a shorter share bar, the trend kept inside the edge. */
 .breakdown th, .breakdown td { padding-left: 8px; padding-right: 8px; }
 .breakdown th:last-child, .breakdown td:last-child { padding-right: 20px; width: 64px; }
@@ -1692,8 +1679,14 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 
 /* Run-3 fixes. A row of stat tiles shares the width between however many tiles it has. */
 @media (min-width: 1101px) {
-  .stats:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .stats:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 700px) {
+  .stats:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* On a phone, an odd last tile takes the whole row rather than leaving a gap beside it (the Line-Up Rule). */
+@media (max-width: 699px) {
+  .stats > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 /* Pie holdings: numbers never get "…"; the holding name gives way instead (full name on hover). */
 .pie-table th:first-child { width: auto; }
@@ -1817,7 +1810,6 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 .doubled > .card-body > p, .doubled p { margin: 0 0 10px; }
 .doubled-list { list-style: none; margin: 0; padding: 0; }
 .doubled-list li { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid var(--border); line-height: 1.45; }
-.isa-accounts li { align-items: flex-start; }
 .isa-flex { display: flex; margin-top: 4px; font-size: 12.5px; color: var(--text-2); }
 .inv-total { padding: 14px 20px 6px; }
 .inv-accounts tr.is-selected td { background: var(--accent-soft); }

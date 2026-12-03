@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { api } from '../api.ts';
-import { amountsHidden, money, parseAmount, penceToInput, pct, privateLabel, shortDate, timeAgo } from '../format.ts';
-import { Badge, Card, Empty, Field, Modal, Money, Segmented, Stat, useApp, useConfirm, useData, usePaged, clickableRow } from '../components/ui.tsx';
-import { Donut, ValueLine } from '../components/charts.tsx';
+import { amountsHidden, money, parseAmount, penceToInput, pct, shortDate, timeAgo } from '../format.ts';
+import { Card, Empty, Field, Modal, Money, Segmented, Stat, useApp, useConfirm, useData, usePaged, clickableRow } from '../components/ui.tsx';
+import { ValueLine } from '../components/charts.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { useT212 } from '../components/T212.tsx';
 import { navigate, setParams, useRoute } from '../router.ts';
@@ -36,8 +36,6 @@ interface Portfolio {
   history: { date: string; value: number; contributed: number | null }[];
 }
 
-const PALETTE = ['#6366f1', '#0ea5e9', '#14b8a6', '#f59e0b', '#ec4899', '#8b5cf6', '#22c55e', '#f97316', '#06b6d4', '#e11d48', '#84cc16', '#a855f7'];
-const colourAt = (i: number) => PALETTE[i % PALETTE.length];
 
 /** A share price in the instrument's own currency. GBX is pence. */
 function price(n: number | null, currency: string | null) {
@@ -52,9 +50,8 @@ function shares(q: number) {
   return q.toLocaleString('en-GB', { maximumFractionDigits: q >= 100 ? 0 : q >= 1 ? 3 : 4 });
 }
 const tone = (n: number | null | undefined) => (n == null || n === 0 ? '' : n > 0 ? 'tone-good' : 'tone-bad');
-const signedPct = (n: number | null, digits = 1) => (n == null ? '–' : `${n > 0 ? '+' : ''}${pct(n, digits)}`);
+const signedPct = (n: number | null, digits = 1) => (n == null ? '–' : `${n > 0 ? '+' : n < 0 ? '−' : ''}${pct(Math.abs(n), digits)}`);
 
-type SortKey = 'value' | 'return' | 'name' | 'weight';
 
 interface InvAccount {
   id: number; name: string; institution: string | null; colour: string; wrapper: string | null; synced: boolean;
@@ -87,7 +84,7 @@ function AllInvestments({ inv, selected }: { inv: InvAccounts; selected: number 
       <div className="stats inv-total">
         <Stat label="Value" value={<Money value={inv.total.value} />} />
         <Stat label="Money put in" value={<Money value={inv.total.putIn} />} />
-        <Stat label="Up or down overall" value={<Money value={inv.total.growth} sign />} tone={inv.total.growth >= 0 ? 'good' : 'bad'} sub="value vs money put in" />
+        <Stat label="Up or down" value={<Money value={inv.total.growth} sign />} tone={inv.total.growth >= 0 ? 'good' : 'bad'} sub="value vs money put in" />
       </div>
       <table className="report-table inv-accounts">
         <thead><tr><th>Account</th><th className="num">Value</th><th className="num hide-sm">Money put in</th><th className="num">Up or down</th></tr></thead>
@@ -113,32 +110,19 @@ function TradingAccount({ accountId, onSynced }: { accountId: number; onSynced: 
   const { data, reload: reloadOwn } = useData(() => api.get<Portfolio>(`/api/investing?account=${accountId}`), [accountId]);
   const reload = () => { reloadOwn(); onSynced(); };
   const t212 = useT212(reload);
-  const [view, setView] = useState<'holding' | 'type' | 'pie' | 'currency'>('holding');
-  const [sort, setSort] = useState<SortKey>('value');
   const [open, setOpen] = useState<string | null>(null);
   const { params } = useRoute();
-  const tab = (params.get('view') as 'holdings' | 'performance' | 'isa') || 'holdings';
-
-  const sorted = useMemo(() => {
-    if (!data?.holdings) return [];
-    const h = [...data.holdings];
-    const by: Record<SortKey, (a: Holding, b: Holding) => number> = {
-      value: (a, b) => (b.value ?? 0) - (a.value ?? 0),
-      weight: (a, b) => (b.weight ?? 0) - (a.weight ?? 0),
-      return: (a, b) => (b.plPct ?? -Infinity) - (a.plPct ?? -Infinity),
-      name: (a, b) => a.symbol.localeCompare(b.symbol),
-    };
-    return h.sort(by[sort]);
-  }, [data, sort]);
+  const raw = params.get('view');
+  const tab: 'holdings' | 'returns' | 'isa' = raw === 'isa' ? 'isa' : raw === 'returns' || raw === 'performance' ? 'returns' : 'holdings';
 
   if (!data) return <div className="skeleton" style={{ height: 120 }} />;
   if (!data.account) return null;
   const s = data.summary;
   const syncing = !!t212.status?.running;
-  const noHoldings = data.holdings.length === 0;
-
-  const slices: Slice[] = view === 'holding' ? data.allocation.byHolding : view === 'type' ? data.allocation.byType : view === 'pie' ? (data.allocation.byPie ?? []) : data.allocation.byCurrency;
-  const donutItems = slices.map((x, i) => ({ label: x.label, value: x.value, colour: colourAt(i) }));
+  const upPct = s.netDeposited > 0 ? s.gainOnDeposits / s.netDeposited : null;
+  const notes: string[] = [];
+  if (s.cash.free != null && s.cash.free >= 2500) notes.push(`${money(s.cash.free)} is waiting to be invested.`);
+  if (data.pending.length) notes.push(`${data.pending.length} order${data.pending.length === 1 ? ' is' : 's are'} waiting to fill.`);
 
   return (
     <>
@@ -158,138 +142,43 @@ function TradingAccount({ accountId, onSynced }: { accountId: number; onSynced: 
       </div>
 
       <div className="stats">
-        <Stat label="Value" value={<Money value={s.value} />} sub={s.cash.total ? `incl. ${money(s.cash.total)} cash` : undefined} />
-        <Stat label="Return on holdings" value={<Money value={s.unrealised} sign />} tone={s.unrealised >= 0 ? 'good' : 'bad'}
-          sub={`${signedPct(s.unrealisedPct)} on ${money(s.invested)} invested`} />
+        <Stat label="Value" value={<Money value={s.value} />} sub={s.cash.total ? `including ${money(s.cash.total)} cash` : 'all invested'} />
         <Stat label="Money put in" value={<Money value={s.netDeposited} />}
-          sub={`${s.withdrawn ? `${money(s.deposited)} in, ${money(s.withdrawn)} taken out · ` : ''}from ${s.contributionSource === 'trading212' ? 'Trading 212' : 'your bank transfers'}`} />
-        <Stat label="Up or down overall" value={<Money value={s.gainOnDeposits} sign />} tone={s.gainOnDeposits >= 0 ? 'good' : 'bad'}
-          sub={`value vs money put in${s.realised ? ` · ${money(s.realised, { sign: true })} realised on sales` : ''}`} />
+          sub={s.withdrawn ? `${money(s.deposited)} in, ${money(s.withdrawn)} taken out` : `from ${s.contributionSource === 'trading212' ? 'Trading 212' : 'your bank transfers'}`} />
+        <Stat label="Up or down" value={<Money value={s.gainOnDeposits} sign />} tone={s.gainOnDeposits >= 0 ? 'good' : 'bad'}
+          sub={upPct != null ? `${signedPct(upPct)} on what you put in` : 'value against money put in'} />
       </div>
+      {notes.length > 0 && <p className="inv-note"><Icon name="info" size={14} /> {notes.join(' ')}</p>}
 
       <div className="row gap">
         <Segmented value={tab} onChange={(v) => setParams('/investing', { account: params.get('account'), view: v === 'holdings' ? null : v })}
-          options={[{ value: 'holdings', label: 'Holdings' }, { value: 'performance', label: 'Performance' }, { value: 'isa', label: 'ISA allowance' }]} />
+          options={[{ value: 'holdings', label: 'Holdings' }, { value: 'returns', label: 'Returns' }, { value: 'isa', label: 'ISA allowance' }]} />
       </div>
-      {tab === 'performance' && <Performance onOpen={setOpen} />}
+      {tab === 'returns' && <Returns onOpen={setOpen} />}
       {tab === 'isa' && <IsaAllowance />}
-      {tab === 'holdings' && (noHoldings ? (
+      {tab === 'holdings' && (data.holdings.length === 0 ? (
         <Card><Empty icon="trending-up" title="No holdings yet">{data.account.synced ? 'Sync with Trading 212 to pull in your holdings.' : 'This account isn’t synced with Trading 212. Turn syncing on under Accounts to see holdings.'}</Empty></Card>
       ) : (
         <>
-          <div className="inv-grid">
-            <Card title="Where your money is" action={
-              <Segmented value={view} onChange={setView} options={[
-                { value: 'holding', label: 'Holdings' }, { value: 'type', label: 'Type' },
-                ...(data.allocation.byPie ? [{ value: 'pie' as const, label: 'Pie' }] : []),
-                { value: 'currency', label: 'Currency' },
-              ]} />}>
-              <div className="alloc">
-                <Donut items={donutItems} size={190} thickness={24} centre={<><span className="donut-label">Holdings</span><span className="donut-value">{money(s.holdingsValue, { compact: true })}</span></>} />
-                <ul className="alloc-list">
-                  {slices.slice(0, view === 'holding' ? 8 : 12).map((x, i) => (
-                    <li key={x.label}>
-                      <i style={{ background: colourAt(i) }} />
-                      <span className="alloc-name" title={x.name}>{x.label}{x.name && view === 'holding' && <span className="muted small"> {x.name}</span>}</span>
-                      <span className="alloc-pct">{pct(x.share, x.share < 0.1 ? 1 : 0)}</span>
-                    </li>
-                  ))}
-                  {view === 'holding' && slices.length > 8 && (
-                    <li className="muted small"><i style={{ background: 'var(--track)' }} /><span className="alloc-name">{slices.length - 8} more</span>
-                      <span className="alloc-pct">{pct(slices.slice(8).reduce((n, x) => n + x.share, 0), 1)}</span></li>
-                  )}
-                </ul>
-              </div>
-            </Card>
-            <Card title="Value over time">
-              {data.history.length >= 2 ? (
-                <>
-                  <span className="legend"><i className="lg-income" />Value {data.history.some((h) => h.contributed != null) && <><i className="lg-contrib" />Money put in</>}</span>
-                  <ValueLine points={data.history.map((h) => ({ ...h, contributed: h.contributed ?? h.value }))} height={170} />
-                </>
-              ) : <p className="muted">The app saves your value once a day when it syncs, so this chart fills in over the coming days.</p>}
-              {data.history.length > 0 && data.history.length < 14 && <p className="muted small">Started recording on {shortDate(data.history[0].date)}. Fills in a little more each day.</p>}
-              {s.cash.free != null && s.cash.free >= 2500 && <p className="tone-warn small"><Icon name="info" size={14} /> {money(s.cash.free)} is sitting as uninvested cash.</p>}
-            </Card>
-          </div>
-
-          {data.pies.length > 0 && (
-            <div className="pie-grid">
-              {data.pies.map((p) => <PieCard key={p.id} pie={p} onOpen={setOpen} />)}
-            </div>
-          )}
-
-          <Card title="Holdings" pad={false} action={
-            <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort holdings">
-              <option value="value">Biggest first</option><option value="return">Best return first</option><option value="name">A to Z</option>
-            </select>}>
-            <div className="table-wrap">
-              <table className="hold-table">
-                <thead><tr>
-                  <th>Holding</th><th className="num hide-sm">Shares</th><th className="num hide-sm">Avg price</th><th className="num hide-sm">Price</th>
-                  <th className="num">Value</th><th className="num">Return</th><th className="num hide-sm">Weight</th>
-                </tr></thead>
-                <tbody>
-                  {sorted.map((h) => (
-                    <tr key={h.ticker} {...clickableRow(() => setOpen(h.ticker))}>
-                      <td>
-                        <div className="hold-name">
-                          <span className="ticker-badge">{h.symbol.slice(0, 5)}</span>
-                          <div className="stack" style={{ gap: 1, minWidth: 0 }}>
-                            <strong className="ellipsis" title={h.name}>{h.name}</strong>
-                            <span className="muted small">{h.type}{h.pies.map((p) => <span key={p.id} className="tag">{p.name}</span>)}{h.free && <span className="tag">Free shares</span>}</span>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="num hide-sm">{shares(h.quantity)}</td>
-                      <td className="num hide-sm muted">{h.free ? '–' : price(h.averagePrice, h.currency)}</td>
-                      <td className="num hide-sm">{price(h.currentPrice, h.currency)}</td>
-                      <td className="num"><strong>{h.value != null ? money(h.value) : '–'}</strong></td>
-                      <td className="num">
-                        <span className={tone(h.pl)}>{h.pl != null ? money(h.pl, { sign: true }) : '–'}</span>
-                        <div className={`small ${tone(h.pl)}`}>{h.free ? 'free' : signedPct(h.plPct)}</div>
-                      </td>
-                      <td className="num hide-sm"><div className="weight"><span>{pct(h.weight ?? 0, (h.weight ?? 0) < 0.1 ? 1 : 0)}</span><div className="progress"><span style={{ width: `${Math.round((h.weight ?? 0) * 100)}%`, background: 'var(--accent)' }} /></div></div></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="muted small hold-foot">Returns are in pounds and include currency moves. Prices are in each share's own currency (p is pence).</p>
+          <Card title="Value over time">
+            {data.history.length >= 2 ? (
+              <>
+                <span className="legend"><i className="lg-income" />Value {data.history.some((h) => h.contributed != null) && <><i className="lg-contrib" />Money put in</>}</span>
+                <ValueLine points={data.history.map((h) => ({ ...h, contributed: h.contributed ?? h.value }))} height={190} />
+              </>
+            ) : <p className="muted">Coil saves the value once a day when it syncs, so this chart fills in over the coming days.</p>}
           </Card>
-
-          <div className="grid-2-cards">
-              <Card title="Cash">
-                <div className="cash-split">
-                  <div><span className="muted small">Free to invest</span><strong>{money(s.cash.free ?? 0)}</strong></div>
-                  <div><span className="muted small">Waiting in pies</span><strong>{money(s.cash.inPies ?? 0)}</strong></div>
-                  <div><span className="muted small">Reserved for orders</span><strong>{money(s.cash.reserved ?? 0)}</strong></div>
-                </div>
-              </Card>
-              <Card title="Pending orders">
-                {data.pending.length === 0 ? <p className="muted">None. Orders you place in Trading 212 that haven't filled yet show here.</p> : (
-                  <ul className="activity">
-                    {data.pending.map((o: any) => (
-                      <li key={o.id}>
-                        <span className="act-icon act-buy"><Icon name="repeat" size={15} /></span>
-                        <div className="grow"><span>{o.side === 'SELL' ? 'Sell' : 'Buy'} {o.ticker?.split('_')[0]}</span><span className="muted small">{(o.type ?? '').toLowerCase()} order{o.limit_price ? ` at ${o.limit_price}` : ''}{o.quantity ? ` · ${shares(o.quantity)} shares` : ''}</span></div>
-                        {o.value != null && <span>{money(o.value)}</span>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Card>
-          </div>
-            <Card title="Recent activity" pad={false}>
-              <PagedActivity items={data.activity} render={(a, i) => (
-                  <li key={i}>
-                    <span className={`act-icon act-${a.kind}`}><Icon name={ACT_ICON[a.kind] ?? 'transfer'} size={15} /></span>
-                    <div className="grow"><span>{a.title}</span><span className="muted small">{shortDate(a.date)}{a.detail ? ` · ${a.detail}` : ''}</span></div>
-                    {a.amount != null && <span className={a.kind === 'withdrawal' || a.kind === 'fee' ? '' : a.kind === 'deposit' || a.kind === 'dividend' || a.kind === 'interest' ? 'tone-good' : ''}>{money(Math.abs(a.amount))}</span>}
-                  </li>
-                )} />
-            </Card>
-
+          <HoldingsTable holdings={data.holdings} onOpen={setOpen} />
+          {data.pies.length > 0 && <PiesCard pies={data.pies} onOpen={setOpen} />}
+          <Card title="Recent activity" pad={false}>
+            <PagedActivity items={data.activity} render={(a, i) => (
+              <li key={i}>
+                <span className={`act-icon act-${a.kind}`}><Icon name={ACT_ICON[a.kind] ?? 'transfer'} size={15} /></span>
+                <div className="grow"><span>{a.title}</span><span className="muted small">{shortDate(a.date)}{a.detail ? ` · ${a.detail}` : ''}</span></div>
+                {a.amount != null && <span className={a.kind === 'deposit' || a.kind === 'dividend' || a.kind === 'interest' ? 'tone-good' : ''}>{money(Math.abs(a.amount))}</span>}
+              </li>
+            )} />
+          </Card>
         </>
       ))}
       {open && <HoldingModal ticker={open} onClose={() => setOpen(null)} />}
@@ -299,40 +188,87 @@ function TradingAccount({ accountId, onSynced }: { accountId: number; onSynced: 
 
 const ACT_ICON: Record<string, string> = { buy: 'plus', autoinvest: 'repeat', sell: 'cash', deposit: 'download', withdrawal: 'upload', interest: 'percentage', dividend: 'gift', fee: 'alert', transfer: 'transfer' };
 
-function PieCard({ pie, onOpen }: { pie: Pie; onOpen: (t: string) => void }) {
-  const maxDrift = Math.max(0, ...pie.holdings.map((h) => Math.abs(h.drift ?? 0)));
+/** Biggest first: what it is, what it's worth, how it's done, and its share. Click for shares, prices and orders. */
+function HoldingsTable({ holdings, onOpen }: { holdings: Holding[]; onOpen: (t: string) => void }) {
+  const sorted = useMemo(() => [...holdings].sort((a, b) => (b.value ?? 0) - (a.value ?? 0)), [holdings]);
+  const { rows, pager } = usePaged(sorted, 10, String(sorted.length));
   return (
-    <Card title={<span className="row gap"><Icon name="dashboard" size={16} /> {pie.name}</span>} action={pie.resultPct != null && (
-      <Badge tone={(pie.result ?? 0) >= 0 ? 'good' : 'bad'}>{privateLabel((pie.result ?? 0) >= 0, signedPct(pie.resultPct), signedPct(pie.resultPct), signedPct(pie.resultPct))}</Badge>)}>
-      <div className="pie-nums">
-        <div><span className="muted small">Value</span><strong>{money(pie.value ?? 0)}</strong></div>
-        <div><span className="muted small">Put in</span><strong>{money(pie.invested ?? 0)}</strong></div>
-        <div><span className="muted small">Return</span><strong className={tone(pie.result)}>{money(pie.result ?? 0, { sign: true })}</strong></div>
-      </div>
-      {pie.goal != null && pie.goal > 0 && (
-        <div className="pie-goal">
-          <div className="row"><span className="small">Goal {money(pie.goal)}</span><span className="spacer" /><span className="small muted">{pct(pie.goalPct ?? 0)}</span></div>
-          <div className="progress"><span style={{ width: `${Math.round((pie.goalPct ?? 0) * 100)}%`, background: 'var(--accent)' }} /></div>
-        </div>
-      )}
-      {pie.holdings.length > 0 ? (
-        <table className="pie-table">
-          <thead><tr><th>Holding</th><th className="num">Target</th><th className="num">Now</th><th className="num">Return</th></tr></thead>
+    <Card title="Holdings" pad={false} action={<span className="muted small">Click one for its shares, prices and orders</span>}>
+      <div className="table-wrap">
+        <table className="hold-table">
+          <thead><tr><th>Holding</th><th className="num">Value</th><th className="num">Return</th><th className="hide-sm">Share</th></tr></thead>
           <tbody>
-            {pie.holdings.map((h) => (
-              <tr key={h.ticker} {...clickableRow(() => onOpen(h.ticker))}>
-                <td title={h.name}><span className="ticker-badge sm">{h.symbol.slice(0, 5)}</span> <span className="ellipsis">{h.name}</span></td>
-                <td className="num muted">{h.target != null ? pct(h.target) : '–'}</td>
-                <td className="num">{h.current != null ? pct(h.current) : '–'}
-                  {h.drift != null && Math.abs(h.drift) >= 0.02 && <span className={`drift ${h.drift > 0 ? 'over' : 'under'}`} title="Away from target">{h.drift > 0 ? '▲' : '▼'}</span>}</td>
-                <td className={`num ${tone(h.result)}`}>{h.result != null ? money(h.result, { sign: true }) : '–'}</td>
+            {rows.map((h) => (
+              <tr key={h.ticker} {...clickableRow(() => onOpen(h.ticker), `Open ${h.name}`)}>
+                <td>
+                  <div className="hold-name">
+                    <span className="ticker-badge">{h.symbol.slice(0, 5)}</span>
+                    <div className="stack" style={{ gap: 1, minWidth: 0 }}>
+                      <strong className="ellipsis" title={h.name}>{h.name}</strong>
+                      <span className="muted small">{h.pies.length ? h.pies.map((p) => p.name).join(', ') : h.type}{h.free && ' · free shares'}</span>
+                    </div>
+                  </div>
+                </td>
+                <td className="num"><strong>{h.value != null ? money(h.value) : '–'}</strong></td>
+                <td className={`num ${tone(h.pl)}`}>{h.pl != null ? money(h.pl, { sign: true }) : '–'}<div className="small">{h.free ? 'free' : signedPct(h.plPct)}</div></td>
+                <td className="hide-sm"><span className="share-line inv-share"><span style={{ width: `${Math.max(1, Math.round((h.weight ?? 0) * 100))}%`, background: 'var(--nw-investments)' }} /></span><span className="muted small">{pct(h.weight ?? 0, (h.weight ?? 0) < 0.1 ? 1 : 0)}</span></td>
               </tr>
             ))}
           </tbody>
         </table>
-      ) : <p className="muted small">Sync again to see what's in this pie and how close it is to its targets.</p>}
-      {maxDrift >= 0.02 && <p className="muted small">▲▼ more than 2 points away from target. Trading 212 rebalances when you invest or tap “Rebalance”.</p>}
-      {!!pie.cash && pie.cash >= 100 && <p className="muted small">{money(pie.cash)} cash waiting to be invested{pie.dividends ? ` · ${money(pie.dividends)} dividends earned` : ''}</p>}
+      </div>
+      {pager}
+      <p className="muted small hold-foot">Returns are in pounds and include currency moves.</p>
+    </Card>
+  );
+}
+
+/** One row per pie; open one to see each holding against its target. */
+function PiesCard({ pies, onOpen }: { pies: Pie[]; onOpen: (t: string) => void }) {
+  const [shown, setShown] = useState<string | null>(null);
+  return (
+    <Card title="Pies" pad={false}>
+      <div className="table-wrap">
+        <table className="report-table pie-rows">
+          <thead><tr><th>Pie</th><th className="num">Value</th><th className="num">Return</th><th className="hide-sm">Goal</th></tr></thead>
+          <tbody>
+            {pies.map((p) => {
+              const off = p.holdings.filter((h) => h.drift != null && Math.abs(h.drift) >= 0.02).length;
+              const isOpen = shown === p.id;
+              return (
+                <React.Fragment key={p.id}>
+                  <tr className="clickable" aria-expanded={isOpen} {...clickableRow(() => setShown(isOpen ? null : p.id), `${isOpen ? 'Close' : 'Open'} ${p.name}`)}>
+                    <td><span className="row gap nowrap"><Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={14} /><strong>{p.name}</strong></span>
+                      <span className="muted small">{p.holdings.length} holding{p.holdings.length === 1 ? '' : 's'}{off ? ` · ${off} off target` : ''}{p.cash && p.cash >= 100 ? ` · ${money(p.cash)} cash waiting` : ''}</span></td>
+                    <td className="num"><strong>{money(p.value ?? 0)}</strong></td>
+                    <td className={`num ${tone(p.result)}`}>{money(p.result ?? 0, { sign: true })}<div className="small">{signedPct(p.resultPct)}</div></td>
+                    <td className="hide-sm">{p.goal ? <><span className="share-line inv-share"><span style={{ width: `${Math.min(100, Math.round((p.goalPct ?? 0) * 100))}%`, background: 'var(--accent)' }} /></span><span className="muted small">{pct(p.goalPct ?? 0)} of {money(p.goal, { whole: true })}</span></> : <span className="muted small">No goal</span>}</td>
+                  </tr>
+                  {isOpen && (
+                    <tr className="pie-detail"><td colSpan={4}>
+                      {p.holdings.length === 0 ? <p className="muted small">Sync again to see what's in this pie.</p> : (
+                        <table className="pie-table">
+                          <thead><tr><th>Holding</th><th className="num">Target</th><th className="num">Now</th></tr></thead>
+                          <tbody>
+                            {p.holdings.map((h) => (
+                              <tr key={h.ticker} {...clickableRow(() => onOpen(h.ticker), `Open ${h.name}`)}>
+                                <td title={h.name}><span className="ticker-badge sm">{h.symbol.slice(0, 5)}</span> <span className="ellipsis">{h.name}</span></td>
+                                <td className="num muted">{h.target != null ? pct(h.target) : '–'}</td>
+                                <td className="num">{h.current != null ? pct(h.current) : '–'}{h.drift != null && Math.abs(h.drift) >= 0.02 && <span className="tone-warn small"> {h.drift > 0 ? 'over' : 'under'}</span>}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      )}
+                      {off > 0 && <p className="muted small">Over or under means more than 2 points from its target. Trading 212 rebalances when you invest or tap Rebalance.</p>}
+                    </td></tr>
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </Card>
   );
 }
@@ -403,7 +339,7 @@ function HoldingModal({ ticker, onClose }: { ticker: string; onClose: () => void
 }
 
 // ---------------------------------------------------------------------------
-// Performance (7.5)
+// Returns: one sentence, where the money came from, and which pies made it.
 
 interface Perf {
   available: boolean; reason?: string;
@@ -416,87 +352,72 @@ interface Perf {
   pies: { name: string; total: number; value: number; bought: number; count: number; pct: number | null }[];
 }
 
-function Performance({ onOpen }: { onOpen: (t: string) => void }) {
+function Returns({ onOpen }: { onOpen: (t: string) => void }) {
   const { data } = useData<Perf>(() => api.get('/api/investing/performance'), []);
-  const [group, setGroup] = useState<'pie' | 'holding'>('pie');
+  const [shown, setShown] = useState<string | null>(null);
   if (!data) return <div className="loading" />;
   if (!data.available) return <Card><Empty icon="trending-up" title="Not available yet">{data.reason}</Empty></Card>;
   const months = Math.max(1, Math.round(data.days / 30.4));
-  const maxAbs = Math.max(1, ...data.breakdown.parts.map((p) => Math.abs(p.value)), Math.abs(data.breakdown.other));
+  const parts = [...data.breakdown.parts.filter((p) => p.value !== 0 || p.key === 'unrealised'), ...(Math.abs(data.breakdown.other) >= 50 ? [{ key: 'other', label: 'Currency on cash and rounding', value: data.breakdown.other }] : [])];
+  const maxAbs = Math.max(1, ...parts.map((p) => Math.abs(p.value)));
   const maxPie = Math.max(1, ...data.pies.map((p) => Math.abs(p.total)));
-  const maxHolding = Math.max(1, ...data.holdings.map((h) => Math.abs(h.total)));
+  const groupOf = (h: Perf['holdings'][number]) => h.pie ?? (h.open ? 'Not in a pie' : 'Sold');
+  // Biggest contribution first.
+  const pies = [...data.pies].sort((a, b) => b.total - a.total);
   return (
-    <>
-      <div className="stats">
-        <Stat label="Return so far" value={data.periodReturn != null ? signedPct(data.periodReturn) : '–'} tone={(data.periodReturn ?? 0) >= 0 ? 'good' : 'bad'}
-          sub={`since ${shortDate(data.since)} (${months} month${months === 1 ? '' : 's'})`} />
-        <Stat label="A year, at this rate" value={data.annual != null ? signedPct(data.annual) : '–'} tone={(data.annual ?? 0) >= 0 ? 'good' : 'bad'}
-          sub={data.annualReliable ? 'money-weighted annual return' : 'under a year in: treat this as rough'} />
-        <Stat label="Fees and stamp duty" value={<Money value={data.costs.fees} />} sub={data.costs.pctOfBought != null ? `${pct(data.costs.pctOfBought, 2)} of ${money(data.costs.bought)} bought` : undefined} />
-      </div>
-      <p className="muted small">“Return so far” weighs each deposit by how long it's been invested, so money you added last week doesn't drag the figure down or prop it up. A simple value-against-money-in figure would be {data.simpleReturn != null ? signedPct(data.simpleReturn) : '–'}; it understates the swing when most of your money went in recently.</p>
-      <div className="inv-grid">
-        <Card title="Where it came from">
-          <ul className="perf-parts">
-            {[...data.breakdown.parts.filter((p) => p.value !== 0 || p.key === 'unrealised' || p.key === 'realised'), ...(Math.abs(data.breakdown.other) >= 50 ? [{ key: 'other', label: 'Currency on cash and rounding', value: data.breakdown.other }] : [])].map((p) => (
-              <li key={p.key}>
-                <span className="grow">{p.label}</span>
-                <span className="perf-bar"><span className={p.value >= 0 ? 'pos' : 'neg'} style={{ width: `${(Math.abs(p.value) / maxAbs) * 100}%` }} /></span>
-                <strong className={tone(p.value)}>{money(p.value, { sign: true })}</strong>
-              </li>
-            ))}
-            <li className="perf-total"><span className="grow">Total</span><strong className={tone(data.breakdown.total)}>{money(data.breakdown.total, { sign: true })}</strong></li>
-          </ul>
-          <p className="muted small">Fees and stamp duty ({money(data.breakdown.fees)}) are already inside these figures. Currency moves account for {money(data.costs.fxOnHoldings, { sign: true })} of your US shares' return.</p>
-        </Card>
-        <Card title="Money in and out" >
-          <div className="glance">
-            <div><span className="muted small">Deposited</span><strong>{money(data.deposited)}</strong></div>
-            <div><span className="muted small">Withdrawn</span><strong>{money(data.withdrawn)}</strong></div>
-            <div><span className="muted small">Put in, net</span><strong>{money(data.netIn)}</strong></div>
-            <div><span className="muted small">Worth now</span><strong>{money(data.value)}</strong></div>
-          </div>
-          <p className="muted small" style={{ marginTop: 10 }}>Counted from {shortDate(data.since)}. Value as of {shortDate(data.asOf)}.</p>
-        </Card>
-      </div>
-      <Card title="What made the return" pad={false} action={<Segmented value={group} onChange={setGroup} options={[{ value: 'pie', label: 'By pie' }, { value: 'holding', label: 'By holding' }]} />}>
-        {group === 'pie' ? (
-          <table className="report-table">
-            <thead><tr><th>Pie</th><th className="num hide-sm">Bought</th><th className="num hide-sm">Worth now</th><th>Return</th><th className="num">£</th><th className="num">%</th></tr></thead>
-            <tbody>
-              {data.pies.map((p) => (
-                <tr key={p.name}>
-                  <td><strong>{p.name}</strong><span className="muted small"> · {p.count} holding{p.count === 1 ? '' : 's'}</span></td>
-                  <td className="num hide-sm muted">{money(p.bought)}</td>
-                  <td className="num hide-sm">{p.value ? money(p.value) : '–'}</td>
-                  <td><span className="perf-bar"><span className={p.total >= 0 ? 'pos' : 'neg'} style={{ width: `${(Math.abs(p.total) / maxPie) * 100}%` }} /></span></td>
-                  <td className={`num ${tone(p.total)}`}>{money(p.total, { sign: true })}</td>
-                  <td className={`num ${tone(p.total)}`}>{p.pct != null ? signedPct(p.pct) : '–'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <table className="report-table">
-            <thead><tr><th>Holding</th><th className="num hide-sm">Still own</th><th className="num hide-sm">Sold</th><th className="num hide-sm">Dividends</th><th>Return</th><th className="num">£</th><th className="num">%</th></tr></thead>
-            <tbody>
-              {data.holdings.map((h) => (
-                <tr key={h.ticker} className="clickable" {...clickableRow(() => onOpen(h.ticker))}>
-                  <td><span className="row gap nowrap"><span className="ticker-badge sm">{h.symbol.slice(0, 5)}</span><span className="ellipsis" style={{ maxWidth: 200 }} title={h.name}>{h.name}</span>{!h.open && <span className="tag">Sold</span>}</span></td>
-                  <td className={`num hide-sm ${tone(h.unrealised)}`}>{h.open ? money(h.unrealised, { sign: true }) : '–'}</td>
-                  <td className={`num hide-sm ${tone(h.realised)}`}>{h.realised ? money(h.realised, { sign: true }) : '–'}</td>
-                  <td className="num hide-sm">{h.dividends ? money(h.dividends) : '–'}</td>
-                  <td><span className="perf-bar"><span className={h.total >= 0 ? 'pos' : 'neg'} style={{ width: `${(Math.abs(h.total) / maxHolding) * 100}%` }} /></span></td>
-                  <td className={`num ${tone(h.total)}`}>{money(h.total, { sign: true })}</td>
-                  <td className={`num ${tone(h.total)}`}>{h.totalPct != null ? signedPct(h.totalPct) : 'free'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <p className="muted small hold-foot">Return here is what each one has made or lost in pounds: unrealised on what you still own, plus realised on sales, plus dividends. % is against what you paid in total.</p>
+    <div className="stack">
+      <p className="report-lede">
+        {data.periodReturn != null ? <>Your investments are <strong className={data.periodReturn >= 0 ? 'tone-good' : 'tone-bad'}>{data.periodReturn >= 0 ? 'up' : 'down'} {pct(Math.abs(data.periodReturn), 1)}</strong> since {shortDate(data.since)} ({months} month{months === 1 ? '' : 's'})</> : <>Since {shortDate(data.since)}</>}
+        {data.annual != null && <>, about <strong>{signedPct(data.annual)} a year</strong>{data.annualReliable ? '' : ' (rough, as it’s under a year)'}</>}.
+        {' '}This counts how long each pound has been invested, so money added recently doesn't skew it.
+        {data.costs.fees > 0 && <> Fees and stamp duty came to {money(data.costs.fees)}{data.costs.pctOfBought != null ? `, ${pct(data.costs.pctOfBought, 2)} of what you bought` : ''}.</>}
+      </p>
+      <Card title="Where it came from">
+        <ul className="perf-parts">
+          {parts.map((p) => (
+            <li key={p.key}>
+              <span className="grow">{p.label}</span>
+              <span className="perf-bar"><span className={p.value >= 0 ? 'pos' : 'neg'} style={{ width: `${(Math.abs(p.value) / maxAbs) * 100}%` }} /></span>
+              <strong className={tone(p.value)}>{money(p.value, { sign: true })}</strong>
+            </li>
+          ))}
+        </ul>
+        {data.costs.fxOnHoldings !== 0 && <p className="muted small">Currency moves are {money(data.costs.fxOnHoldings, { sign: true })} of your overseas shares' return.</p>}
       </Card>
-    </>
+      <Card title="What made the return" pad={false} action={<span className="muted small">Open a pie to see its holdings</span>}>
+        <div className="table-wrap">
+          <table className="report-table pie-rows">
+            <thead><tr><th>Pie</th><th className="hide-sm">Return</th><th className="num">£</th><th className="num">%</th></tr></thead>
+            <tbody>
+              {pies.map((p) => {
+                const isOpen = shown === p.name;
+                const hs = data.holdings.filter((h) => groupOf(h) === p.name).sort((a, b) => b.total - a.total);
+                return (
+                  <React.Fragment key={p.name}>
+                    <tr className="clickable" aria-expanded={isOpen} {...clickableRow(() => setShown(isOpen ? null : p.name), `${isOpen ? 'Close' : 'Open'} ${p.name}`)}>
+                      <td><span className="row gap nowrap"><Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={14} /><strong>{p.name}</strong></span><span className="muted small">{p.count} holding{p.count === 1 ? '' : 's'} · {money(p.bought)} bought</span></td>
+                      <td className="hide-sm"><span className="perf-bar"><span className={p.total >= 0 ? 'pos' : 'neg'} style={{ width: `${(Math.abs(p.total) / maxPie) * 100}%` }} /></span></td>
+                      <td className={`num ${tone(p.total)}`}>{money(p.total, { sign: true })}</td>
+                      <td className={`num ${tone(p.total)}`}>{p.pct != null ? signedPct(p.pct) : '–'}</td>
+                    </tr>
+                    {isOpen && hs.map((h) => (
+                      <tr key={h.ticker} className="clickable sub-row" {...clickableRow(() => onOpen(h.ticker), `Open ${h.name}`)}>
+                        <td><span className="row gap nowrap"><span className="ticker-badge sm">{h.symbol.slice(0, 5)}</span><span className="ellipsis" title={h.name}>{h.name}</span></span>
+                          {(() => { const bits = [h.open && h.unrealised ? `${money(h.unrealised, { sign: true })} on what you own` : null, h.realised ? `${money(h.realised, { sign: true })} on sales` : null, h.dividends ? `${money(h.dividends)} dividends` : null].filter(Boolean); return bits.length > 1 ? <span className="muted small">{bits.join(' · ')}</span> : null; })()}</td>
+                        <td className="hide-sm" />
+                        <td className={`num ${tone(h.total)}`}>{money(h.total, { sign: true })}</td>
+                        <td className={`num ${tone(h.total)}`}>{h.totalPct != null ? signedPct(h.totalPct) : 'free'}</td>
+                      </tr>
+                    ))}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="muted small hold-foot">Return is what each has made or lost: on what you still own, on sales, and dividends. % is against what you paid.</p>
+      </Card>
+    </div>
   );
 }
 
@@ -518,97 +439,93 @@ interface Isa {
 
 function IsaAllowance() {
   const { data, reload } = useData<Isa>(() => api.get('/api/isa/details'), []);
-  const [all, setAll] = useState(false);
+  const [how, setHow] = useState(false);
   const setEarlier = async (reference: string, on: boolean) => { await api.post('/api/isa/earlier-year', { reference, on }); reload(); };
   const setFlexible = async (accountId: number, on: boolean) => { await api.put('/api/isa/flexible', { accountId, on }); reload(); };
   if (!data) return <div className="loading" />;
   const m = data.matching;
   const share = Math.min(1, data.used / data.allowance);
-  const list = m ? (all ? m.matched : m.matched.slice(0, 8)) : [];
   return (
-    <>
-      <div className="inv-grid">
-        <Card title={`Tax year ${data.taxYear}`} action={<span className="muted small">{shortDate(data.start)} – {shortDate(data.end)}</span>}>
-          <div className="isa-head">
-            <div><span className="muted small">Allowance used</span><strong>{money(data.used)}</strong></div>
-            <div className="right"><span className="muted small">Left to use</span><strong className="tone-good">{money(data.remaining)}</strong></div>
-          </div>
-          <div className="progress isa-progress"><span style={{ width: `${share * 100}%`, background: data.over ? 'var(--bad)' : 'var(--accent)' }} /></div>
-          <div className="row small muted"><span>£0</span><span className="spacer" /><span>{money(data.allowance, { compact: true })}</span></div>
-          {data.over > 0 && <p className="tone-bad small">You've paid in {money(data.over)} more than the allowance. Contact your ISA provider about the excess.</p>}
-          <ul className="isa-facts">
-            {/* Paid in and taken out only add something when they differ from "Allowance used" above. */}
-            {data.paidIn !== data.used && <li><span className="grow">Paid in this tax year</span><strong>{money(data.paidIn)}</strong></li>}
-            {data.notThisYear > 0 && <li><span className="grow">Transferred in from other ISAs (doesn't use allowance)</span><strong>{money(data.notThisYear)}</strong></li>}
-            {data.withdrawn > 0 && <li><span className="grow">Taken out</span><strong>{money(data.withdrawn)}</strong></li>}
-            {data.withdrawn > 0 && <li><span className="grow">Put back since (doesn't use allowance)</span><strong>{money(data.replaced)}</strong></li>}
-            {data.replaceable > 0 && <li className="tone-good"><span className="grow">Can still put back without using allowance</span><strong>{money(data.replaceable)}</strong></li>}
-            <li><span className="grow">Days left in the tax year</span><strong>{data.daysLeft}</strong></li>
-            <li><span className="grow">To use it all, a month from now on</span><strong>{money(data.perMonthToFill)}</strong></li>
-          </ul>
-          {data.accounts.length > 0 && (
-            <ul className="isa-facts isa-accounts">
-              {data.accounts.map((x) => (
-                <li key={x.id}>
-                  <span className="grow">{x.name}
-                    <span className="muted small"> · {x.source === 'trading212' ? 'from Trading 212' : 'from what you recorded'}{x.notThisYear ? ` · ${money(x.notThisYear)} transferred in` : ''}</span>
-                    <label className="check isa-flex" title="In a flexible ISA, money taken out can go back in before 5 April without using allowance. Ask your provider if you're not sure.">
-                      <input type="checkbox" checked={x.flexible} onChange={(e) => setFlexible(x.id, e.target.checked)} /> Flexible ISA
-                    </label>
-                  </span>
-                  {data.accounts.length > 1 && <strong>{money(x.used)}</strong>}
-                </li>
-              ))}
-            </ul>
-          )}
+    <div className="stack">
+      <Card title={`Tax year ${data.taxYear}`} action={<span className="muted small">{shortDate(data.start)} – {shortDate(data.end)} · {data.daysLeft} days left</span>}>
+        <div className="isa-head">
+          <div><span className="muted small">Allowance used</span><strong>{money(data.used)}</strong></div>
+          <div className="right"><span className="muted small">Left to use</span><strong className={data.over ? 'tone-bad' : 'tone-good'}>{money(data.remaining)}</strong></div>
+        </div>
+        <div className="progress isa-progress"><span style={{ width: `${share * 100}%`, background: data.over ? 'var(--bad)' : 'var(--accent)' }} /></div>
+        <div className="row small muted"><span>£0</span><span className="spacer" /><span>{money(data.allowance, { compact: true })}</span></div>
+        {data.over > 0 && <p className="tone-bad small">You've paid in {money(data.over)} more than the allowance. Contact your ISA provider about the excess.</p>}
+        <ul className="isa-facts">
+          {data.remaining > 0 && <li><span className="grow">To use it all, a month from now on</span><strong>{money(data.perMonthToFill)}</strong></li>}
+          {data.notThisYear > 0 && <li><span className="grow">Transferred in from other ISAs (doesn't use allowance)</span><strong>{money(data.notThisYear)}</strong></li>}
+          {data.withdrawn > 0 && <li><span className="grow">Taken out, then {money(data.replaced)} put back</span><strong>{money(data.withdrawn)}</strong></li>}
+          {data.replaceable > 0 && <li className="tone-good"><span className="grow">Can still put back without using allowance</span><strong>{money(data.replaceable)}</strong></li>}
+          {data.accounts.map((x) => (
+            <li key={x.id}>
+              <span className="grow">{x.name}
+                <label className="check isa-flex" title="In a flexible ISA, money taken out can go back in before 5 April without using allowance. Ask your provider if you're not sure.">
+                  <input type="checkbox" checked={x.flexible} onChange={(e) => setFlexible(x.id, e.target.checked)} /> Flexible ISA
+                </label>
+              </span>
+              {data.accounts.length > 1 && <strong>{money(x.used)}</strong>}
+            </li>
+          ))}
+        </ul>
+        <button className="link-btn small" aria-expanded={how} onClick={() => setHow(!how)}>{how ? 'Hide how the allowance works' : 'How the allowance works'}</button>
+        {how && <>
           <p className="muted small">The allowance is shared by all your ISAs. In a flexible ISA, money you take out can go back in before 5 April without using allowance, and deposits after a withdrawal count as putting it back first. In one that isn't flexible, every deposit uses allowance. Growth and dividends never do. Using one entry you update as you pay in? Start a new one from 6 April, so next year's money counts in next year.</p>
-          <p className="muted small" style={{ marginTop: 8 }}>From 6 April 2027 the overall allowance stays £20,000, but under-65s can put at most £12,000 of it into Cash ISAs. Stocks & Shares ISAs aren't affected.</p>
-        </Card>
-        {m && (
-          <Card title="Where the money came from">
-            <ul className="isa-facts">
-              {m.bySource.map((s) => (
-                <li key={s.account}><span className="grow">{s.account}{s.savings && <span className="tag">moved from savings</span>}</span><strong>{money(s.amount)}</strong></li>
-              ))}
-            </ul>
-            {m.fromSavings > 0 && <p className="small">{money(m.fromSavings)} came from your savings rather than your pay, so it was moved, not newly saved. Your savings figures already treat it that way.</p>}
-            {(m.t212Only.length > 0 || m.bankOnly.length > 0) ? (
-              <div className="sub-list">
-                <span className="muted small">Only on one side</span>
-                {m.t212Only.map((x, i) => (
-                  <div key={`t${i}`} className="row small gap wrap"><span className="nowrap">{shortDate(x.date)}</span><span className="grow muted">Trading 212 only: {x.note}</span><strong>{money(x.amount, { sign: true })}</strong>
-                    {x.type === 'TRANSFER' && x.amount > 0 && (
-                      <label className="check earlier-year" title="Money paid into another ISA in earlier tax years doesn't use this year's allowance. It still counts as money put in.">
-                        <input type="checkbox" checked={x.earlierYear} onChange={(e) => setEarlier(x.reference, e.target.checked)} /> From earlier years
-                      </label>
-                    )}
-                  </div>
-                ))}
-                {m.bankOnly.map((x, i) => <div key={`b${i}`} className="row small gap"><span className="nowrap">{shortDate(x.date)}</span><span className="grow muted">Bank only ({x.from ?? '?'}): {x.note}</span><strong>{money(x.amount, { sign: true })}</strong></div>)}
+          <p className="muted small">From 6 April 2027 the overall allowance stays £20,000, but under-65s can put at most £12,000 of it into Cash ISAs. Stocks & Shares ISAs aren't affected.</p>
+        </>}
+      </Card>
+      {m && <Deposits m={m} setEarlier={setEarlier} />}
+    </div>
+  );
+}
+
+/** Where this year's deposits came from, and each one matched to its bank transfer. */
+function Deposits({ m, setEarlier }: { m: NonNullable<Isa['matching']>; setEarlier: (reference: string, on: boolean) => void }) {
+  const { rows, pager } = usePaged(m.matched, 8, String(m.matched.length));
+  const unmatched = m.t212Only.length + m.bankOnly.length;
+  return (
+    <Card title="Deposits this tax year" pad={false} action={<span className="muted small">{m.matched.length} matched to your bank</span>}>
+      <div className="pad isa-sources">
+        <p className="small">
+          From {m.bySource.map((s, i) => <React.Fragment key={s.account}>{i > 0 && (i === m.bySource.length - 1 ? ' and ' : ', ')}<strong>{s.account}</strong> {money(s.amount)}{s.savings && ' (moved from savings, not newly saved)'}</React.Fragment>)}.
+        </p>
+        {unmatched === 0 ? <p className="small tone-good"><Icon name="check" size={14} /> Every deposit matches a bank transfer.</p> : (
+          <div className="sub-list">
+            <span className="muted small">Only on one side</span>
+            {m.t212Only.map((x, i) => (
+              <div key={`t${i}`} className="row small gap wrap"><span className="nowrap">{shortDate(x.date)}</span><span className="grow muted">Trading 212 only: {x.note}</span><strong>{money(x.amount, { sign: true })}</strong>
+                {x.type === 'TRANSFER' && x.amount > 0 && (
+                  <label className="check earlier-year" title="Money paid into another ISA in earlier tax years doesn't use this year's allowance. It still counts as money put in.">
+                    <input type="checkbox" checked={x.earlierYear} onChange={(e) => setEarlier(x.reference, e.target.checked)} /> From earlier years
+                  </label>
+                )}
               </div>
-            ) : <p className="small tone-good"><Icon name="check" size={14} /> Every deposit matches a bank transfer.</p>}
-          </Card>
+            ))}
+            {m.bankOnly.map((x, i) => <div key={`b${i}`} className="row small gap"><span className="nowrap">{shortDate(x.date)}</span><span className="grow muted">Bank only ({x.from ?? '?'}): {x.note}</span><strong>{money(x.amount, { sign: true })}</strong></div>)}
+          </div>
         )}
       </div>
-      {m && (
-        <Card title="Deposits matched to your bank" className="isa-match" pad={false} action={<span className="muted small">{m.matched.length} matched</span>}>
+      {m.matched.length > 0 && <>
+        <div className="table-wrap">
           <table className="report-table">
-            <thead><tr><th>Trading 212</th><th className="hide-sm">Bank</th><th>From</th><th className="num">Amount</th></tr></thead>
+            <thead><tr><th>Date</th><th>From</th><th className="num">Amount</th></tr></thead>
             <tbody>
-              {list.map((x, i) => (
+              {rows.map((x, i) => (
                 <tr key={i}>
-                  <td className="nowrap">{shortDate(x.date)}{x.amount < 0 && <span className="tag">withdrawal</span>}</td>
-                  <td className="nowrap hide-sm muted">{shortDate(x.bankDate)}{x.lagDays !== 0 && <span className="small"> ({Math.abs(x.lagDays)} day{Math.abs(x.lagDays) === 1 ? '' : 's'} {x.lagDays < 0 ? 'later' : 'earlier'})</span>}</td>
+                  <td className="nowrap">{shortDate(x.date)}{x.amount < 0 && <span className="tag">withdrawal</span>}{x.lagDays !== 0 && <span className="muted small"> · bank {Math.abs(x.lagDays)} day{Math.abs(x.lagDays) === 1 ? '' : 's'} {x.lagDays < 0 ? 'later' : 'earlier'}</span>}</td>
                   <td><span className="ellipsis" title={x.from ?? undefined}>{x.from ?? '–'}</span>{x.fromSavings && <span className="tag">from savings</span>}</td>
-                  <td className={`num ${x.amount < 0 ? '' : ''}`}>{money(x.amount, { sign: x.amount < 0 })}</td>
+                  <td className="num">{money(x.amount, { sign: x.amount < 0 })}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {m.matched.length > 8 && <div className="pager"><button className="link-btn" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${m.matched.length}`}</button></div>}
-        </Card>
-      )}
-    </>
+        </div>
+        {pager}
+      </>}
+    </Card>
   );
 }
 
@@ -666,7 +583,7 @@ function ManualAccount({ a, onChange }: { a: InvAccount; onChange: () => void })
       <div className="stats">
         <Stat label="Value" value={<Money value={a.value} />} sub={a.valueDate ? `on ${shortDate(a.valueDate)}` : 'Update it when you check the app'} />
         <Stat label="Money put in" value={<Money value={a.putIn} />} sub={data ? `${data.entries.length} payment${data.entries.length === 1 ? '' : 's'} recorded` : undefined} />
-        <Stat label="Up or down overall" value={<Money value={a.growth} sign />} tone={a.growth >= 0 ? 'good' : 'bad'} sub="value vs money put in" />
+        <Stat label="Up or down" value={<Money value={a.growth} sign />} tone={a.growth >= 0 ? 'good' : 'bad'} sub="value vs money put in" />
       </div>
 
       {a.wrapper === 'isa' && (
