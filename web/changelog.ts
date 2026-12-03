@@ -3,6 +3,18 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.4",
+    "date": "2026-12-03",
+    "changes": [
+      "Can I afford it?: a plain answer for each way to pay (Yes, With savings, or Not yet), worked out from your current account day by day",
+      "With savings tells you how much to move, from which goal or savings, and by when; Not yet says what would make it work, such as the date you could pay outright",
+      "Money in goals (finished ones too) and your emergency fund is never treated as spare, and a goal named after the purchase is used first",
+      "If your account would run short even without the purchase, one note says so instead of every answer blaming the purchase",
+      "Simpler page: a one-row form, a Ways to pay table with the best one marked, a day-by-day chart, and How this is worked out tucked away, with Keep at least to set the lowest your account should go",
+      "Charts: the last date on the axis no longer overlaps the one before it on phones"
+    ]
+  },
+  {
     "version": "1.21.3",
     "date": "2026-12-03",
     "changes": [
