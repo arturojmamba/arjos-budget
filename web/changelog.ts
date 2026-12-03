@@ -3,6 +3,18 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.5",
+    "date": "2026-12-03",
+    "changes": [
+      "Import: Santander CSVs (the Midata download from Online Banking) are recognised on their own, including £ amounts and the overdraft-limit line at the end",
+      "Import: a single Debit/Credit column from any bank is read as money in and out, and files saved in older encodings no longer lose their £ amounts",
+      "Back link: open an account, category or list from another page and a link above the title takes you back to where you were",
+      "Reports: four tabs (Spending, Money in and out, Net worth, Year in review) and one period picker instead of nine screens; budget history moved to Budgets",
+      "Investing: one headline per account (value, money put in, up or down) with simpler Holdings, Returns and ISA allowance tabs",
+      "Goals: simpler cards, Mark as finished for reached goals, a four-field New goal form with the rest tucked away, and Add money with one-tap amounts"
+    ]
+  },
+  {
     "version": "1.21.4",
     "date": "2026-12-03",
     "changes": [
