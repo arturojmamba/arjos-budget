@@ -1870,5 +1870,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 
 /* When the plan card beside it is taller, the spending line sits at the bottom so both cards end level. */
 .spend-card { display: flex; flex-direction: column; }
-.spend-card > .spark-wrap { margin-top: auto; }
+/* Beside a taller card, the month's spending line takes the spare height instead of leaving a gap (Line-Up Rule). */
+.spend-card > .spark-wrap { flex: 1 0 auto; }
+.spend-card > .spark-wrap > .spark { flex: 1 0 88px; }
 .modal:focus { outline: none; }

@@ -9,7 +9,6 @@ import { PaydayCard } from './Payday.tsx';
 import { amountsHidden as amountsHiddenNow } from '../format.ts';
 import { PlanBreakdown } from './Bills.tsx';
 import type { BudgetList } from './Budgets.tsx';
-import { Badge } from '../components/ui.tsx';
 import { TxnRow } from './Transactions.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { navigate } from '../router.ts';
@@ -59,8 +58,9 @@ export function Overview({ month }: { month: string }) {
           <Icon name="chevron-right" size={16} />
         </button>
       )}
-      <PaydayCard />
-      <HealthBanner />
+      {/* Before there's any data the welcome is the one next step; payday is only about this month. */}
+      {hasData && isCurrent && <PaydayCard />}
+      {hasData && <HealthBanner />}
 
       <div ref={statsRef} className={`stats ${heroOn ? 'stats-hero' : ''} on-navy band-stats`}>
         {heroOn && cycle && <FreeHero s={s} plan={plan} cycle={cycle} />}
@@ -73,9 +73,9 @@ export function Overview({ month }: { month: string }) {
           <Stat label={privateLabel(plan.freeToSpend >= 0, 'Free to spend', 'Over budget', 'After bills and spending')} value={<Money value={Math.abs(plan.freeToSpend)} />} tone={plan.freeToSpend >= 0 ? 'good' : 'bad'}
             sub={`After ${money(plan.committed, { compact: true })} of bills and savings`} />
         ) : (
-          <Stat label={privateLabel(left >= 0, 'Left over', 'Overspent', 'Income minus spending')} value={<Money value={Math.abs(left)} />} tone={left >= 0 ? 'good' : 'bad'} sub={`Savings rate ${pct(s.savingsRate)}`} />
+          <Stat label={privateLabel(left >= 0, 'Left over', 'Overspent', 'Income minus spending')} value={<Money value={Math.abs(left)} />} tone={left > 0 ? 'good' : left < 0 ? 'bad' : undefined} sub={`Savings rate ${pct(s.savingsRate)}`} />
         )}
-        <Stat label="Net worth" value={<Money value={s.netWorth} />} sub={<span>{s.netWorthChange >= 0 ? 'Up' : 'Down'} {money(Math.abs(s.netWorthChange), { compact: true })} on last month</span>} />
+        <Stat label="Net worth" value={<Money value={s.netWorth} />} sub={s.netWorthChange === 0 ? 'Same as last month' : <span>{s.netWorthChange > 0 ? 'Up' : 'Down'} {money(Math.abs(s.netWorthChange), { compact: true })} on last month</span>} />
       </div>
 
       {/* Row 1: where the money went | this month's plan */}
@@ -144,7 +144,7 @@ export function Overview({ month }: { month: string }) {
             : <Empty icon="trending-up" title="Nothing to compare yet">Import a few months of statements to see income against spending.</Empty>}
         </Card>
         <Card title="Recent transactions" pad={false} action={<button className="link-btn" onClick={() => navigate('/transactions')}>See all</button>}>
-          {s.recent.length === 0 ? <Empty icon="list" title="No transactions yet" /> : (
+          {s.recent.length === 0 ? <Empty icon="list" title="No transactions yet">Your latest payments show here once you import a statement.</Empty> : (
             <ul className="txn-list compact">{s.recent.map((t) => <TxnRow key={t.id} t={t} showDate />)}</ul>
           )}
         </Card>
@@ -187,7 +187,7 @@ function MoneyAndDebt({ s }: { s: Summary }) {
           <header>
             <span className="field-label">{g.title}</span>
             {isDebt
-              ? <button className="money-group-link" onClick={() => navigate('/debts')} title="See debts"><Money value={-total} className="strong tone-bad" /></button>
+              ? <button className="money-group-link" onClick={() => navigate('/debts')} title="See debts"><Money value={-total} className={`strong ${total < 0 ? 'tone-bad' : ''}`} /></button>
               : <Money value={total} className="strong" />}
           </header>
           {list.length === 0 ? <p className="muted small">None yet</p> : (
@@ -261,7 +261,7 @@ function SpendingByCategory({ s, month }: { s: Summary; month: string }) {
   return (
     <Card className="spend-card" title="Spending by category">
       {!view ? <div className="loading" /> : cats.length === 0 ? (
-        <Empty icon="shopping-bag" title={`No spending recorded in ${monthLabel(m)}`} />
+        <Empty icon="shopping-bag" title={`No spending recorded in ${monthLabel(m)}`}>Import a statement or add a transaction, and it's split by category here.</Empty>
       ) : (
         <>
           <div className="cat-breakdown">
