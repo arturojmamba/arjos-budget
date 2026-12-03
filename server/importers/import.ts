@@ -5,12 +5,10 @@ import { isIsoDate } from '../dates.ts';
 import { createTransaction, isLiability, normaliseMerchant, attachImport, movePosting, makeTransfer, undoImportBatch, type Kind } from '../ledger.ts';
 import { parseStatement } from './csv.ts';
 import { PRESETS, applyMapping, detectPreset, findHeaderRow, guessMapping, type Mapping, type RawRow } from './presets.ts';
-import { loadRules, suggest } from './categorise.ts';
-import { smartCategory } from './smart.ts';
 import { lateArrivals } from '../debts.ts';
-import { guessPayback, linkPayback } from '../owed.ts';
+import { linkPayback } from '../owed.ts';
 import { autoMatch } from '../recurring.ts';
-import { matchStatement, looksLikeTransferWords, TOTAL_ON_ACCOUNT, type MatchType, type StatementRow } from './classify.ts';
+import { classifyStatement, TOTAL_ON_ACCOUNT, type MatchType, type RowSuggestion, type StatementRow } from './classify.ts';
 
 export type RowStatus = 'new' | 'duplicate' | 'possible_duplicate' | 'transfer_match' | 'error';
 export type RowAction = 'create' | 'skip' | 'link' | 'merge_transfer' | 'move';
@@ -33,11 +31,9 @@ export interface PreviewRow {
   kind: Kind;
   categoryId: number | null;
   transferAccountId: number | null;
-  suggestionSource: 'rule' | 'history' | 'smart' | 'match' | 'none';
-  /** For smart suggestions: the word that matched (e.g. "mcdonald"). */
-  smartMatch?: string;
-  /** Money in that looks like someone paying back their share of a payment. */
-  paysBack?: { owedId: number; name: string; forDescription: string; forDate: string };
+  suggestionSource: RowSuggestion['source'];
+  smartMatch?: RowSuggestion['smartMatch'];
+  paysBack?: RowSuggestion['paysBack'];
 }
 
 /** How each kind of match shows in the preview, and what Import does with it by default. */
@@ -98,16 +94,14 @@ export function previewImport(db: DB, input: PreviewInput): PreviewResult {
     throw new ValidationError(e.message);
   }
 
-  const rules = loadRules(db);
-  const otherAccounts = db.prepare('SELECT id, name, type, institution FROM accounts WHERE id != ? AND archived = 0').all(input.accountId) as any[];
   const occurrences = new Map<string, number>();
   const rows: PreviewRow[] = [];
-  // Each row's fingerprint, then what it matches in the ledger.
+  // Each row's fingerprint, then what it is: in the ledger already, or new and how to record it.
   const hashes = new Map<number, string>();
   for (const r of raw) if (!r.error && r.date !== null && r.amount !== null) hashes.set(r.index, rowHash(input.accountId, r, occurrences));
   const statement: StatementRow[] = raw.filter((r) => hashes.has(r.index))
     .map((r) => ({ index: r.index, date: r.date!, amount: r.amount!, description: r.description, bankDescription: r.bankDescription, hash: hashes.get(r.index)! }));
-  const matches = matchStatement(db, input.accountId, statement);
+  const decisions = classifyStatement(db, input.accountId, statement);
   let i = 0;
 
   for (const r of raw) {
@@ -124,47 +118,14 @@ export function previewImport(db: DB, input: PreviewInput): PreviewResult {
       continue;
     }
     const hash = hashes.get(r.index)!;
-
-    const m = matches[i++];
+    const { match: m, suggestion: s } = decisions[i++];
     if (m) {
       const match = { transactionId: m.transactionId, postingId: m.postingId, date: m.date, description: m.description, accountName: m.accountName, ...(m.fromAccountName ? { fromAccountName: m.fromAccountName } : {}) };
       const as = MATCHED_AS[m.type];
       rows.push({ ...base, hash, status: as.status, action: as.action, kind: m.kind ?? as.kind, categoryId: null, transferAccountId: null, suggestionSource: as.source, match });
-      continue;
-    }
-    const sugg = suggest(db, rules, input.accountId, r.description, r.amount, r.date);
-
-    // Not in the ledger: a new transaction.
-    let { kind, categoryId, transferAccountId, source } = { ...sugg, source: sugg.source as PreviewRow['suggestionSource'] };
-    // (A transfer with no account means past payments went to more than one account: ask, don't guess.)
-    if (source === 'none' && !(kind === 'transfer' && transferAccountId == null)) {
-      const hinted = transferHint(r.description, r.amount, account, otherAccounts);
-      if (hinted !== undefined) {
-        kind = 'transfer';
-        transferAccountId = hinted;
-      }
-    }
-    // No rule, no history, not a transfer: a well-known merchant or tell-tale word.
-    let smartMatch: string | undefined;
-    if (source === 'none' && kind !== 'transfer' && !categoryId) {
-      const smart = smartCategory(db, sugg.description, r.amount);
-      if (smart) { kind = smart.kind; categoryId = smart.categoryId; source = 'smart'; smartMatch = smart.matched; }
-    }
-    rows.push({
-      ...base, description: sugg.description, hash, status: 'new', action: 'create', kind, categoryId, transferAccountId, suggestionSource: source, smartMatch,
-    });
-  }
-
-  // Money in from someone who owes you their share of a payment (their name in it, no more than
-  // they still owe). Oldest first, so a part payment doesn't take what an earlier, fuller one pays.
-  if (!isLiability(account.type)) {
-    const taken = new Map<number, number>();
-    const incoming = rows.filter((r) => r.action === 'create' && r.kind !== 'transfer' && r.amount! > 0).sort((x, y) => x.date!.localeCompare(y.date!) || x.index - y.index);
-    for (const r of incoming) {
-      const back = guessPayback(db, `${r.description} ${r.bankDescription}`, r.amount!, r.date!, account.id, taken);
-      if (!back) continue;
-      Object.assign(r, { kind: 'expense', categoryId: back.categoryId, suggestionSource: 'match', smartMatch: undefined,
-        paysBack: { owedId: back.owedId, name: back.name, forDescription: back.forDescription, forDate: back.forDate } });
+    } else {
+      rows.push({ ...base, description: s.description, hash, status: 'new', action: 'create', kind: s.kind, categoryId: s.categoryId, transferAccountId: s.transferAccountId,
+        suggestionSource: s.source, smartMatch: s.smartMatch, paysBack: s.paysBack });
     }
   }
 
@@ -206,22 +167,6 @@ function latestBalance(rows: (RawRow & { date: string })[]): { date: string; bal
   // Banks export newest-first or oldest-first; the newest row's balance is the end-of-day balance.
   const newest = first.date > last.date ? first : first.date < last.date ? last : first;
   return { date: newest.date, balance: newest.balance! };
-}
-
-function transferHint(description: string, amount: number, account: any, others: any[]): number | null | undefined {
-  const d = description.toLowerCase();
-  // Money arriving on a card is almost always a repayment from one of your accounts.
-  if (isLiability(account.type) && amount > 0 && looksLikeTransferWords(description)) return null;
-  for (const o of others) {
-    const words = [o.institution, o.name].filter(Boolean).map((s: string) => s.toLowerCase());
-    if (o.institution?.toLowerCase().includes('american express')) words.push('amex', 'american exp');
-    if (o.institution?.toLowerCase().includes('trading 212')) words.push('trading212', 'trading 212');
-    const savingsLike = ['savings', 'investment', 'pot'].includes(o.type) && amount < 0;
-    if (words.some((w: string) => w.length >= 4 && d.includes(w)) && (isLiability(o.type) || savingsLike || looksLikeTransferWords(description))) {
-      return o.id;
-    }
-  }
-  return undefined;
 }
 
 /** A rule pattern that survives store numbers and references: "TESCO STORES 3297" → "tesco stores". */

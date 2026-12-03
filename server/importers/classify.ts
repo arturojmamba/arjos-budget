@@ -1,6 +1,7 @@
 /**
  * Classifies a bank statement against the ledger: for each row, whether it's already there
- * (imported, entered by hand, filed to another card, or the other side of a transfer) and which entry.
+ * (imported, entered by hand, filed to another card, or the other side of a transfer) and which entry,
+ * and for a row that isn't, how to record it.
  *
  * It works on a whole statement because rows compete for entries: two identical rows can't both
  * link to one hand-entered payment, and an exact fingerprint beats a loose match. See docs/specs/import-classify.md.
@@ -8,7 +9,9 @@
 import { type DB } from '../db.ts';
 import { addDays, daysBetween } from '../dates.ts';
 import { isLiability, type Kind } from '../ledger.ts';
-import { loadRules, suggest } from './categorise.ts';
+import { loadRules, suggest, type Suggestion as RuleOrHistory } from './categorise.ts';
+import { smartCategory } from './smart.ts';
+import { guessPayback } from '../owed.ts';
 
 /** A transaction's total on one account: a split purchase is one bank row however many categories it's in. */
 export const TOTAL_ON_ACCOUNT = '(SELECT SUM(p2.amount) FROM postings p2 WHERE p2.transaction_id = t.id AND p2.account_id = p.account_id)';
@@ -54,13 +57,90 @@ export interface Match {
 
 interface Account { id: number; name: string; type: string }
 
-/** One result per row, in the same order: what it matches in the ledger, or null for a new transaction. */
-export function matchStatement(db: DB, accountId: number, rows: StatementRow[]): (Match | null)[] {
+/** How to record a row that isn't in the ledger yet. */
+export interface RowSuggestion {
+  kind: Kind;
+  categoryId: number | null;
+  transferAccountId: number | null;
+  /** The description to use: a rule can rename it. */
+  description: string;
+  /** Where the suggestion came from; 'match' is a pay-back. */
+  source: 'rule' | 'history' | 'smart' | 'match' | 'none';
+  /** For smart suggestions: the word that matched (e.g. "mcdonald"). */
+  smartMatch?: string;
+  /** Money in that looks like someone paying back their share of a payment. */
+  paysBack?: { owedId: number; name: string; forDescription: string; forDate: string };
+}
+
+/** Each row is either in the ledger already (and which entry), or new (and how to record it). */
+export type Decision = { match: Match; suggestion?: undefined } | { match: null; suggestion: RowSuggestion };
+
+/**
+ * The whole classification, one decision per row in the same order. A row that matches the ledger
+ * gets no suggestion. For the rest, in order of strength:
+ *   1. a rule you made, 2. how you recorded the same merchant before, 3. the name of one of your
+ *   accounts in it (a transfer), 4. a well-known merchant or tell-tale word.
+ * Money in that fits what someone owes you is their pay-back, whatever 1–4 said.
+ */
+export function classifyStatement(db: DB, accountId: number, rows: StatementRow[]): Decision[] {
+  const account = accountFor(db, accountId);
+  const rules = loadRules(db);
+  const ruleOrHistory = new Map<StatementRow, RuleOrHistory>();
+  const firstGuess = (r: StatementRow) => {
+    if (!ruleOrHistory.has(r)) ruleOrHistory.set(r, suggest(db, rules, accountId, r.description, r.amount, r.date));
+    return ruleOrHistory.get(r)!;
+  };
+  const matches = findMatches(db, account, rows, (r) => firstGuess(r).kind);
+  const others = db.prepare('SELECT id, name, type, institution FROM accounts WHERE id != ? AND archived = 0').all(accountId) as unknown as OtherAccount[];
+
+  const decisions = rows.map((r, i): Decision => {
+    const match = matches[i];
+    if (match) return { match };
+    const guess = firstGuess(r);
+    let { kind, categoryId, transferAccountId } = guess;
+    let source: RowSuggestion['source'] = guess.source;
+    // (A transfer with no account means past payments went to more than one account: ask, don't guess.)
+    if (source === 'none' && !(kind === 'transfer' && transferAccountId == null)) {
+      const hinted = transferHint(r.description, r.amount, account, others);
+      if (hinted !== undefined) { kind = 'transfer'; transferAccountId = hinted; }
+    }
+    let smartMatch: string | undefined;
+    if (source === 'none' && kind !== 'transfer' && !categoryId) {
+      const smart = smartCategory(db, guess.description, r.amount);
+      if (smart) { kind = smart.kind; categoryId = smart.categoryId; source = 'smart'; smartMatch = smart.matched; }
+    }
+    return { match: null, suggestion: { kind, categoryId, transferAccountId, description: guess.description, source, smartMatch } };
+  });
+
+  // Pay-backs: their name in it, no more than they still owe. Oldest first, so a part payment
+  // doesn't take what an earlier, fuller one pays. Not on a card: money in there is a repayment or refund.
+  if (!isLiability(account.type)) {
+    const owedTaken = new Map<number, number>();
+    const incoming = rows.map((r, i) => ({ r, d: decisions[i] }))
+      .filter(({ r, d }) => d.suggestion && d.suggestion.kind !== 'transfer' && r.amount > 0)
+      .sort((x, y) => x.r.date.localeCompare(y.r.date) || x.r.index - y.r.index);
+    for (const { r, d } of incoming) {
+      const s = d.suggestion!;
+      const back = guessPayback(db, `${s.description} ${r.bankDescription}`, r.amount, r.date, accountId, owedTaken);
+      if (!back) continue;
+      Object.assign(s, { kind: 'expense', categoryId: back.categoryId, transferAccountId: null, source: 'match', smartMatch: undefined,
+        paysBack: { owedId: back.owedId, name: back.name, forDescription: back.forDescription, forDate: back.forDate } });
+    }
+  }
+  return decisions;
+}
+
+function accountFor(db: DB, accountId: number): Account {
   const account = db.prepare('SELECT id, name, type FROM accounts WHERE id = ?').get(accountId) as unknown as Account | undefined;
   if (!account) throw new Error(`No account ${accountId}`);
+  return account;
+}
+
+/** `suggestedKind` is only asked for rows that might be the other side of a transfer. */
+function findMatches(db: DB, account: Account, rows: StatementRow[], suggestedKind: (r: StatementRow) => Kind): (Match | null)[] {
+  const accountId = account.id;
   const fileHashes = new Set(rows.map((r) => r.hash));
   const taken = new Set<number>();
-  const rules = loadRules(db);
   const free = <T extends { posting_id: number }>(list: T[], ok: (x: T) => boolean = () => true) => {
     const x = list.find((c) => !taken.has(c.posting_id) && ok(c));
     if (x) taken.add(x.posting_id);
@@ -114,8 +194,8 @@ export function matchStatement(db: DB, accountId: number, rows: StatementRow[]):
     }
 
     // E.g. the card's "PAYMENT RECEIVED" ↔ the current account's card-payment debit.
-    const kind = suggest(db, rules, accountId, r.description, r.amount, r.date).kind;
-    const other = free(oneSided.all(accountId, -r.amount, from, to, r.date) as any[], (x) => looksLikeTransfer(r, kind, account, x));
+    const candidates = oneSided.all(accountId, -r.amount, from, to, r.date) as any[];
+    const other = candidates.length ? free(candidates, (x) => looksLikeTransfer(r, suggestedKind(r), account, x)) : undefined;
     if (other) return at(other, 'transfer_side', other.account_name);
     return null;
   });
@@ -133,5 +213,21 @@ function looksLikeTransfer(r: StatementRow, suggestedKind: Kind, account: Accoun
   return Math.abs(daysBetween(r.date, other.date)) <= 1;
 }
 
-/** Wording that says money moved between your own accounts. */
-export const looksLikeTransferWords = (s: string) => TRANSFER_WORDS.test(s);
+interface OtherAccount { id: number; name: string; type: string; institution: string | null }
+
+/** One of your other accounts named in the description: the account a transfer is with (null: one of them, can't tell which). */
+function transferHint(description: string, amount: number, account: Account, others: OtherAccount[]): number | null | undefined {
+  const d = description.toLowerCase();
+  // Money arriving on a card is almost always a repayment from one of your accounts.
+  if (isLiability(account.type) && amount > 0 && TRANSFER_WORDS.test(description)) return null;
+  for (const o of others) {
+    const words = [o.institution, o.name].filter(Boolean).map((s) => s!.toLowerCase());
+    if (o.institution?.toLowerCase().includes('american express')) words.push('amex', 'american exp');
+    if (o.institution?.toLowerCase().includes('trading 212')) words.push('trading212', 'trading 212');
+    const savingsLike = ['savings', 'investment', 'pot'].includes(o.type) && amount < 0;
+    if (words.some((w) => w.length >= 4 && d.includes(w)) && (isLiability(o.type) || savingsLike || TRANSFER_WORDS.test(description))) {
+      return o.id;
+    }
+  }
+  return undefined;
+}

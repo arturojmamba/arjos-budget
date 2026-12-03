@@ -2,7 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { testDb } from './fixtures.ts';
 import { createTransaction } from '../server/ledger.ts';
-import { matchStatement, type StatementRow } from '../server/importers/classify.ts';
+import { classifyStatement, type StatementRow } from '../server/importers/classify.ts';
+import { setOwed } from '../server/owed.ts';
+
+/** What each row matches in the ledger (null: new). */
+const matchStatement = (...a: Parameters<typeof classifyStatement>) => classifyStatement(...a).map((d) => d.match);
 
 /** A small ledger and a few statement rows: no CSV needed. */
 function setup() {
@@ -87,4 +91,65 @@ test('the other side of a transfer recorded on another account is matched', () =
 test('a row with nothing like it in the ledger is new', () => {
   const { db, acc, row } = setup();
   assert.deepEqual(matchStatement(db, acc('Northbank Current'), [row('2026-11-02', -999)]), [null]);
+});
+
+// What a new row is suggested as, in order of strength: rule, history, an account named in it, smart guess; a pay-back beats them all.
+
+test('a rule you made beats how the merchant was recorded before', () => {
+  const { db, acc, cat, spend, row } = setup();
+  const current = acc('Northbank Current');
+  spend(current, '2026-09-01', 'MCDONALDS', -450); // filed to Groceries
+  db.prepare("INSERT INTO rules(pattern, match_type, category_id) VALUES ('mcdonalds', 'contains', ?)").run(cat('Subscriptions'));
+  const [d] = classifyStatement(db, current, [row('2026-11-02', -799, 'MCDONALDS')]);
+  assert.equal(d.suggestion?.source, 'rule');
+  assert.equal(d.suggestion?.categoryId, cat('Subscriptions'));
+});
+
+test('how the merchant was recorded before beats a smart guess', () => {
+  const { db, acc, cat, spend, row } = setup();
+  const current = acc('Northbank Current');
+  spend(current, '2026-09-01', 'MCDONALDS', -450);
+  const [d] = classifyStatement(db, current, [row('2026-11-02', -799, 'MCDONALDS')]);
+  assert.equal(d.suggestion?.source, 'history');
+  assert.equal(d.suggestion?.categoryId, cat('Groceries'));
+});
+
+test('one of your accounts named in it makes a transfer; a smart guess is only used when nothing else said anything', () => {
+  const { db, acc, cat, row } = setup();
+  const current = acc('Northbank Current');
+  const [toSavings, burger, unknown] = classifyStatement(db, current,
+    [row('2026-11-02', -5000, 'TFR TO HARBOUR SAVINGS'), row('2026-11-02', -799, 'MCDONALDS 1234'), row('2026-11-02', -1234, 'ZQX LTD')]);
+  assert.equal(toSavings.suggestion?.kind, 'transfer');
+  assert.equal(toSavings.suggestion?.transferAccountId, acc('Harbour Savings'));
+  assert.equal(burger.suggestion?.source, 'smart');
+  assert.equal(burger.suggestion?.categoryId, cat('Eating Out'));
+  assert.equal(burger.suggestion?.smartMatch, 'mcdonalds');
+  assert.deepEqual(unknown.suggestion, { kind: 'expense', categoryId: null, transferAccountId: null, description: 'ZQX LTD', source: 'none', smartMatch: undefined });
+});
+
+test("a pay-back beats a rule, and the oldest row gets it", () => {
+  const { db, acc, cat, spend, row } = setup();
+  const current = acc('Northbank Current');
+  const meal = spend(current, '2026-10-28', 'Pizza place', -6000);
+  setOwed(db, meal, [{ name: 'Sam', amount: 2000 }]);
+  db.prepare("INSERT INTO rules(pattern, match_type, category_id) VALUES ('sam taylor', 'contains', ?)").run(cat('Subscriptions'));
+  const [later, earlier] = classifyStatement(db, current, [row('2026-11-04', 2000, 'FROM SAM TAYLOR'), row('2026-11-03', 2000, 'FROM SAM TAYLOR')]);
+  assert.equal(earlier.suggestion?.paysBack?.name, 'Sam');
+  assert.equal(earlier.suggestion?.source, 'match');
+  assert.equal(earlier.suggestion?.categoryId, cat('Groceries'), "the original payment's category");
+  assert.equal(later.suggestion?.paysBack, undefined, 'nothing left owed');
+  assert.equal(later.suggestion?.source, 'rule');
+});
+
+test('money in on a card is never a pay-back, and a row in the ledger gets no suggestion', () => {
+  const { db, acc, spend, row } = setup();
+  const current = acc('Northbank Current'), card = acc('Crest Card 1');
+  const meal = spend(current, '2026-10-28', 'Pizza place', -6000);
+  setOwed(db, meal, [{ name: 'Sam', amount: 2000 }]);
+  const [onCard] = classifyStatement(db, card, [row('2026-11-03', 2000, 'FROM SAM TAYLOR')]);
+  assert.equal(onCard.suggestion?.paysBack, undefined);
+  spend(current, '2026-11-02', 'Shop', -1500, 'abc');
+  const [known] = classifyStatement(db, current, [row('2026-11-02', -1500, 'SHOP', 'abc')]);
+  assert.equal(known.match?.type, 'already');
+  assert.equal(known.suggestion, undefined);
 });

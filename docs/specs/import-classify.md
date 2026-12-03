@@ -1,6 +1,6 @@
 # One module that classifies a statement against the ledger
 
-Status: agreed, 2026-12-03. Step 1 done.
+Status: agreed, 2026-12-03. Steps 1 and 2 done.
 
 ## Why
 
@@ -31,7 +31,7 @@ When you import a statement, each row is checked against what's already in the l
    - an exact fingerprint beating a loose match.
 
    A before/after preview diff on the demo data shows no change. (Done: `server/importers/classify.ts`, `tests/import-classify.test.ts`.)
-2. **Suggestions move into the module, in one stated order.** Rule, history, transfer hint, smart guess, then pay-backs (oldest first). Tests pin the order: a rule beats history, a pay-back beats a rule, and smart guesses are used only when nothing else matched.
+2. **Suggestions move into the module, in one stated order.** Rule, history, transfer hint, smart guess, then pay-backs (oldest first). Tests pin the order: a rule beats history, a pay-back beats a rule, and smart guesses are used only when nothing else matched. (Done: `classifyStatement` gives one decision per row; the order is written in its doc comment.)
 3. **Import re-checks through the module.** Link, move and pair ask the module whether the match still holds, and the separate SQL in `commitImport` goes. Tests cover a match that changed after the preview and is refused: the hand-entered entry was moved out of the date window, the wrong-card payment was imported elsewhere, the transfer side was already paired.
 
 Each step is its own commit, with its own tests.
