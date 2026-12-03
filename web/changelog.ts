@@ -3,6 +3,21 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.3",
+    "date": "2026-12-03",
+    "changes": [
+      "Dialogs: Tab stays inside the dialog, Escape closes only the top one, and closing returns you to where you were",
+      "Keyboard: clickable rows in Bills, Investing, Reports and Can I afford it? open with Enter or Space, and the import drop zone works from the keyboard",
+      "Top bar and sidebar fit mid-size windows: buttons wrap instead of falling off the page, and Settings fits on 768–800px tall screens",
+      "Phones: Reports, Payday and Import tables no longer widen or clip the page; the More sheet has section labels and closes when you change page",
+      "Transactions: Export now uses the same filters as the list; Transactions, Bills and Can I afford it? show what went wrong, with Try again, if they can't load",
+      "Each figure shows once per screen: Overview, Payday, Goals, Investing, Debts, Reports and Can I afford it? no longer repeat numbers the tiles already show",
+      "Overview: no blank gap beside the This month card, and new users see one next step instead of several",
+      "Debts: a payoff plan at the minimums is one line instead of identical tiles, and a single debt skips the order list",
+      "Line icons replace emoji throughout, chart labels fit their column, and cut-off names show in full on hover"
+    ]
+  },
+  {
     "version": "1.21.2",
     "date": "2026-12-02",
     "changes": [
