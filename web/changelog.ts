@@ -3,6 +3,20 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.6",
+    "date": "2026-12-03",
+    "changes": [
+      "Import: Santander's Excel download (.xls) imports too, and rows already brought in from a different download of the same statement are skipped",
+      "Reports: a Week tab with what stood out, day by day spending and where the money went",
+      "Accounts: once a month, each balance asks whether it still matches your bank, with Yes, It's different, or Not now",
+      "Accounts: savings interest earned outside ISAs this tax year, against your Personal Savings Allowance",
+      "Bills: add when a contract ends (broadband, mobile, insurance, energy) and get a reminder a month before",
+      "Bills: Review subscriptions shows each one's yearly cost, last charge and price changes, with a tick for the ones to cancel",
+      "Overview and Bills: each figure shows once instead of in two places",
+      "Security: other websites open in your browser can no longer reach Coil's local server"
+    ]
+  },
+  {
     "version": "1.21.5",
     "date": "2026-12-03",
     "changes": [
