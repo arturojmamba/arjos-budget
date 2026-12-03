@@ -1,3 +1,4 @@
+import { isOfx, isQif, parseOfx, parseQif } from './formats.ts';
 /** Small RFC 4180 CSV parser: quoted fields, escaped quotes, CRLF, BOM, ; or , delimiters. */
 export function parseCsv(text: string): string[][] {
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
@@ -59,6 +60,8 @@ function detectDelimiter(text: string): string {
  */
 export function parseStatement(text: string): string[][] {
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+  if (isOfx(text)) return parseOfx(text);
+  if (isQif(text)) return parseQif(text);
   return /^\s*</.test(text) && /<table/i.test(text) ? parseHtmlTable(text) : parseCsv(text);
 }
 

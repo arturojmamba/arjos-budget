@@ -93,6 +93,20 @@ export const PRESETS: Preset[] = [
     note: 'Santander\'s Excel download is a web page with a table in it; the rows are read from that.',
   },
   {
+    id: 'ofx',
+    label: 'OFX / QFX file (Money, Quicken)',
+    signature: ['date', 'description', 'amount', 'transaction type', 'bank reference'],
+    mapping: { date: 'Date', description: ['Description'], amount: 'Amount', balance: 'Balance', dateFormat: 'YMD', extra: ['Memo', 'Transaction type'] },
+    note: 'A standard format most banks offer: the same layout everywhere, with the statement\'s closing balance.',
+  },
+  {
+    id: 'qif',
+    label: 'QIF file (Quicken)',
+    signature: ['date', 'description', 'amount', 'qif category'],
+    mapping: { date: 'Date', description: ['Description'], amount: 'Amount', dateFormat: 'YMD', extra: ['Memo', 'Cheque number'] },
+    note: 'An older standard format. It has no balance, so confirm the balance on Accounts afterwards.',
+  },
+  {
     id: 'chase',
     label: 'Chase UK',
     signature: ['date', 'transaction description', 'amount'],

@@ -15,7 +15,7 @@ const SETUP: { title: string; to: string; where: string; body: React.ReactNode }
   },
   {
     title: 'Import your transactions', to: '/import', where: 'Import',
-    body: <>Download a CSV from your bank's website and drop it on Import, choosing the account it came from. Lloyds, Amex, Chase, Starling and Santander layouts are recognised on their own, and Santander's Excel download works too; for any other bank you match the columns once. Coil spots rows you've already imported, and matches transfers between your own accounts so they aren't counted as spending.</>,
+    body: <>Download a statement from your bank's website and drop it on Import, choosing the account it came from. If your bank offers OFX (sometimes called Money or Quicken) or QIF, pick that: it reads the same from every bank. CSVs from Lloyds, Amex, Chase, Starling and Santander are recognised on their own, and Santander's Excel download works too; for any other CSV you match the columns once. Coil spots rows you've already imported, and matches transfers between your own accounts so they aren't counted as spending.</>,
   },
   {
     title: 'Check your categories', to: '/categories', where: 'Categories',
@@ -60,7 +60,7 @@ const PAGES: { name: string; to: string; icon: string; what: string; tips: strin
   { name: 'Bills and income', to: '/bills', icon: 'calendar', what: 'Everything that repeats: salary, bills, subscriptions and regular savings, with a calendar of the month.',
     tips: ['Not tracked yet lists regular payments found in your transactions. Add, Edit first, or Not regular to hide one for good.',
       'Variable bills (energy, say) use a typical amount until the real one arrives.'] },
-  { name: 'Import', to: '/import', icon: 'upload', what: 'Bring in bank statements as CSV files (or Santander\'s Excel download).',
+  { name: 'Import', to: '/import', icon: 'upload', what: 'Bring in bank statements as CSV, OFX or QIF files (or Santander\'s Excel download).',
     tips: ['Import every week or two so Overview and reminders stay accurate.', 'Rows needing a look (possible duplicates, unmatched transfers, no category) are flagged before you save.',
       'Show recent imports lists what you brought in, and lets you undo an import.'] },
   { name: 'Payday', to: '/payday', icon: 'cash', what: 'A short routine for the day you\'re paid.',

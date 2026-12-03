@@ -216,9 +216,9 @@ export function Import() {
               role="button" tabIndex={0} aria-label="Choose a statement file to import"
             >
               <Icon name="upload" size={28} />
-              <p><strong>Drop a statement here</strong> (CSV, or Santander's Excel download) or click to choose a file</p>
-              <p className="muted small">Lloyds, Amex, Chase, Starling and Santander export layouts are recognised automatically. Other layouts can be mapped by hand.</p>
-              <input ref={inputRef} type="file" accept=".csv,.xls,text/csv,application/vnd.ms-excel" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+              <p><strong>Drop a statement here</strong> (CSV, OFX, QFX or QIF, or Santander's Excel download) or click to choose a file</p>
+              <p className="muted small">OFX and QIF files from any bank, and Lloyds, Amex, Chase, Starling and Santander CSVs, are read automatically. Other CSV layouts can be mapped by hand.</p>
+              <input ref={inputRef} type="file" accept=".csv,.xls,.ofx,.qfx,.qif,text/csv,application/vnd.ms-excel,application/x-ofx,application/qif" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
             </div>
             {file && !accountId && <p className="form-error">Choose which account this file is for.</p>}
             {busy && <div className="loading" />}
@@ -272,7 +272,7 @@ export function Import() {
             {preview.anchor && (
               <label className="check">
                 <input type="checkbox" checked={useAnchor} onChange={(e) => setUseAnchor(e.target.checked)} />
-                <span>Set {account?.name} balance to <strong>{money(preview.anchor.balance)}</strong> at the end of {shortDate(preview.anchor.date)} (from the bank's balance column)</span>
+                <span>Set {account?.name} balance to <strong>{money(preview.anchor.balance)}</strong> at the end of {shortDate(preview.anchor.date)} ({preview.presetId === 'ofx' ? "from the statement's closing balance" : "from the bank's balance column"})</span>
               </label>
             )}
           </Card>
