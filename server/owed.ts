@@ -165,9 +165,15 @@ export function linkPayback(db: DB, owedId: number, paybackId: number) {
     throw new ValidationError(view.remaining === 0 ? `${o.name} has paid back everything already` : `${o.name} owes ${(view.remaining / 100).toFixed(2)}; this payment is ${(p.posting.amount / 100).toFixed(2)}`);
   }
   const target = spendingOf(db, o.transaction_id);
+  // Before pay-backs were linked, money from someone sharing a bill was filed straight into the bill's
+  // category. What it really was is money in: that's what "Not a pay-back" puts back.
+  const billCategory = o.recurring_share_id == null ? null : (db.prepare(
+    'SELECT r.category_id AS id FROM recurring_shares s JOIN recurring r ON r.id = s.recurring_id WHERE s.id = ?',
+  ).get(o.recurring_share_id) as { id: number | null } | undefined)?.id ?? null;
+  const filedAsTheBill = billCategory != null && p.kind === 'expense' && p.posting.category_id === billCategory;
   tx(db, () => {
     db.prepare('INSERT INTO owed_payments (owed_id, transaction_id, amount, was_kind, was_category_id, was_period) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(owedId, paybackId, p.posting.amount, p.kind, p.posting.category_id, p.period);
+      .run(owedId, paybackId, p.posting.amount, filedAsTheBill ? 'income' : p.kind, filedAsTheBill ? null : p.posting.category_id, p.period);
     refile(db, paybackId, { kind: 'expense', categoryId: target.categoryId, period: target.period });
     if (o.forgiven_at) db.prepare('UPDATE owed SET forgiven_at = NULL WHERE id = ?').run(owedId);
   });

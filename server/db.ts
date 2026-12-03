@@ -582,6 +582,14 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE owed ADD COLUMN recurring_share_id INTEGER REFERENCES recurring_shares(id) ON DELETE SET NULL;
   CREATE UNIQUE INDEX owed_share_txn ON owed(recurring_share_id, transaction_id) WHERE recurring_share_id IS NOT NULL;
   `,
+  // v24: shared-bill pay-backs linked while they were still filed in the bill's category (the old
+  // way) are plain money in once unlinked.
+  `
+  UPDATE owed_payments SET was_kind = 'income', was_category_id = NULL
+  WHERE was_kind = 'expense' AND was_category_id IS NOT NULL AND was_category_id = (
+    SELECT r.category_id FROM owed o JOIN recurring_shares s ON s.id = o.recurring_share_id JOIN recurring r ON r.id = s.recurring_id
+    WHERE o.id = owed_payments.owed_id);
+  `,
 ];
 
 export function openDb(file: string): DB {

@@ -1,6 +1,6 @@
 # One pay-back model for shared bills and split payments
 
-Status: agreed 2026-12-03, landing in steps. Follows [the ledger](ledger.md).
+Status: agreed and done, 2026-12-03. Follows [the ledger](ledger.md).
 
 ## Why
 
@@ -23,6 +23,6 @@ Status: agreed 2026-12-03, landing in steps. Follows [the ledger](ledger.md).
 1. Owed entries for shared bills: `owed` gets the share it came from; matching a bill payment creates them, unmatching removes them; share edits update unpaid cycles. (Done.)
 2. One matcher for both sources, used by import, by "Paid back" and when owed entries are created. Import stops filing shared-bill money by category (`shareCategoryFor`) and links it instead. (Done.)
 3. Bills page and Payday read cycles from owed entries; "apply to past" on the share form is replaced by linking. (Done.)
-4. Migration of past shared-bill pay-backs.
+4. Migration of past shared-bill pay-backs. (Done: linked when the bill's cycles become owed on upgrade; those filed into the bill's category the old way are plain money in if unlinked.)
 
 Each step is its own commit, with its own tests.
