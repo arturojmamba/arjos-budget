@@ -1,6 +1,6 @@
 # One module for what a month's figures mean
 
-Status: agreed 2026-12-03, landing in steps.
+Status: agreed and done, 2026-12-03.
 
 ## Why
 
@@ -29,6 +29,6 @@ A shared bill's pay-backs were counted twice in Free to spend (fixed on its own 
 2. Transactions' month goes by the month a transaction counts towards, with the "counts in" note. The agreement test covers Transactions. (Done.)
 3. Everyday spending, budgeted categories and Essentials move into the module; Plan, Can I afford it?, Budgets and Goals use them. (Done.)
 4. Interest & Fees by role (a migration marks the category), and its own line in the month's figures. (Done: v25 adds `categories.role`; the line shows under Everyday spending on Bills and Overview.)
-5. The rest of the screens' own spending SQL (Insights, Budgets' history, Reports' breakdowns) moves onto the module.
+5. The rest of the screens' own spending SQL (Insights, Budgets' history, Reports' breakdowns) moves onto the module. (Done: breakdowns by category, month, week, day and posting, each adding up to the month. Left where they are, as different questions: transaction lists (Transactions, biggest purchases, merchants), card statements and interest per account (Debts), finding your pay (Payday), savings interest for the allowance, and Can I afford it?'s card share.)
 
 Each step is its own commit, with its own tests.

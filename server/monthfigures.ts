@@ -41,7 +41,7 @@ export function interestCategoryId(db: DB): number | null {
 /** A month (YYYY-MM), or a range of dates (inclusive). */
 export type Span = string | { from: string; to: string };
 
-const monthEnd = (m: string) => `${m}-${String(daysInMonth(m)).padStart(2, '0')}`;
+export const monthEnd = (m: string) => `${m}-${String(daysInMonth(m)).padStart(2, '0')}`;
 
 /** SQL condition (on alias t) picking a span's transactions, plus its parameters. */
 export function spanWhere(span: Span): { sql: string; params: string[] } {
@@ -128,3 +128,95 @@ export const isBudgeted = (c: { is_fixed: number | boolean | null; role: string 
 const ESSENTIAL_NAMES = ['Groceries', 'Transport', 'Education'];
 export const ESSENTIALS_SQL = `(top.is_fixed = 1 OR top.name IN (${ESSENTIAL_NAMES.map((n) => `'${n}'`).join(', ')}))`;
 export const isEssential = (c: { is_fixed: number | boolean | null; name: string | null }) => !!c.is_fixed || (c.name != null && ESSENTIAL_NAMES.includes(c.name));
+
+// ---------------------------------------------------------------------------
+// Breakdowns: the same spending, split by category, month, week or day. They add up to `figures`.
+
+export interface CategorySpend {
+  /** The top-level category; null for uncategorised. */
+  categoryId: number | null;
+  name: string;
+  colour: string;
+  icon: string | null;
+  isFixed: boolean;
+  role: string | null;
+  amount: number;
+  /** How many transactions. */
+  count: number;
+}
+
+const byTopCategory = (db: DB, span: Span, kind: 'expense' | 'income'): CategorySpend[] => {
+  const w = spanWhere(span);
+  const sign = kind === 'expense' ? '-' : '';
+  return (db.prepare(
+    `SELECT top.id AS id, IFNULL(top.name, 'Uncategorised') AS name, IFNULL(top.colour, '#94a3b8') AS colour, top.icon AS icon,
+            IFNULL(top.is_fixed, 0) AS fixed, top.role AS role, SUM(${sign}p.amount) AS amount, COUNT(DISTINCT t.id) AS n
+     FROM postings p JOIN transactions t ON t.id = p.transaction_id ${TOP_JOIN}
+     WHERE t.kind = '${kind}' AND ${w.sql} GROUP BY top.id ORDER BY amount DESC`,
+  ).all(...w.params) as any[]).map((x) => ({
+    categoryId: x.id, name: x.name, colour: x.colour, icon: x.icon, isFixed: !!x.fixed, role: x.role, amount: x.amount, count: x.n,
+  }));
+};
+
+/** Spending by top-level category, biggest first. */
+export const spendingByCategory = (db: DB, span: Span) => byTopCategory(db, span, 'expense');
+/** Income by top-level category, biggest first. */
+export const incomeByCategory = (db: DB, span: Span) => byTopCategory(db, span, 'income');
+
+/** Each month's spending by top-level category (months by the month they count towards). */
+export function spendingByMonthAndCategory(db: DB, span: Span): { month: string; categoryId: number | null; amount: number }[] {
+  const w = spanWhere(span);
+  return db.prepare(
+    `SELECT t.period AS month, top.id AS categoryId, SUM(-p.amount) AS amount FROM postings p JOIN transactions t ON t.id = p.transaction_id ${TOP_JOIN}
+     WHERE t.kind = 'expense' AND ${w.sql} GROUP BY t.period, top.id`,
+  ).all(...w.params) as { month: string; categoryId: number | null; amount: number }[];
+}
+
+/**
+ * Spending in some categories (exactly these, not their subcategories), keyed by week (the Monday it
+ * starts, by date), month or year (by the month it counts towards).
+ */
+export function categorySpending(db: DB, categoryIds: number[], span: Span, by: 'week' | 'month' | 'year'): Map<string, number> {
+  const out = new Map<string, number>();
+  if (!categoryIds.length) return out;
+  const w = spanWhere(span);
+  const key = by === 'week' ? `date(t.date, '-' || ((CAST(strftime('%w', t.date) AS INTEGER) + 6) % 7) || ' days')`
+    : by === 'month' ? 't.period' : 'substr(t.period, 1, 4)';
+  const rows = db.prepare(
+    `SELECT ${key} AS k, SUM(-p.amount) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id
+     WHERE t.kind = 'expense' AND p.category_id IN (${categoryIds.map(() => '?').join(',')}) AND ${w.sql} GROUP BY k`,
+  ).all(...categoryIds, ...w.params) as { k: string; n: number }[];
+  for (const r of rows) out.set(r.k, r.n);
+  return out;
+}
+
+/** Spending per day, oldest first. */
+export function dailySpending(db: DB, span: Span): { date: string; amount: number }[] {
+  const w = spanWhere(span);
+  return db.prepare(
+    `SELECT t.date AS date, SUM(-p.amount) AS amount FROM postings p JOIN transactions t ON t.id = p.transaction_id
+     WHERE t.kind = 'expense' AND ${w.sql} GROUP BY t.date ORDER BY t.date`,
+  ).all(...w.params) as { date: string; amount: number }[];
+}
+
+export interface SpendingRow {
+  id: number; date: string; period: string; description: string; merchant: string;
+  /** Spending; a refund is negative. */
+  amount: number;
+  catId: number | null; catName: string | null;
+  topId: number | null; topName: string; topColour: string; topIcon: string | null;
+  /** 1 when the top-level category is fixed. */
+  fixed: number;
+}
+
+/** Every expense posting in a span, with its category and top-level category, for breakdowns of their own. */
+export function spendingRows(db: DB, span: Span): SpendingRow[] {
+  const w = spanWhere(span);
+  return db.prepare(
+    `SELECT t.id, t.date, t.period, t.description, IFNULL(NULLIF(t.merchant, ''), t.description) AS merchant, -p.amount AS amount,
+            c.id AS catId, c.name AS catName, top.id AS topId, IFNULL(top.name, 'Uncategorised') AS topName,
+            IFNULL(top.colour, '#94a3b8') AS topColour, top.icon AS topIcon, IFNULL(top.is_fixed, 0) AS fixed
+     FROM postings p JOIN transactions t ON t.id = p.transaction_id ${TOP_JOIN}
+     WHERE t.kind = 'expense' AND ${w.sql}`,
+  ).all(...w.params) as unknown as SpendingRow[];
+}

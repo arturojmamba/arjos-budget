@@ -5,7 +5,7 @@ import { isLiability, LIABILITY_TYPES } from './ledger.ts';
 import { addMonths, monthOf, todayIso, daysInMonth } from './dates.ts';
 import { parseMoney } from './money.ts';
 import { merchantKey } from './merchant.ts';
-import { figures, SAVED_SQL } from './monthfigures.ts';
+import { figures, SAVED_SQL, dailySpending, spendingByCategory as byTopSpending, incomeByCategory as byTopIncome } from './monthfigures.ts';
 
 export interface AccountView {
   id: number;
@@ -352,51 +352,19 @@ export interface CategoryTotal {
 }
 
 /** Spending (positive = money spent) per top-level category for a period. */
+/** Spending by top-level category for a month (the month-figures module's breakdown). */
 export function spendingByCategory(db: DB, month: string): CategoryTotal[] {
-  const rows = db
-    .prepare(
-      `SELECT top.id AS id, top.name AS name, top.colour AS colour, top.is_fixed AS is_fixed, SUM(-p.amount) AS amount
-       FROM postings p
-       JOIN transactions t ON t.id = p.transaction_id
-       LEFT JOIN categories c ON c.id = p.category_id
-       LEFT JOIN categories top ON top.id = IFNULL(c.parent_id, c.id)
-       WHERE t.kind = 'expense' AND t.period = ?
-       GROUP BY top.id
-       ORDER BY amount DESC`,
-    )
-    .all(month) as any[];
-  return rows.map((r) => ({
-    categoryId: r.id,
-    name: r.name ?? 'Uncategorised',
-    colour: r.colour ?? '#94a3b8',
-    isFixed: !!r.is_fixed,
-    amount: r.amount,
-  }));
+  return byTopSpending(db, month).map((c) => ({ categoryId: c.categoryId, name: c.name, colour: c.colour, isFixed: c.isFixed, amount: c.amount }));
 }
 
 function incomeByCategory(db: DB, month: string): CategoryTotal[] {
-  const rows = db
-    .prepare(
-      `SELECT top.id AS id, top.name AS name, top.colour AS colour, SUM(p.amount) AS amount
-       FROM postings p JOIN transactions t ON t.id = p.transaction_id
-       LEFT JOIN categories c ON c.id = p.category_id
-       LEFT JOIN categories top ON top.id = IFNULL(c.parent_id, c.id)
-       WHERE t.kind = 'income' AND t.period = ?
-       GROUP BY top.id ORDER BY amount DESC`,
-    )
-    .all(month) as any[];
-  return rows.map((r) => ({ categoryId: r.id, name: r.name ?? 'Uncategorised', colour: r.colour ?? '#94a3b8', isFixed: false, amount: r.amount }));
+  return byTopIncome(db, month).map((c) => ({ categoryId: c.categoryId, name: c.name, colour: c.colour, isFixed: false, amount: c.amount }));
 }
 
 /** Spending for one month, for the category breakdown (which can step through months on its own). */
 export function monthSpending(db: DB, month: string) {
   const byCategory = spendingByCategory(db, month);
-  const daily = db
-    .prepare(
-      `SELECT t.date AS date, SUM(-p.amount) AS amount FROM postings p JOIN transactions t ON t.id = p.transaction_id
-       WHERE t.kind = 'expense' AND t.period = ? GROUP BY t.date ORDER BY t.date`,
-    )
-    .all(month) as { date: string; amount: number }[];
+  const daily = dailySpending(db, month);
   return { month, spending: byCategory.reduce((s, c) => s + c.amount, 0), byCategory, daily };
 }
 
@@ -420,12 +388,11 @@ function pace(db: DB, month: string, today: string) {
   const day = isCurrent ? Number(today.slice(8, 10)) : dim;
   const prev = addMonths(month, -1);
   const prevDay = Math.min(day, daysInMonth(prev));
-  const q = (m: string, upTo: number) => (db
-    .prepare(
-      `SELECT IFNULL(SUM(-p.amount), 0) AS v FROM postings p JOIN transactions t ON t.id = p.transaction_id
-       WHERE t.kind = 'expense' AND t.period = ? AND t.date <= ?`,
-    )
-    .get(m, `${m}-${String(upTo).padStart(2, '0')}`) as { v: number }).v;
+  // What counts towards the month, spent up to that day of it (pay-month spending dated before the 1st included).
+  const q = (m: string, upTo: number) => {
+    const cutoff = `${m}-${String(upTo).padStart(2, '0')}`;
+    return dailySpending(db, m).filter((d) => d.date <= cutoff).reduce((s, d) => s + d.amount, 0);
+  };
   return { day, daysInMonth: dim, isCurrent, spentToDate: q(month, day), lastMonthToDate: q(prev, prevDay), lastMonthTotal: figures(db, prev).spending };
 }
 
@@ -460,12 +427,7 @@ export function monthSummary(db: DB, month: string) {
     history.push({ month: m, income: f.income, spending: f.spending, saved: f.saved });
   }
 
-  const daily = db
-    .prepare(
-      `SELECT t.date AS date, SUM(-p.amount) AS amount FROM postings p JOIN transactions t ON t.id = p.transaction_id
-       WHERE t.kind = 'expense' AND t.period = ? GROUP BY t.date ORDER BY t.date`,
-    )
-    .all(month) as { date: string; amount: number }[];
+  const daily = dailySpending(db, month);
 
   const uncategorised = (
     db

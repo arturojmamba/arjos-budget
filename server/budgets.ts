@@ -13,7 +13,7 @@
  *   account (e.g. Trading 212 or the emergency fund). Progress is transfers in
  *   minus transfers out; market growth and interest don't count.
  */
-import { BUDGETED_SQL, isBudgeted, isEssential } from './monthfigures.ts';
+import { BUDGETED_SQL, isBudgeted, isEssential, figures, categorySpending, spendingByCategory, spendingByMonthAndCategory, monthEnd } from './monthfigures.ts';
 import { type DB, tx } from './db.ts';
 import { ValidationError, assertPence, perMonth } from './money.ts';
 import { addDays, addMonths, daysBetween, daysInMonth, monthOf, todayIso } from './dates.ts';
@@ -81,27 +81,10 @@ function categoryIds(db: DB, budgetId: number): number[] {
   ).all(budgetId) as { id: number }[]).map((r) => r.id);
 }
 
-/** Spending per period key between two dates (inclusive). */
+/** Spending per period key between two dates (inclusive): weeks by date, months and years by the month they count towards. */
 function spendingByPeriod(db: DB, type: BudgetPeriod, cats: number[], from: string, to: string): Map<string, number> {
-  const out = new Map<string, number>();
-  if (cats.length === 0) return out;
-  const marks = cats.map(() => '?').join(',');
-  let sql: string;
-  let params: (string | number)[];
-  if (type === 'weekly') {
-    sql = `SELECT date(t.date, '-' || ((CAST(strftime('%w', t.date) AS INTEGER) + 6) % 7) || ' days') AS k, SUM(-p.amount) AS n
-           FROM postings p JOIN transactions t ON t.id = p.transaction_id
-           WHERE t.kind = 'expense' AND p.category_id IN (${marks}) AND t.date BETWEEN ? AND ? GROUP BY k`;
-    params = [...cats, from, to];
-  } else {
-    const key = type === 'monthly' ? 't.period' : 'substr(t.period, 1, 4)';
-    sql = `SELECT ${key} AS k, SUM(-p.amount) AS n
-           FROM postings p JOIN transactions t ON t.id = p.transaction_id
-           WHERE t.kind = 'expense' AND p.category_id IN (${marks}) AND t.period BETWEEN ? AND ? GROUP BY k`;
-    params = [...cats, monthOf(from), monthOf(to)];
-  }
-  for (const r of db.prepare(sql).all(...params) as { k: string; n: number }[]) out.set(r.k, r.n);
-  return out;
+  if (type === 'weekly') return categorySpending(db, cats, { from, to }, 'week');
+  return categorySpending(db, cats, { from: `${monthOf(from)}-01`, to: monthEnd(monthOf(to)) }, type === 'monthly' ? 'month' : 'year');
 }
 
 /** The limit that applied in a period: latest change on or before its end (or the first limit, for earlier periods). */
@@ -220,10 +203,7 @@ export function listBudgets(db: DB, month: string, today = todayIso()) {
   }
   let spent = 0;
   if (counted.size) {
-    spent = (db.prepare(
-      `SELECT IFNULL(SUM(-p.amount), 0) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id
-       WHERE t.kind = 'expense' AND p.category_id IN (${[...counted].map(() => '?').join(',')}) AND t.period = ?`,
-    ).get(...counted, month) as { n: number }).n;
+    spent = categorySpending(db, [...counted], month, 'month').get(month) ?? 0;
   }
 
   // Spending this month in budgeted categories that no budget covers. Fixed costs (rent, bills,
@@ -397,25 +377,22 @@ export function suggestBudgets(db: DB, today = todayIso()) {
   const thisMonth = monthOf(today);
   const months = [1, 2, 3].map((n) => addMonths(thisMonth, -n));
   const covered = new Set((db.prepare('SELECT category_id FROM budget_categories').all() as { category_id: number }[]).map((r) => r.category_id));
-  const rows = db.prepare(
-    `SELECT top.id, top.name, top.colour, top.icon, top.is_fixed, t.period, SUM(-p.amount) AS n
-     FROM postings p JOIN transactions t ON t.id = p.transaction_id
-     JOIN categories c ON c.id = p.category_id JOIN categories top ON top.id = IFNULL(c.parent_id, c.id)
-     WHERE t.kind = 'expense' AND t.period IN (?, ?, ?)
-     GROUP BY top.id, t.period`,
-  ).all(...months) as { id: number; name: string; colour: string; icon: string | null; is_fixed: number; period: string; n: number }[];
-  const by = new Map<number, { id: number; name: string; colour: string; icon: string | null; isFixed: boolean; months: Record<string, number> }>();
+  const span = { from: `${months[2]}-01`, to: monthEnd(months[0]) };
+  const meta = new Map(spendingByCategory(db, span).map((c) => [c.categoryId, c]));
+  const rows = spendingByMonthAndCategory(db, span).filter((r) => r.categoryId != null);
+  const by = new Map<number, { id: number; name: string; colour: string; icon: string | null; isFixed: boolean; role: string | null; months: Record<string, number> }>();
   for (const r of rows) {
-    const e = by.get(r.id) ?? { id: r.id, name: r.name, colour: r.colour, icon: r.icon, isFixed: !!r.is_fixed, months: {} };
-    e.months[r.period] = r.n;
-    by.set(r.id, e);
+    const c = meta.get(r.categoryId)!;
+    const e = by.get(r.categoryId!) ?? { id: r.categoryId!, name: c.name, colour: c.colour, icon: c.icon, isFixed: c.isFixed, role: c.role, months: {} };
+    e.months[r.month] = r.amount;
+    by.set(r.categoryId!, e);
   }
-  const withData = months.filter((m) => rows.some((r) => r.period === m));
+  const withData = months.filter((m) => rows.some((r) => r.month === m));
   const guide = readJsonSetting<Record<string, number | null>>(db, 'budget_guide', {});
   const pay = takeHome(db, today).amount;
   const n = Math.max(1, withData.length);
   return [...by.values()]
-    .filter((e) => !covered.has(e.id) && !e.isFixed)
+    .filter((e) => !covered.has(e.id) && isBudgeted({ is_fixed: e.isFixed, role: e.role }))
     .map((e) => {
       const avg = Math.round(Object.values(e.months).reduce((s, v) => s + v, 0) / n);
       const step = avg >= 20000 ? 2500 : 1000; // round up to £25 or £10
@@ -477,10 +454,7 @@ export function takeHome(db: DB, today = todayIso()): TakeHome {
     derivedSource = 'salary';
   } else {
     const months = [1, 2, 3].map((n) => addMonths(monthOf(today), -n));
-    const r = db.prepare(
-      `SELECT t.period, SUM(p.amount) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id
-       WHERE t.kind = 'income' AND t.period IN (?, ?, ?) GROUP BY t.period`,
-    ).all(...months) as { period: string; n: number }[];
+    const r = months.map((m) => ({ period: m, n: figures(db, m).income })).filter((x) => x.n !== 0);
     if (r.length) { derived = Math.round(r.reduce((s, x) => s + x.n, 0) / r.length); derivedSource = 'average'; }
   }
   if (manual && Number(manual.value) > 0) return { amount: Number(manual.value), source: 'manual', derived, derivedSource };
@@ -530,10 +504,8 @@ export function budgetGuide(db: DB, month: string, today = todayIso()) {
     `SELECT b.id, b.name, b.percent, bc.category_id FROM budgets b JOIN budget_categories bc ON bc.budget_id = b.id WHERE b.archived = 0`,
   ).all() as { id: number; name: string; percent: number | null; category_id: number }[];
   const months = [1, 2, 3].map((n) => addMonths(monthOf(today), -n));
-  const avg = new Map((db.prepare(
-    `SELECT IFNULL(c.parent_id, c.id) AS id, SUM(-p.amount) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id
-     JOIN categories c ON c.id = p.category_id WHERE t.kind = 'expense' AND t.period IN (?, ?, ?) GROUP BY IFNULL(c.parent_id, c.id)`,
-  ).all(...months) as { id: number; n: number }[]).map((r) => [r.id, Math.round(r.n / 3)]));
+  const avg = new Map(spendingByCategory(db, { from: `${months[2]}-01`, to: monthEnd(months[0]) })
+    .filter((c) => c.categoryId != null).map((c) => [c.categoryId!, Math.round(c.amount / 3)]));
 
   const categories = cats.filter(isBudgeted).map((c) => {
     const percent = c.id in custom ? custom[c.id] : DEFAULT_GUIDE[c.name] ?? null;
@@ -550,19 +522,10 @@ export function budgetGuide(db: DB, month: string, today = todayIso()) {
 
   // 50/30/20 for the month: needs = Essentials; wants = everything else;
   // savings = money moved into savings, pots and investments.
-  const spend = db.prepare(
-    `SELECT top.name AS name, top.is_fixed AS fixed, SUM(-p.amount) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id
-     LEFT JOIN categories c ON c.id = p.category_id LEFT JOIN categories top ON top.id = IFNULL(c.parent_id, c.id)
-     WHERE t.kind = 'expense' AND t.period = ? GROUP BY top.id`,
-  ).all(month) as { name: string | null; fixed: number | null; n: number }[];
   let needs = 0, wants = 0;
-  for (const r of spend) (isEssential({ is_fixed: r.fixed, name: r.name }) ? (needs += r.n) : (wants += r.n));
-  const saved = (db.prepare(
-    `SELECT IFNULL(SUM(pin.amount), 0) AS n FROM transactions t
-     JOIN postings pin ON pin.transaction_id = t.id AND pin.amount > 0 JOIN accounts a ON a.id = pin.account_id AND a.type IN ('savings','pot','investment')
-     JOIN postings pout ON pout.transaction_id = t.id AND pout.amount < 0 JOIN accounts s ON s.id = pout.account_id AND s.type NOT IN ('savings','pot','investment')
-     WHERE t.kind = 'transfer' AND t.period = ?`,
-  ).get(month) as { n: number }).n;
+  for (const c of spendingByCategory(db, month)) (isEssential({ is_fixed: c.isFixed, name: c.categoryId == null ? null : c.name }) ? (needs += c.amount) : (wants += c.amount));
+  // Saved, as everywhere else: new money into savings, less any taken back out.
+  const saved = Math.max(0, figures(db, month).saved);
 
   return {
     takeHome: pay,

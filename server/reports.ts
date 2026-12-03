@@ -10,14 +10,14 @@ import { type DB } from './db.ts';
 import { ValidationError } from './money.ts';
 import { addMonths, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
 import { listAccounts } from './queries.ts';
-import { figures, spanWhere, SAVED_SQL, IS_INTEREST_SQL } from './monthfigures.ts';
+import { figures, spanWhere, SAVED_SQL, TOP_JOIN, spendingByCategory, spendingByMonthAndCategory, monthEnd } from './monthfigures.ts';
 import { taxYear } from './investments.ts';
 import { merchantKey } from './merchant.ts';
 export { merchantKey };
 
 export interface Range { from: string; to: string }
 
-export const monthEnd = (m: string) => `${m}-${String(daysInMonth(m)).padStart(2, '0')}`;
+export { monthEnd };
 
 /** SQL condition (on alias t) for a range, plus its parameters: the month-figures rule (whole months by the month they count towards). */
 export const rangeWhere = (r: Range) => spanWhere(r);
@@ -28,18 +28,10 @@ export function monthsIn(r: Range): string[] {
   return out;
 }
 
-const TOP_JOIN = `LEFT JOIN categories c ON c.id = p.category_id LEFT JOIN categories top ON top.id = IFNULL(c.parent_id, c.id)`;
 
 
-export function byCategory(db: DB, r: Range) {
-  const w = rangeWhere(r);
-  return (db.prepare(
-    `SELECT top.id AS id, IFNULL(top.name, 'Uncategorised') AS name, IFNULL(top.colour, '#94a3b8') AS colour, IFNULL(top.is_fixed, 0) AS fixed,
-            SUM(-p.amount) AS amount, COUNT(DISTINCT t.id) AS n
-     FROM postings p JOIN transactions t ON t.id = p.transaction_id ${TOP_JOIN}
-     WHERE t.kind = 'expense' AND ${w.sql} GROUP BY top.id ORDER BY amount DESC`,
-  ).all(...w.params) as any[]).map((x) => ({ categoryId: x.id as number | null, name: x.name as string, colour: x.colour as string, isFixed: !!x.fixed, amount: x.amount as number, count: x.n as number }));
-}
+/** Spending by top-level category for a range, biggest first (the month-figures module's breakdown). */
+export const byCategory = (db: DB, r: Range) => spendingByCategory(db, r);
 
 /** Repayments into loans and money owed to people (cards are left out: card spending is already counted). */
 function loanRepayments(db: DB, r: Range): number {
@@ -60,15 +52,11 @@ export function trends(db: DB, months = 12, today = todayIso()) {
   // Leave out months before your data starts, so charts aren't mostly empty.
   const list = Array.from({ length: n }, (_, i) => addMonths(cur, i - n + 1)).filter((m) => m >= firstData);
   const range = { from: `${list[0]}-01`, to: monthEnd(cur) };
-  const w = rangeWhere(range);
-  const rows = db.prepare(
-    `SELECT t.period AS m, top.id AS id, SUM(-p.amount) AS amount FROM postings p JOIN transactions t ON t.id = p.transaction_id ${TOP_JOIN}
-     WHERE t.kind = 'expense' AND ${w.sql} GROUP BY t.period, top.id`,
-  ).all(...w.params) as { m: string; id: number | null; amount: number }[];
+  const rows = spendingByMonthAndCategory(db, range);
   const cats = byCategory(db, range);
   const full = list.filter((m) => m < cur);
   const categories = cats.map((c) => {
-    const series = list.map((m) => rows.find((r) => r.m === m && r.id === c.categoryId)?.amount ?? 0);
+    const series = list.map((m) => rows.find((r) => r.month === m && r.categoryId === c.categoryId)?.amount ?? 0);
     const fullVals = series.slice(0, full.length);
     const withData = fullVals.filter((_, i) => monthHasData(db, full[i]));
     const average = withData.length ? Math.round(withData.reduce((s, v) => s + v, 0) / withData.length) : 0;
@@ -241,10 +229,7 @@ export function yearReview(db: DB, kind: 'calendar' | 'tax', year: number, today
     `SELECT t.id, t.date, t.description, SUM(-p.amount) AS amount, (SELECT IFNULL(top.name, 'Uncategorised') FROM postings p2 ${TOP_JOIN.replace(/p\.category_id/g, 'p2.category_id')} WHERE p2.transaction_id = t.id LIMIT 1) AS category
      FROM postings p JOIN transactions t ON t.id = p.transaction_id WHERE t.kind = 'expense' AND ${w.sql} GROUP BY t.id ORDER BY amount DESC LIMIT 5`,
   ).all(...w.params) as any[];
-  const interest = (db.prepare(
-    `SELECT IFNULL(SUM(-p.amount), 0) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id ${TOP_JOIN}
-     WHERE t.kind = 'expense' AND ${IS_INTEREST_SQL} AND ${w.sql}`,
-  ).get(...w.params) as { n: number }).n;
+  const interest = figures(db, r).interest;
   const end = r.to < today ? r.to : today;
   const startNW = listAccounts(db, { asOf: dayBefore(r.from), includeArchived: true });
   const endNW = listAccounts(db, { asOf: end, includeArchived: true });

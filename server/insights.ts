@@ -15,7 +15,7 @@ import { type DB } from './db.ts';
 import { ValidationError } from './money.ts';
 import { addDays, addMonths, daysBetween, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
 import { type Range, byCategory, compare, merchantKey, monthEnd, monthsIn, rangeWhere, trends } from './reports.ts';
-import { figures } from './monthfigures.ts';
+import { figures, spendingRows, type SpendingRow } from './monthfigures.ts';
 import { listRecurring, occurrences } from './recurring.ts';
 import { budgetView, budgetCategoryIds, listBudgets } from './budgets.ts';
 
@@ -23,23 +23,10 @@ import { budgetView, budgetCategoryIds, listBudgets } from './budgets.ts';
 const SERIES = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'];
 const OTHER = '#94a3b8';
 
-interface Row {
-  id: number; date: string; period: string; description: string; merchant: string; amount: number;
-  catId: number | null; catName: string | null; topId: number | null; topName: string; topColour: string; topIcon: string | null; fixed: number;
-}
+type Row = SpendingRow;
 
 /** Every expense posting in a range, with its category and top-level category. Refunds come through as negative spending. */
-function expenseRows(db: DB, r: Range): Row[] {
-  const w = rangeWhere(r);
-  return db.prepare(
-    `SELECT t.id, t.date, t.period, t.description, IFNULL(NULLIF(t.merchant, ''), t.description) AS merchant, -p.amount AS amount,
-            c.id AS catId, c.name AS catName, top.id AS topId, IFNULL(top.name, 'Uncategorised') AS topName,
-            IFNULL(top.colour, '#94a3b8') AS topColour, top.icon AS topIcon, IFNULL(top.is_fixed, 0) AS fixed
-     FROM postings p JOIN transactions t ON t.id = p.transaction_id
-     LEFT JOIN categories c ON c.id = p.category_id LEFT JOIN categories top ON top.id = IFNULL(c.parent_id, c.id)
-     WHERE t.kind = 'expense' AND ${w.sql}`,
-  ).all(...w.params) as unknown as Row[];
-}
+const expenseRows = (db: DB, r: Range): Row[] => spendingRows(db, r);
 
 /** The same number of whole months immediately before a range (or the same number of days, for other ranges). */
 export function previousRange(r: Range): Range {
@@ -375,12 +362,7 @@ export function cashFlow(db: DB, months = 12, today = todayIso()) {
 export function payday(db: DB, today = todayIso(), lookback = 6) {
   const cur = monthOf(today);
   const periods = Array.from({ length: lookback }, (_, i) => addMonths(cur, i - lookback)).concat(cur);
-  const rows = db.prepare(
-    `SELECT t.period AS period, t.date AS date, -p.amount AS amount, IFNULL(top.is_fixed, 0) AS fixed
-     FROM postings p JOIN transactions t ON t.id = p.transaction_id
-     LEFT JOIN categories c ON c.id = p.category_id LEFT JOIN categories top ON top.id = IFNULL(c.parent_id, c.id)
-     WHERE t.kind = 'expense' AND t.period BETWEEN ? AND ?`,
-  ).all(periods[0], cur) as { period: string; date: string; amount: number; fixed: number }[];
+  const rows = spendingRows(db, { from: `${periods[0]}-01`, to: monthEnd(cur) });
   const firstPeriod = (db.prepare('SELECT MIN(period) AS m FROM transactions').get() as { m: string | null }).m ?? cur;
 
   const curve = (period: string, flexibleOnly: boolean) => {

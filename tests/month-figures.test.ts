@@ -148,3 +148,21 @@ test('month figures: Interest & Fees is found by its role, so renaming or replac
   assert.equal(interestCategoryId(db), other);
   assert.equal(figures(db, '2026-11').interest, 900);
 });
+
+test('month figures: every breakdown adds up to the month', async () => {
+  const { spendingByCategory, incomeByCategory, spendingByMonthAndCategory, dailySpending, spendingRows } = await import('../server/monthfigures.ts');
+  const db = november();
+  const f = figures(db, '2026-11');
+  const sum = (xs: { amount: number }[]) => xs.reduce((n, x) => n + x.amount, 0);
+  assert.equal(sum(spendingByCategory(db, '2026-11')), f.spending, 'by category');
+  assert.equal(sum(incomeByCategory(db, '2026-11')), f.income, 'income by category');
+  assert.equal(sum(spendingByMonthAndCategory(db, '2026-11')), f.spending, 'by month and category');
+  assert.equal(sum(dailySpending(db, '2026-11')), f.spending, 'by day');
+  assert.equal(sum(spendingRows(db, '2026-11')), f.spending, 'every posting');
+  assert.ok(dailySpending(db, '2026-11').some((d) => d.date === '2026-12-02'), 'the December pay-back is a November day');
+  // Budgets' 50/30/20: needs and wants split the month's spending; savings is the month's Saved.
+  const { budgetGuide } = await import('../server/budgets.ts');
+  const actual = budgetGuide(db, '2026-11', '2026-12-10').actual;
+  assert.equal(actual.needs + actual.wants, f.spending);
+  assert.equal(actual.savings, f.saved, 'money taken back out of savings counts against it here too');
+});
