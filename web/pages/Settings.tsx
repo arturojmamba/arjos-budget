@@ -354,7 +354,7 @@ function NotificationsCard() {
         </div>
         {s.enabled && (
           <>
-            {row('bills', 'Bills due', 'Bills, subscriptions and debt payments coming up.',
+            {row('bills', 'Bills due', 'Bills, subscriptions and debt payments coming up, contracts ending, and when a current account could go below zero before payday.',
               <div className="pref-sub"><Segmented<'1' | '3'> value={String(s.billDays) as '1' | '3'} onChange={(v) => save({ billDays: Number(v) })} options={[{ value: '1', label: 'The day before' }, { value: '3', label: '3 days before' }]} /></div>)}
             {row('payday', 'Payday', 'On payday, a nudge to go through the payday steps.')}
             {row('weekly', 'Weekly summary', 'Monday morning: last week’s spending against a usual week.')}

@@ -5,7 +5,7 @@ import { createTransaction, simpleToPostings } from '../server/ledger.ts';
 import { createRecurring, updateRecurring, listRecurring, contractsEnding } from '../server/recurring.ts';
 import { createBudget } from '../server/budgets.ts';
 import { completePayday } from '../server/payday.ts';
-import { dueNotifications, runNotifications, isQuiet, updateNotifySettings, notifySettings, markSent, noticeKeys, DEFAULT_NOTIFY } from '../server/notify.ts';
+import { dueNotifications, dueNotifications as due, runNotifications, isQuiet, updateNotifySettings, notifySettings, markSent, noticeKeys, DEFAULT_NOTIFY } from '../server/notify.ts';
 
 function setup() {
   const db = testDb();
@@ -49,6 +49,8 @@ test('settings: amounts hidden by default, and bad values refused', () => {
 test('bills: the day before, without amounts unless asked, combined, and only once', () => {
   const { db } = setup();
   only(db, 'bills');
+  // The account starts at £0, so it would also run short: this test is only about bills due.
+  const dueNotifications = (d: any, today: string) => due(d, today).filter((x) => x.key.startsWith('bill:'));
   let n = dueNotifications(db, '2026-12-05');
   assert.equal(n.length, 1);
   assert.equal(n[0].title, 'Gym is due tomorrow');
