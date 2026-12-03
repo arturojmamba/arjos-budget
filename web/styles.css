@@ -658,6 +658,14 @@ input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); marg
   .topbar .month-nav { order: 3; width: 100%; justify-content: space-between; }
   .topbar .month-nav span { min-width: 0; }
 }
+/* In between phone and wide screens the top bar wraps rather than pushing its buttons off the page. */
+.topbar { flex-wrap: wrap; row-gap: 10px; }
+.topbar h1 { min-width: 0; }
+.topbar-actions { display: flex; align-items: center; gap: 16px; margin-left: auto; }
+@media (max-width: 1000px) {
+  .afford-btn span { display: none; }
+  .afford-btn { width: 38px; padding: 0; justify-content: center; }
+}
 
 /* ---------- Transactions: months and pages ---------- */
 .month-group + .month-group { border-top: 6px solid var(--bg); }
@@ -900,7 +908,10 @@ kbd { font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding
 .shortcuts td { padding: 6px 4px; }
 .shortcuts td:first-child { width: 110px; }
 .more-sheet { position: fixed; inset: 0; z-index: 40; background: rgba(15, 17, 21, 0.35); display: flex; align-items: flex-end; }
+/* The sheet belongs to the phone tab bar: it never shows over the desktop layout. */
+@media (min-width: 761px) { .more-sheet { display: none; } }
 .more-panel { width: 100%; background: var(--surface); border-radius: 20px 20px 0 0; padding: 12px 12px calc(76px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.more-panel .more-group-label:first-child { padding-top: 0; }
 .more-panel a { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 6px; border-radius: 14px; color: var(--text-2); text-decoration: none; font-size: 13px; font-weight: 550; }
 .more-panel a.active, .more-panel a:hover { background: var(--accent-soft); color: var(--accent-text); }
 .tabbar button { background: none; border: 0; font: inherit; cursor: pointer; }
@@ -1083,7 +1094,7 @@ kbd { font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding
 .hold-table tbody tr:hover td, .hold-table tbody tr:focus-visible td { background: var(--surface-2); outline: none; }
 .hold-name { display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 360px; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ticker-badge { flex: 0 0 auto; min-width: 46px; height: 30px; padding: 0 6px; border-radius: 8px; display: inline-grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); font-size: 11px; font-weight: 700; letter-spacing: 0.02em; }
+.ticker-badge { flex: 0 0 auto; min-width: 46px; height: 30px; padding: 0 6px; border-radius: 8px; display: inline-grid; place-items: center; background: var(--accent-soft); color: var(--text); font-size: 11px; font-weight: 700; letter-spacing: 0.02em; }
 .ticker-badge.sm { min-width: 40px; height: 22px; font-size: 11px; border-radius: 6px; vertical-align: middle; }
 .weight { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
 .weight .progress { width: 56px; }
@@ -1393,8 +1404,9 @@ button.viz-key:hover { background: var(--surface-2); color: var(--text); }
 .nav-group-label { padding: 0 12px 4px; font-size: 11px; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-3); }
 .sidebar nav a { padding: 8px 12px; }
 .more-group-label { grid-column: 1 / -1; padding: 8px 6px 0; font-size: 11px; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-3); }
-@media (max-height: 760px) { .sidebar { gap: 14px; } .sidebar nav { gap: 10px; } .sidebar nav a { padding: 6px 12px; } }
-@media (max-height: 760px) { .nav-help { display: none; } .sidebar { padding-top: 16px; padding-bottom: 14px; } .nav-group-label { padding-bottom: 2px; } }
+/* Shorter windows (most laptops) get a tighter sidebar so every page fits without scrolling it. */
+@media (max-height: 900px) { .sidebar { gap: 14px; padding-top: 16px; padding-bottom: 14px; } .sidebar nav { gap: 10px; } .sidebar nav a { padding: 6px 12px; } .nav-group-label { padding-bottom: 2px; } .nav-help { padding: 8px 12px; } }
+@media (max-height: 790px) { .nav-help { display: none; } }
 
 /* Investing: performance and ISA */
 .perf-parts { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
@@ -1859,3 +1871,4 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 /* When the plan card beside it is taller, the spending line sits at the bottom so both cards end level. */
 .spend-card { display: flex; flex-direction: column; }
 .spend-card > .spark-wrap { margin-top: auto; }
+.modal:focus { outline: none; }

@@ -274,7 +274,7 @@ function SpendingByCategory({ s, month }: { s: Summary; month: string }) {
                 <li key={c.categoryId ?? 'none'}>
                   <button className="cat-row" onClick={() => navigate(`/transactions${qs({ month: m, categoryId: c.categoryId ?? undefined, uncategorised: c.categoryId == null ? 1 : undefined })}`)}>
                     <Bubble colour={c.colour} icon={catIcon(c.categoryId)} size={30} />
-                    <span className="cat-name">{c.name}{c.isFixed && <span className="tag">Fixed</span>}</span>
+                    <span className="cat-name" title={c.name}>{c.name}{c.isFixed && <span className="tag">Fixed</span>}</span>
                     <span className="cat-amt"><Money value={c.amount} /><span className="muted small">{view.spending ? Math.round((c.amount / view.spending) * 100) : 0}%</span></span>
                     <span className="cat-bar"><Progress value={c.amount} max={cats[0].amount} colour={c.colour} /></span>
                   </button>

@@ -1,7 +1,7 @@
 import { UpdateBanner } from './components/Updates.tsx';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, type Account, type Appearance, type Category, type Meta, type Profile, APP_NAME } from './api.ts';
-import { AppContext, useCurrentPageAdd } from './components/ui.tsx';
+import { AppContext, Modal, useCurrentPageAdd } from './components/ui.tsx';
 import { Icon } from './components/Icon.tsx';
 import { TransactionForm } from './components/TransactionForm.tsx';
 import { useRoute, navigate, setParams } from './router.ts';
@@ -108,6 +108,8 @@ export function App() {
 
   const [help, setHelp] = useState(false);
   const [more, setMore] = useState(false);
+  // However you get to a page (a link, a shortcut, Back), the More sheet doesn't follow you there.
+  useEffect(() => setMore(false), [path]);
   // Keyboard shortcuts (press ? to see them).
   useEffect(() => {
     let pendingG = 0;
@@ -115,6 +117,7 @@ export function App() {
       const tag = (e.target as HTMLElement).tagName;
       if (e.metaKey || e.ctrlKey || e.altKey || ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || (e.target as HTMLElement).isContentEditable) return;
       if (document.querySelector('.modal')) { if (e.key === 'Escape') setHelp(false); return; }
+      if (e.key === 'Escape') setMore(false);
       const k = e.key.toLowerCase();
       if (pendingG && Date.now() - pendingG < 1200 && JUMP[k]) { e.preventDefault(); pendingG = 0; navigate(JUMP[k]); return; }
       pendingG = 0;
@@ -185,13 +188,14 @@ export function App() {
                 <button className="icon-btn" aria-label="Next month" onClick={() => setParams(page.path, { m: addMonths(month, 1) })} disabled={month >= meta.currentMonth}><Icon name="chevron-right" /></button>
               </div>
             )}
-            <span className="spacer" />
-            <button className={`icon-btn privacy-btn ${hidden ? 'on' : ''}`} onClick={toggleHidden} aria-pressed={hidden}
-              aria-label={hidden ? 'Show balances' : 'Hide balances'} title={`${hidden ? 'Show' : 'Hide'} balances (H)`}>
-              <Icon name={hidden ? 'eye-off' : 'eye'} size={19} />
-            </button>
-            {page.path === '/' && <a className="btn afford-btn" href="#/afford" title="Try a purchase before you buy it (G then F)"><Icon name="scale" size={16} /> <span>Can I afford it?</span></a>}
-            <button className="btn btn-primary add-btn" onClick={() => (pageAdd ? pageAdd.run() : setAdding(true))} title={pageAdd ? pageAdd.label : 'Add transaction (N)'} aria-label={pageAdd ? pageAdd.label : 'Add transaction'}><Icon name="plus" size={16} /> <span>{pageAdd ? pageAdd.label : 'Add transaction'}</span></button>
+            <div className="topbar-actions">
+              <button className={`icon-btn privacy-btn ${hidden ? 'on' : ''}`} onClick={toggleHidden} aria-pressed={hidden}
+                aria-label={hidden ? 'Show balances' : 'Hide balances'} title={`${hidden ? 'Show' : 'Hide'} balances (H)`}>
+                <Icon name={hidden ? 'eye-off' : 'eye'} size={19} />
+              </button>
+              {page.path === '/' && <a className="btn afford-btn" href="#/afford" title="Try a purchase before you buy it (G then F)"><Icon name="scale" size={16} /> <span>Can I afford it?</span></a>}
+              <button className="btn btn-primary add-btn" onClick={() => (pageAdd ? pageAdd.run() : setAdding(true))} title={pageAdd ? pageAdd.label : 'Add transaction (N)'} aria-label={pageAdd ? pageAdd.label : 'Add transaction'}><Icon name="plus" size={16} /> <span>{pageAdd ? pageAdd.label : 'Add transaction'}</span></button>
+            </div>
           </header>
 
           {page.path === '/' && <Overview month={month} />}
@@ -218,28 +222,25 @@ export function App() {
         </nav>
         {more && (
           <div className="more-sheet" onClick={() => setMore(false)}>
-            <div className="more-panel" onClick={(e) => e.stopPropagation()}>
+            <nav className="more-panel" aria-label="More pages" onClick={(e) => e.stopPropagation()}>
               {NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((n) => !TAB_PATHS.includes(n.path)) })).filter((g) => g.items.length).map((g, gi) => (
                 <React.Fragment key={gi}>
-
+                  {g.label && <span className="more-group-label">{g.label}</span>}
                   {g.items.map((n) => (
                     <a key={n.path} href={`#${n.path}`} className={page.path === n.path ? 'active' : ''} onClick={() => setMore(false)}><Icon name={n.icon} size={20} /><span>{n.label}</span></a>
                   ))}
                 </React.Fragment>
               ))}
-            </div>
+            </nav>
           </div>
         )}
       </div>
       {adding && <TransactionForm onClose={() => setAdding(false)} />}
       {help && (
-        <div className="overlay" onClick={() => setHelp(false)}>
-          <div className="modal" role="dialog" aria-label="Keyboard shortcuts" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-head"><h2>Keyboard shortcuts</h2><button className="icon-btn" onClick={() => setHelp(false)} aria-label="Close"><Icon name="x" /></button></div>
-            <div className="modal-body"><table className="shortcuts">{SHORTCUTS.map(([k, d]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{d}</td></tr>)}</table>
-              <p className="muted small" style={{ marginTop: 14 }}>New to Coil, or got a question? <button className="link-btn" onClick={() => { setHelp(false); navigate('/settings?tab=guide'); }}>Open the guide</button></p></div>
-          </div>
-        </div>
+        <Modal title="Keyboard shortcuts" onClose={() => setHelp(false)}>
+          <table className="shortcuts"><tbody>{SHORTCUTS.map(([k, d]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{d}</td></tr>)}</tbody></table>
+          <p className="muted small" style={{ marginTop: 14 }}>New to Coil, or got a question? <button className="link-btn" onClick={() => { setHelp(false); navigate('/settings?tab=guide'); }}>Open the guide</button></p>
+        </Modal>
       )}
       <div className="toasts" aria-live="polite">
         {toasts.map((t) => <div key={t.id} className={`toast toast-${t.kind} ${t.leaving ? 'leaving' : ''}`}>{t.kind === 'ok' ? <Icon name="check" size={16} /> : <Icon name="alert" size={16} />}{t.msg}</div>)}

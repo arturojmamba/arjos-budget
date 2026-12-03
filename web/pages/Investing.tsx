@@ -236,7 +236,7 @@ function TradingAccount({ accountId, onSynced }: { accountId: number; onSynced: 
                         <div className="hold-name">
                           <span className="ticker-badge">{h.symbol.slice(0, 5)}</span>
                           <div className="stack" style={{ gap: 1, minWidth: 0 }}>
-                            <strong className="ellipsis">{h.name}</strong>
+                            <strong className="ellipsis" title={h.name}>{h.name}</strong>
                             <span className="muted small">{h.type}{h.pies.map((p) => <span key={p.id} className="tag">{p.name}</span>)}{h.free && <span className="tag">Free shares</span>}</span>
                           </div>
                         </div>
@@ -321,7 +321,7 @@ function PieCard({ pie, onOpen }: { pie: Pie; onOpen: (t: string) => void }) {
           <tbody>
             {pie.holdings.map((h) => (
               <tr key={h.ticker} onClick={() => onOpen(h.ticker)}>
-                <td><span className="ticker-badge sm">{h.symbol.slice(0, 5)}</span> <span className="ellipsis" title={h.name}>{h.name}</span></td>
+                <td title={h.name}><span className="ticker-badge sm">{h.symbol.slice(0, 5)}</span> <span className="ellipsis">{h.name}</span></td>
                 <td className="num muted">{h.target != null ? pct(h.target) : '–'}</td>
                 <td className="num">{h.current != null ? pct(h.current) : '–'}
                   {h.drift != null && Math.abs(h.drift) >= 0.02 && <span className={`drift ${h.drift > 0 ? 'over' : 'under'}`} title="Away from target">{h.drift > 0 ? '▲' : '▼'}</span>}</td>
@@ -483,7 +483,7 @@ function Performance({ onOpen }: { onOpen: (t: string) => void }) {
             <tbody>
               {data.holdings.map((h) => (
                 <tr key={h.ticker} className="clickable" onClick={() => onOpen(h.ticker)}>
-                  <td><span className="row gap nowrap"><span className="ticker-badge sm">{h.symbol.slice(0, 5)}</span><span className="ellipsis" style={{ maxWidth: 200 }}>{h.name}</span>{!h.open && <span className="tag">Sold</span>}</span></td>
+                  <td><span className="row gap nowrap"><span className="ticker-badge sm">{h.symbol.slice(0, 5)}</span><span className="ellipsis" style={{ maxWidth: 200 }} title={h.name}>{h.name}</span>{!h.open && <span className="tag">Sold</span>}</span></td>
                   <td className={`num hide-sm ${tone(h.unrealised)}`}>{h.open ? money(h.unrealised, { sign: true }) : '–'}</td>
                   <td className={`num hide-sm ${tone(h.realised)}`}>{h.realised ? money(h.realised, { sign: true }) : '–'}</td>
                   <td className="num hide-sm">{h.dividends ? money(h.dividends) : '–'}</td>
@@ -599,7 +599,7 @@ function IsaAllowance() {
                 <tr key={i}>
                   <td className="nowrap">{shortDate(x.date)}{x.amount < 0 && <span className="tag">withdrawal</span>}</td>
                   <td className="nowrap hide-sm muted">{shortDate(x.bankDate)}{x.lagDays !== 0 && <span className="small"> ({Math.abs(x.lagDays)} day{Math.abs(x.lagDays) === 1 ? '' : 's'} {x.lagDays < 0 ? 'later' : 'earlier'})</span>}</td>
-                  <td><span className="ellipsis">{x.from ?? '–'}</span>{x.fromSavings && <span className="tag">from savings</span>}</td>
+                  <td><span className="ellipsis" title={x.from ?? undefined}>{x.from ?? '–'}</span>{x.fromSavings && <span className="tag">from savings</span>}</td>
                   <td className={`num ${x.amount < 0 ? '' : ''}`}>{money(x.amount, { sign: x.amount < 0 })}</td>
                 </tr>
               ))}

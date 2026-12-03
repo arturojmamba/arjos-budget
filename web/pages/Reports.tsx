@@ -162,7 +162,7 @@ function WeekTab({ week, onWeek }: { week: string | null; onWeek: (w: string | n
                 {data.places.map((p) => (
                   <li key={p.merchant} className="clickable" onClick={() => navigate(`/transactions${qs({ from: range.from, to: data.upTo, month: 'all', merchant: p.merchant })}`)}>
                     <span className="dot" style={{ background: p.colour }} />
-                    <span className="grow"><span className="ellipsis">{p.label}</span><span className="week-bar thin"><span style={{ width: `${(p.total / maxPlace) * 100}%`, background: p.colour }} /></span></span>
+                    <span className="grow"><span className="ellipsis" title={p.label}>{p.label}</span><span className="week-bar thin"><span style={{ width: `${(p.total / maxPlace) * 100}%`, background: p.colour }} /></span></span>
                     <span className="num"><strong>{money(p.total)}</strong>{p.count > 1 && <div className="muted small">{p.count} times</div>}</span>
                   </li>
                 ))}
@@ -340,7 +340,7 @@ function Explorer({ params, set }: { params: URLSearchParams; set: (x: Record<st
                       <FitList items={data.places} resetKey={data.places.map((p: any) => p.merchant).join('|')} className="place-list" render={(p: any) => (
                           <li key={p.merchant} data-fit-row>
                             <button onClick={() => set({ merchant: p.merchant })}>
-                              <span className="grow"><strong className="ellipsis">{p.label}</strong><span className="muted small">{p.count} × {money(p.average)} · {p.category} · last {shortDate(p.last)}</span></span>
+                              <span className="grow"><strong className="ellipsis" title={p.label}>{p.label}</strong><span className="muted small">{p.count} × {money(p.average)} · {p.category} · last {shortDate(p.last)}</span></span>
                               <Spark values={p.values} />
                               <strong><Money value={p.total} /></strong>
                             </button>
@@ -446,7 +446,7 @@ function CutBack({ open }: { open: (x: Record<string, string | number | null>) =
                   <li key={p.merchant}>
                     <button onClick={() => look({ merchant: p.merchant, cat: null })}>
                       <i className="key-box" style={{ background: p.colour }} />
-                      <span className="grow"><strong className="ellipsis">{p.label}</strong><span className="muted small">{p.category} · {p.visitsBefore} → {p.visits} visits</span></span>
+                      <span className="grow"><strong className="ellipsis" title={p.label}>{p.label}</strong><span className="muted small">{p.category} · {p.visitsBefore} → {p.visits} visits</span></span>
                       <span className="cut-delta tone-bad">+{money(p.extra)}<span className="muted small">{money(p.was)} → {money(p.now)}</span></span>
                     </button>
                   </li>
@@ -462,7 +462,7 @@ function CutBack({ open }: { open: (x: Record<string, string | number | null>) =
                 <li key={s.merchant}>
                   <button onClick={() => open({ merchant: s.merchant, cat: null })}>
                     <span className="grow">
-                      <strong className="ellipsis">{s.label}</strong>
+                      <strong className="ellipsis" title={s.label}>{s.label}</strong>
                       <span className="muted small">{s.visits} × {money(s.average)} = {money(s.total)} · {s.category}</span>
                       <span className="year-bar"><span style={{ width: `${(s.perYear / maxSmall) * 100}%`, background: s.colour }} /></span>
                     </span>
@@ -478,7 +478,7 @@ function CutBack({ open }: { open: (x: Record<string, string | number | null>) =
             {data.subscriptions.list.map((s) => (
               <li key={s.id}>
                 <button onClick={() => navigate('/bills')}>
-                  <span className="grow"><strong className="ellipsis">{s.name}</strong>
+                  <span className="grow"><strong className="ellipsis" title={s.name}>{s.name}</strong>
                     <span className="muted small">{s.shared ? `your share of ${money(s.amount)}` : s.account}{s.lastPaid ? ` · last paid ${shortDate(s.lastPaid)}` : ' · no payment found yet'}{s.priceChanges ? ' · price has changed' : ''}</span></span>
                   <span className="cut-delta"><span>{money(s.yearly)}</span><span className="muted small">a year</span></span>
                 </button>
@@ -787,7 +787,7 @@ function CompareTab() {
                 <tbody>
                   {data.places.map((p) => (
                     <tr key={p.merchant}>
-                      <td><span className="stack" style={{ gap: 0 }}><span className="ellipsis">{p.label}</span><span className="muted small">{p.category} · {p.aCount} vs {p.bCount} visits</span></span></td>
+                      <td><span className="stack" style={{ gap: 0 }}><span className="ellipsis" title={p.label}>{p.label}</span><span className="muted small">{p.category} · {p.aCount} vs {p.bCount} visits</span></span></td>
                       <td className="num"><Money value={p.a} /></td>
                       <td className="num muted"><Money value={p.b} /></td>
                       {cell(p.a, p.b)}
@@ -1030,6 +1030,7 @@ function BreakdownTable({ data, hidden, drill }: { data: any; hidden: Set<string
   const { rows, pager } = usePaged<any>(data.series, size, data.series.map((s: any) => s.key).join('|'));
   return (
     <div className="fit-fill" ref={ref}>
+    <div className="table-wrap">
     <table className="report-table breakdown">
       <thead data-fit-head><tr><th>{data.level === 'category' ? 'Category' : data.level === 'subcategory' ? 'Subcategory' : 'Place'}</th><th className="num">Spent</th><th className="hide-sm">Share</th><th className="num hide-sm">Per month</th>{data.compared && <th className="num">Change</th>}<th className="hide-sm">Trend</th></tr></thead>
       <tbody>
@@ -1045,6 +1046,7 @@ function BreakdownTable({ data, hidden, drill }: { data: any; hidden: Set<string
         ))}
       </tbody>
     </table>
+    </div>
       {pager}
     </div>
   );
