@@ -6,6 +6,7 @@
  * when it appears — imported or entered by hand — and recorded in
  * recurring_payments. Due dates without a match are upcoming or overdue.
  */
+import { interestCategoryId } from './monthfigures.ts';
 import { type DB, tx, getSetting, setSetting } from './db.ts';
 import { landsLate, isYourPay } from './paycycle.ts';
 import { ValidationError, assertPence } from './money.ts';
@@ -353,7 +354,7 @@ export function recordPlanInterest(db: DB, recurringId: number, due: string, dat
     const key = `${recurringId}:${due}`;
     created.interest = created.interest ?? {};
     if (created.interest[key] && db.prepare('SELECT 1 FROM transactions WHERE id = ?').get(created.interest[key])) continue;
-    const cat = (db.prepare("SELECT id FROM categories WHERE name = 'Interest & Fees' AND kind = 'expense'").get() as { id: number } | undefined)?.id ?? null;
+    const cat = interestCategoryId(db);
     created.interest[key] = createTransaction(db, simpleToPostings({
       kind: 'expense', date, description: `Interest and fees: ${p.name}`, accountId: p.debt_account_id, categoryId: cat, amount: row.interest + row.fees,
     } as any), { matchBills: false }); // interest the app splits out never ticks off a bill

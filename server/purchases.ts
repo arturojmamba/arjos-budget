@@ -3,6 +3,7 @@
  * and any figures you changed): saving, editing or deleting one never touches your accounts. Only
  * confirming a purchase (confirmPurchase, below) creates real records, and it remembers what it made.
  */
+import { interestCategoryId } from './monthfigures.ts';
 import type { DB } from './db.ts';
 import { tx } from './db.ts';
 import { isIsoDate, todayIso } from './dates.ts';
@@ -164,9 +165,7 @@ const DEBT_TYPE_FOR = (o: OptionInput): DebtType =>
   o.kind === 'bnpl' ? (o.preset === 'pay_in_30' ? 'bnpl' : 'pay_in_3')
     : o.kind === 'instalments' && !(o.apr ?? 0) ? 'bnpl' : 'personal_loan';
 
-function interestCategory(db: DB): number | null {
-  return (db.prepare("SELECT id FROM categories WHERE name = 'Interest & Fees' AND kind = 'expense'").get() as { id: number } | undefined)?.id ?? null;
-}
+const interestCategory = (db: DB) => interestCategoryId(db);
 
 /** Record a confirmed purchase. Returns what it created. */
 export function confirmPurchase(db: DB, planId: number, c: ConfirmInput, today = todayIso()) {

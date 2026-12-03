@@ -33,7 +33,8 @@ const HEALTH = ['Health & Fitness', 'Health'];
 const CARE = ['Personal Care', 'Health & Fitness'];
 const TRAVEL = ['Travel', 'Holidays'];
 const EDUCATION = ['Education'];
-const FEES = ['Interest & Fees', 'Fees'];
+/** '@interest' is the Interest & Fees category, by role; 'Fees' a category of that name, if there is one. */
+const FEES = ['@interest', 'Fees'];
 const GIFTS = ['Gifts'];
 const CHARITY = ['Charity', 'Donations', 'Gifts'];
 
@@ -181,9 +182,9 @@ export function smartCategory(db: DB, description: string, amount: number): Smar
   const hit = smartEntry(description, amount);
   if (!hit) return null;
   const kind = hit.income ? 'income' : 'expense';
-  const cats = db.prepare('SELECT id, name FROM categories WHERE kind = ? AND archived = 0').all(kind) as { id: number; name: string }[];
+  const cats = db.prepare('SELECT id, name, role FROM categories WHERE kind = ? AND archived = 0').all(kind) as { id: number; name: string; role: string | null }[];
   for (const want of hit.cats) {
-    const c = cats.find((x) => x.name.toLowerCase() === want.toLowerCase());
+    const c = want.startsWith('@') ? cats.find((x) => x.role === want.slice(1)) : cats.find((x) => x.name.toLowerCase() === want.toLowerCase());
     if (c) return { categoryId: c.id, categoryName: c.name, kind, matched: hit.matched };
   }
   return null;

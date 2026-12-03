@@ -202,6 +202,8 @@ export function deleteCategory(db: DB, id: number, reassignTo: number | null) {
     }
     db.prepare('DELETE FROM categories WHERE parent_id = ?').run(id);
     db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+    // A category the app relies on (Interest & Fees): its role goes where its transactions went.
+    if (cat.role && reassignTo != null) db.prepare('UPDATE categories SET role = ? WHERE id = ? AND role IS NULL').run(cat.role, reassignTo);
   });
 }
 

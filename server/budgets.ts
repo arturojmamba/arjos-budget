@@ -525,7 +525,7 @@ export function budgetGuide(db: DB, month: string, today = todayIso()) {
   const pay = takeHome(db, today);
   const custom = readJsonSetting<Record<string, number | null>>(db, 'budget_guide', {});
   const split = readJsonSetting(db, 'budget_split', DEFAULT_SPLIT);
-  const cats = db.prepare("SELECT id, name, colour, icon, is_fixed FROM categories WHERE kind = 'expense' AND parent_id IS NULL AND archived = 0 ORDER BY sort_order, name").all() as { id: number; name: string; colour: string; icon: string | null; is_fixed: number }[];
+  const cats = db.prepare("SELECT id, name, colour, icon, is_fixed, role FROM categories WHERE kind = 'expense' AND parent_id IS NULL AND archived = 0 ORDER BY sort_order, name").all() as { id: number; name: string; colour: string; icon: string | null; is_fixed: number; role: string | null }[];
   const budgets = db.prepare(
     `SELECT b.id, b.name, b.percent, bc.category_id FROM budgets b JOIN budget_categories bc ON bc.budget_id = b.id WHERE b.archived = 0`,
   ).all() as { id: number; name: string; percent: number | null; category_id: number }[];

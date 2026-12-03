@@ -223,6 +223,7 @@ export function PlanBreakdown({ plan, incomeShown, freeShown }: { plan: Plan; in
     ...(plan.debtTotal > 0 ? [{ label: 'Debt repayments', value: plan.debtTotal, colour: SERIES.debts.colour, sub: `${money(plan.debtDone, { compact: true })} paid`,
       href: tx({ linked: 'debts' }), title: 'See the debt repayments paid so far' }] : []),
     { label: 'Everyday spending so far', value: Math.max(0, plan.otherSpending), colour: SERIES.spending.colour,
+      sub: plan.interestSpending > 0 ? `incl. ${money(plan.interestSpending, { compact: true })} interest and fees` : undefined,
       href: tx({ kind: 'expense', linked: 'not-bills' }), title: 'All spending except bills and subscriptions linked in Bills and income' },
   ];
   const free = plan.freeToSpend;

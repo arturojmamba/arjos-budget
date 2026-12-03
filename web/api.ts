@@ -125,7 +125,9 @@ export interface Occurrence {
 export interface PayCycle { hasPay: boolean; start: string; end: string; previous: string; fundedMonth: string; daysIn: number; daysLeft: number; progress: number }
 export interface Plan {
   month: string; incomeExpected: number; incomeReceived: number; incomeExtra: number; billsTotal: number; billsPaid: number; billsRemaining: number;
-  savingsTotal: number; savingsDone: number; debtTotal: number; debtDone: number; committed: number; committedShare: number | null; otherSpending: number; freeToSpend: number;
+  savingsTotal: number; savingsDone: number; debtTotal: number; debtDone: number; committed: number; committedShare: number | null; otherSpending: number;
+  /** Interest and fees: part of otherSpending, shown on its own line. */
+  interestSpending: number; freeToSpend: number;
   monthly: { bills: number; subscriptions: number; savings: number; debts: number; income: number };
 }
 export interface Suggestion {

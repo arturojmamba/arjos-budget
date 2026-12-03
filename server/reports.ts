@@ -10,7 +10,7 @@ import { type DB } from './db.ts';
 import { ValidationError } from './money.ts';
 import { addMonths, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
 import { listAccounts } from './queries.ts';
-import { figures, spanWhere, SAVED_SQL } from './monthfigures.ts';
+import { figures, spanWhere, SAVED_SQL, IS_INTEREST_SQL } from './monthfigures.ts';
 import { taxYear } from './investments.ts';
 import { merchantKey } from './merchant.ts';
 export { merchantKey };
@@ -243,7 +243,7 @@ export function yearReview(db: DB, kind: 'calendar' | 'tax', year: number, today
   ).all(...w.params) as any[];
   const interest = (db.prepare(
     `SELECT IFNULL(SUM(-p.amount), 0) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id ${TOP_JOIN}
-     WHERE t.kind = 'expense' AND top.name = 'Interest & Fees' AND ${w.sql}`,
+     WHERE t.kind = 'expense' AND ${IS_INTEREST_SQL} AND ${w.sql}`,
   ).get(...w.params) as { n: number }).n;
   const end = r.to < today ? r.to : today;
   const startNW = listAccounts(db, { asOf: dayBefore(r.from), includeArchived: true });

@@ -128,7 +128,7 @@ export function plan(db: DB, month: string, today = todayIso()) {
   }
   const savings = series(savingItems);
   // What you actually saved this month, the same figure as Transactions and Reports (new money in, less any taken back out).
-  const { saved, income: actualIncome } = figures(db, month);
+  const { saved, income: actualIncome, interest } = figures(db, month);
 
   // Income: expected pay plus anything unplanned that arrived.
   const incomeExpected = income.reduce((n, o) => n + gross(o), 0);
@@ -152,7 +152,8 @@ export function plan(db: DB, month: string, today = todayIso()) {
     month,
     income: { planned: totalIncome, expected: incomeExpected, received: incomeReceived + unplannedIncome, extra: aboveUsual + Math.max(0, bonusUnplanned) },
     bills, savings: { ...savings, saved }, debts,
-    spending: { everyday },
+    // Interest and fees are part of everyday spending, given on their own line.
+    spending: { everyday, interest },
     committed,
     committedShare: totalIncome > 0 ? committed / totalIncome : null,
     freeToSpend: totalIncome - committed - everyday,
@@ -194,6 +195,7 @@ export function monthPlan(db: DB, month: string, today = todayIso()) {
     committed: p.committed,
     committedShare: p.committedShare,
     otherSpending: p.spending.everyday,
+    interestSpending: p.spending.interest,
     freeToSpend: p.freeToSpend,
     monthly: p.monthly,
   };

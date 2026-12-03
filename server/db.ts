@@ -590,6 +590,14 @@ export const MIGRATIONS: string[] = [
     SELECT r.category_id FROM owed o JOIN recurring_shares s ON s.id = o.recurring_share_id JOIN recurring r ON r.id = s.recurring_id
     WHERE o.id = owed_payments.owed_id);
   `,
+  // v25: categories the app relies on are found by role, not name, so renaming them breaks nothing.
+  // 'interest' is Interest & Fees: card and loan interest, given on its own line in a month's figures.
+  `
+  ALTER TABLE categories ADD COLUMN role TEXT;
+  CREATE UNIQUE INDEX categories_role ON categories(role) WHERE role IS NOT NULL;
+  UPDATE categories SET role = 'interest'
+  WHERE id = (SELECT id FROM categories WHERE name = 'Interest & Fees' AND kind = 'expense' AND parent_id IS NULL ORDER BY id LIMIT 1);
+  `,
 ];
 
 export function openDb(file: string): DB {

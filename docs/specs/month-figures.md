@@ -28,7 +28,7 @@ A shared bill's pay-backs were counted twice in Free to spend (fixed on its own 
 1. The month-figures module with spending, income and Saved; `monthTotals`, `reports.totals` and `savedIn` become it. A test that Overview, Reports, Plan, Payday and Transactions (filtered by the month it counts towards) give the same figures for one fixture month. (Done: `server/monthfigures.ts`, `tests/month-figures.test.ts`.)
 2. Transactions' month goes by the month a transaction counts towards, with the "counts in" note. The agreement test covers Transactions. (Done.)
 3. Everyday spending, budgeted categories and Essentials move into the module; Plan, Can I afford it?, Budgets and Goals use them. (Done.)
-4. Interest & Fees by role (a migration marks the category), and its own line in the month's figures.
+4. Interest & Fees by role (a migration marks the category), and its own line in the month's figures. (Done: v25 adds `categories.role`; the line shows under Everyday spending on Bills and Overview.)
 5. The rest of the screens' own spending SQL (Insights, Budgets' history, Reports' breakdowns) moves onto the module.
 
 Each step is its own commit, with its own tests.

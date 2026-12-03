@@ -29,6 +29,15 @@ export const SAVED_SQL = `(SELECT IFNULL(SUM(CASE WHEN a.type IN (${SAV}) THEN p
   * (t.kind = 'transfer' AND EXISTS (SELECT 1 FROM postings p2 JOIN accounts a2 ON a2.id = p2.account_id
        WHERE p2.transaction_id = t.id AND a2.type NOT IN (${SAV})))`;
 
+/** Joins `c` (a posting's category) and `top` (its top-level category) for a query on postings `p`. */
+export const TOP_JOIN = 'LEFT JOIN categories c ON c.id = p.category_id LEFT JOIN categories top ON top.id = IFNULL(c.parent_id, c.id)';
+
+/** Interest & Fees, found by its role (renaming it changes nothing): as SQL on alias `top`, and its id. */
+export const IS_INTEREST_SQL = "IFNULL(top.role, '') = 'interest'";
+export function interestCategoryId(db: DB): number | null {
+  return (db.prepare("SELECT id FROM categories WHERE role = 'interest'").get() as { id: number } | undefined)?.id ?? null;
+}
+
 /** A month (YYYY-MM), or a range of dates (inclusive). */
 export type Span = string | { from: string; to: string };
 
@@ -53,6 +62,8 @@ export interface MonthFigures {
   net: number;
   /** Saved as a share of income; null with no income. */
   savingsRate: number | null;
+  /** Interest and fees: part of spending, given on its own line. */
+  interest: number;
 }
 
 /** Spending, income and Saved for a month or a range. */
@@ -64,7 +75,11 @@ export function figures(db: DB, span: Span): MonthFigures {
      FROM postings p JOIN transactions t ON t.id = p.transaction_id WHERE ${w.sql}`,
   ).get(...w.params) as { income: number; spending: number };
   const saved = (db.prepare(`SELECT IFNULL(SUM(${SAVED_SQL}), 0) AS n FROM transactions t WHERE t.kind = 'transfer' AND ${w.sql}`).get(...w.params) as { n: number }).n;
-  return { income: x.income, spending: x.spending, saved, net: x.income - x.spending, savingsRate: x.income > 0 ? saved / x.income : null };
+  const interest = (db.prepare(
+    `SELECT IFNULL(SUM(-p.amount), 0) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id ${TOP_JOIN}
+     WHERE t.kind = 'expense' AND ${IS_INTEREST_SQL} AND ${w.sql}`,
+  ).get(...w.params) as { n: number }).n;
+  return { income: x.income, spending: x.spending, saved, net: x.income - x.spending, savingsRate: x.income > 0 ? saved / x.income : null, interest };
 }
 
 /**
@@ -103,8 +118,8 @@ export function everydaySpending(db: DB, month: string): number {
  * Budgeted categories: every spending category except fixed ones (planned on Bills) and Interest & Fees.
  * As SQL on alias `top` (the top-level category, NULL when uncategorised), or for one category.
  */
-export const BUDGETED_SQL = `(IFNULL(top.is_fixed, 0) = 0 AND IFNULL(top.name, '') != 'Interest & Fees')`;
-export const isBudgeted = (c: { is_fixed: number | boolean | null; name: string | null }) => !c.is_fixed && c.name !== 'Interest & Fees';
+export const BUDGETED_SQL = `(IFNULL(top.is_fixed, 0) = 0 AND NOT ${IS_INTEREST_SQL})`;
+export const isBudgeted = (c: { is_fixed: number | boolean | null; role: string | null }) => !c.is_fixed && c.role !== 'interest';
 
 /**
  * Essentials: what you'd still pay in a lean month: fixed categories plus groceries, transport and

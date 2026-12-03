@@ -62,6 +62,7 @@ export function seed(db: DB) {
     DEFAULT_INCOME_CATEGORIES.forEach((c, i) =>
       insCat.run(c.name, 'income', c.colour, c.icon, 0, c.rollForward ? 1 : 0, i),
     );
+    db.prepare("UPDATE categories SET role = 'interest' WHERE name = 'Interest & Fees' AND kind = 'expense'").run();
     const insAcc = db.prepare(
       'INSERT INTO accounts(name, type, institution, colour, anchor_balance, anchor_date, sort_order) VALUES (?, ?, ?, ?, 0, ?, ?)',
     );

@@ -524,9 +524,9 @@ export function statements(db: DB, accountId: number, day: number, today = today
   ];
   const sums = db.prepare(
     `SELECT
-       IFNULL(SUM(CASE WHEN t.kind = 'expense' AND p.amount < 0 AND IFNULL(c.name, '') != 'Interest & Fees' AND IFNULL(pc.name, '') != 'Interest & Fees' THEN -p.amount ELSE 0 END), 0) AS purchases,
+       IFNULL(SUM(CASE WHEN t.kind = 'expense' AND p.amount < 0 AND IFNULL(c.role, '') != 'interest' AND IFNULL(pc.role, '') != 'interest' THEN -p.amount ELSE 0 END), 0) AS purchases,
        IFNULL(SUM(CASE WHEN t.kind = 'expense' AND p.amount > 0 THEN p.amount ELSE 0 END), 0) AS refunds,
-       IFNULL(SUM(CASE WHEN t.kind = 'expense' AND (c.name = 'Interest & Fees' OR pc.name = 'Interest & Fees') THEN -p.amount ELSE 0 END), 0) AS interest,
+       IFNULL(SUM(CASE WHEN t.kind = 'expense' AND (c.role = 'interest' OR pc.role = 'interest') THEN -p.amount ELSE 0 END), 0) AS interest,
        IFNULL(SUM(CASE WHEN t.kind = 'transfer' AND p.amount > 0 THEN p.amount ELSE 0 END), 0) AS payments
      FROM postings p JOIN transactions t ON t.id = p.transaction_id
      LEFT JOIN categories c ON c.id = p.category_id LEFT JOIN categories pc ON pc.id = c.parent_id
@@ -690,7 +690,7 @@ export function listDebts(db: DB, today = todayIso()) {
     ).all(a.id, a.id) as { id: number; date: string; amount: number; from_name: string | null }[];
     const interestPaid = (db.prepare(
       `SELECT IFNULL(SUM(-p.amount), 0) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id JOIN categories c ON c.id = p.category_id
-       WHERE p.account_id = ? AND t.kind = 'expense' AND (c.name = 'Interest & Fees' OR c.parent_id IN (SELECT id FROM categories WHERE name = 'Interest & Fees')) AND t.date >= ?`,
+       WHERE p.account_id = ? AND t.kind = 'expense' AND (c.role = 'interest' OR c.parent_id IN (SELECT id FROM categories WHERE role = 'interest')) AND t.date >= ?`,
     ).get(a.id, yearAgo) as { n: number }).n;
     const repaidYear = (db.prepare(
       `SELECT IFNULL(SUM(p.amount), 0) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id

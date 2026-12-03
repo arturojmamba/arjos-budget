@@ -125,3 +125,26 @@ test('month figures: everyday spending, budgeted categories and Essentials each 
   assert.ok(loose.includes('Eating Out'));
   assert.ok(!loose.includes('Interest & Fees'));
 });
+
+test('month figures: Interest & Fees is found by its role, so renaming or replacing it changes nothing', async () => {
+  const { interestCategoryId } = await import('../server/monthfigures.ts');
+  const { smartCategory } = await import('../server/importers/smart.ts');
+  const { deleteCategory } = await import('../server/admin.ts');
+  const { plan } = await import('../server/plan.ts');
+  const db = testDb();
+  const acc = (db.prepare("SELECT id FROM accounts WHERE name = 'Northbank Current'").get() as { id: number }).id;
+  const interest = interestCategoryId(db)!;
+  assert.equal((db.prepare('SELECT name FROM categories WHERE id = ?').get(interest) as { name: string }).name, 'Interest & Fees');
+  db.prepare("UPDATE categories SET name = 'Bank charges' WHERE id = ?").run(interest);
+  createTransaction(db, simpleToPostings({ kind: 'expense', date: '2026-11-10', description: 'INTEREST CHARGED', accountId: acc, amount: 900, categoryId: interest }));
+  createTransaction(db, simpleToPostings({ kind: 'expense', date: '2026-11-11', description: 'Lunch', accountId: acc, amount: 600, categoryId: null }));
+  assert.equal(figures(db, '2026-11').interest, 900, 'its own line, renamed or not');
+  assert.equal(plan(db, '2026-11', '2026-11-20').spending.interest, 900);
+  assert.equal(plan(db, '2026-11', '2026-11-20').spending.everyday, 1500, 'still part of everyday spending');
+  assert.equal(smartCategory(db, 'OVERDRAFT INTEREST', -500)?.categoryId, interest, 'imports still find it');
+  // Deleted, moving its transactions to another category: the role goes with them.
+  const other = Number(db.prepare("INSERT INTO categories (name, kind, colour) VALUES ('Fees and interest', 'expense', '#000000')").run().lastInsertRowid);
+  deleteCategory(db, interest, other);
+  assert.equal(interestCategoryId(db), other);
+  assert.equal(figures(db, '2026-11').interest, 900);
+});
