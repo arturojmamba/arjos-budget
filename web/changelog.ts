@@ -3,6 +3,17 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.8",
+    "date": "2026-12-03",
+    "changes": [
+      "Desktop app: your mouse's back and forward buttons move between pages, as do Back and Forward in the View menu (⌘[ and ⌘], or Alt+← and Alt+→)",
+      "Transactions: search and month stay up front, the other filters open from Filters, and export and page size are in the ⋯ menu",
+      "The main button at the top fits each page: Choose a statement on Import, Sync now or Update value on Investing, and nothing on Reports and Settings",
+      "Import lists the file types it reads (CSV, Excel, OFX, QFX and QIF) instead of naming banks",
+      "Overview: the warning about current accounts going below zero before payday is gone"
+    ]
+  },
+  {
     "version": "1.21.7",
     "date": "2026-12-03",
     "changes": [
