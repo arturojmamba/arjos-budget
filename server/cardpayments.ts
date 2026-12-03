@@ -12,6 +12,7 @@
 import type { DB } from './db.ts';
 import { tx } from './db.ts';
 import { ValidationError } from './money.ts';
+import { deleteTransaction, movePosting } from './ledger.ts';
 
 const CARD_TYPES = "('credit_card','loan','other_liability')";
 /** Bank and card dates differ by a day or two (a direct debit leaves on the 17th, Amex posts it on the 15th). */
@@ -78,11 +79,10 @@ export function mergeDoubledPayment(db: DB, keepId: number, dropId: number) {
     ).get(dropId, pair.paidToId) as { import_hash: string; bank_description: string | null };
     // Anything linked to the card's copy (a bill ticked off with it) moves to the kept one.
     db.prepare('UPDATE OR IGNORE recurring_payments SET transaction_id = ? WHERE transaction_id = ?').run(keepId, dropId);
-    db.prepare('DELETE FROM transactions WHERE id = ?').run(dropId);
-    db.prepare(
-      `UPDATE postings SET account_id = ?, import_hash = ?, bank_description = ? WHERE transaction_id = ? AND amount > 0 AND import_hash IS NULL`,
-    ).run(pair.paidToId, drop.import_hash, drop.bank_description, keepId);
-    db.prepare("UPDATE transactions SET updated_at = datetime('now') WHERE id = ?").run(keepId);
+    deleteTransaction(db, dropId);
+    // The kept payment's card side goes to the card that was paid, carrying the card statement's fingerprint.
+    const side = db.prepare('SELECT id FROM postings WHERE transaction_id = ? AND amount > 0 AND import_hash IS NULL').get(keepId) as { id: number } | undefined;
+    if (side) movePosting(db, side.id, pair.paidToId, { importHash: drop.import_hash, bankDescription: drop.bank_description });
   });
 }
 
