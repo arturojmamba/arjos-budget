@@ -83,7 +83,8 @@ export function Overview({ month }: { month: string }) {
         <SpendingByCategory s={s} month={month} />
         {showPlan && (
           <Card className="plan-card fit-row" title={isCurrent ? 'This month' : monthLabel(month)} action={<button className="link-btn" onClick={() => navigate('/bills')}>Bills</button>}>
-            <PlanBreakdown plan={plan} />
+            {/* The tiles above show the income and (with a plan) what's free to spend. */}
+            <PlanBreakdown plan={plan} incomeShown={s.income === plan.incomeExpected} freeShown={plan.incomeExpected > 0 && (plan.billsTotal > 0 || plan.savingsTotal > 0)} />
             <MonthPace s={s} plan={plan} cycle={isCurrent ? cycle : null} catIcon={catIcon} hero={heroOn} />
           </Card>
         )}
@@ -267,7 +268,10 @@ function SpendingByCategory({ s, month }: { s: Summary; month: string }) {
           <div className="cat-breakdown">
             <Donut
               items={cats.map((c) => ({ label: c.name, value: c.amount, colour: c.colour }))}
-              centre={<><span className="donut-label">Spent</span><span className="donut-value">{money(view.spending)}</span></>}
+              // This month's total is in the Spent tile; the centre only repeats it for another month.
+              centre={m === month
+                ? <><span className="donut-value">{cats.length}</span><span className="donut-label">{cats.length === 1 ? 'category' : 'categories'}</span></>
+                : <><span className="donut-label">Spent in {monthLabel(m, true).split(' ')[0]}</span><span className="donut-value">{money(view.spending)}</span></>}
             />
             <ul className="cat-list">
               {shown.map((c) => (

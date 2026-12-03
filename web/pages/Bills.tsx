@@ -101,7 +101,7 @@ export function Bills() {
       </div>
 
       <Card title="This month" className="plan-wide">
-        <PlanBreakdown plan={plan} />
+        <PlanBreakdown plan={plan} incomeShown />
       </Card>
 
       {groups.map((g) => {
@@ -193,7 +193,11 @@ function DueList({ upcoming, resetKey, render }: { upcoming: Occurrence[]; reset
   );
 }
 
-export function PlanBreakdown({ plan }: { plan: Plan }) {
+/**
+ * Income, what's committed out of it, and what's free. A page whose tiles already show the
+ * income or the free amount leaves that line out here, so each figure shows once.
+ */
+export function PlanBreakdown({ plan, incomeShown, freeShown }: { plan: Plan; incomeShown?: boolean; freeShown?: boolean }) {
   const income = Math.max(plan.incomeExpected, 1);
   // Each figure opens Transactions with exactly the transactions behind it (same month, same rules).
   const tx = (q: Record<string, string>) => `#/transactions${qs({ month: 'all', period: plan.month, ...q })}`;
@@ -211,10 +215,12 @@ export function PlanBreakdown({ plan }: { plan: Plan }) {
   const savingsCounted = Math.max(plan.savingsTotal, plan.savingsDone);
   return (
     <div className="plan">
-      <a className="plan-head plan-link" href={tx({ kind: 'income' })} title="See the income counted towards this month">
-        <span className="muted small">Income this month</span>
-        <Money value={plan.incomeExpected} className="strong" />
-      </a>
+      {incomeShown
+        ? <a className="plan-head plan-link" href={tx({ kind: 'income' })} title="See the income counted towards this month"><span className="muted small">Where this month's income goes</span></a>
+        : <a className="plan-head plan-link" href={tx({ kind: 'income' })} title="See the income counted towards this month">
+            <span className="muted small">Income this month</span>
+            <Money value={plan.incomeExpected} className="strong" />
+          </a>}
       <div className="plan-bar" aria-hidden="true">
         {parts.map((p) => <span key={p.label} style={{ width: `${Math.min(100, (p.value / income) * 100)}%`, background: p.colour }} />)}
       </div>
@@ -222,8 +228,8 @@ export function PlanBreakdown({ plan }: { plan: Plan }) {
         {parts.map((p) => (
           <li key={p.label}><a className="plan-link" href={p.href} title={p.title}><i style={{ background: p.colour }} /><span className="grow">{p.label}{p.sub && <span className="muted small plan-sub">{p.sub}</span>}</span><Money value={p.value} /><Icon name="chevron-right" size={14} className="plan-chev" /></a></li>
         ))}
-        <li className="plan-free" title={`Income ${money(plan.incomeExpected)} − bills ${money(plan.billsTotal)} − savings ${money(savingsCounted)} − debts ${money(plan.debtTotal)} − everyday spending ${money(Math.max(0, plan.otherSpending))}`}>
-          <i style={{ background: free >= 0 ? 'var(--good)' : 'var(--bad)' }} /><span className="grow"><strong>{privateLabel(free >= 0, 'Free to spend', 'Over budget', 'After bills and spending')}</strong></span><Money value={Math.abs(free)} className={free >= 0 ? 'tone-good strong' : 'tone-bad strong'} /></li>
+        {!freeShown && <li className="plan-free" title={`Income ${money(plan.incomeExpected)} − bills ${money(plan.billsTotal)} − savings ${money(savingsCounted)} − debts ${money(plan.debtTotal)} − everyday spending ${money(Math.max(0, plan.otherSpending))}`}>
+          <i style={{ background: free >= 0 ? 'var(--good)' : 'var(--bad)' }} /><span className="grow"><strong>{privateLabel(free >= 0, 'Free to spend', 'Over budget', 'After bills and spending')}</strong></span><Money value={Math.abs(free)} className={free >= 0 ? 'tone-good strong' : 'tone-bad strong'} /></li>}
       </ul>
       <p className="muted small plan-how">Free to spend is income, less bills, savings (or what you saved, if more), debt repayments and everyday spending. Click any figure to see the transactions behind it.</p>
     </div>
