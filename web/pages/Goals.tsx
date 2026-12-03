@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, qs } from '../api.ts';
 import { money, monthLabel, parseAmount, penceToInput, shortDate } from '../format.ts';
-import { AccountSelect, Badge, Bubble, Card, Empty, Field, Modal, Money, Segmented, Stat, useApp, useConfirm, useData, usePageAdd, LoadError } from '../components/ui.tsx';
+import { AccountSelect, Badge, Card, Empty, Field, Modal, Money, Segmented, Stat, useApp, useConfirm, useData, usePageAdd, LoadError } from '../components/ui.tsx';
 import { Icon, CatGlyph } from '../components/Icon.tsx';
 import { navigate } from '../router.ts';
 import { EmojiPicker } from './Categories.tsx';
@@ -49,14 +49,11 @@ export function Goals() {
         <Stat label={`Added in ${monthLabel(meta.currentMonth, true)}`} value={<Money value={t.thisMonth} />} tone={t.thisMonth > 0 ? 'info' : t.thisMonth < 0 ? 'bad' : undefined}
           sub={t.monthlyTarget ? `${money(t.monthlyTarget, { compact: true })} a month planned` : 'Set monthly amounts to plan ahead'} />
         <Stat label="Goals reached" value={<span>{t.done} <span className="muted small">of {live.filter((g) => g.target).length}</span></span>} sub="Goals with a target" />
-        <Stat label="Essentials a month" value={<Money value={data.essentials} />} sub="Rent, bills, food, transport" />
       </div>
-
-      <p className="muted small">Goals follow the real balance of the account they're in. One account can hold several goals.</p>
 
       {live.length === 0 && (
         <Card><Empty icon="piggy-bank" title="No goals yet">
-          Give your savings a purpose: an emergency fund, a holiday, a house deposit. Progress updates on its own as you import.
+          Give your savings a purpose: an emergency fund, a holiday, a house deposit. A goal follows the real balance of the account it's in, so progress updates on its own as you import.
         </Empty></Card>
       )}
 
@@ -125,33 +122,34 @@ function Ring({ value, colour, size = 64, children }: { value: number; colour: s
 }
 
 function GoalCard({ g, onEdit, onMove }: { g: Goal; onEdit: () => void; onMove: () => void }) {
-  const { meta } = useApp();
-  const maxHist = Math.max(1, ...g.history.map((h) => Math.max(h.saved, g.target ?? 0)));
-  const hist = g.history.slice(-6);
+  const { meta, refresh, toast } = useApp();
   let pace: React.ReactNode = null;
   if (g.status === 'done') pace = <span className="tone-good"><Icon name="check" size={14} /> Reached{g.completedAt ? ` on ${shortDate(g.completedAt)}` : ''}</span>;
   else if (g.target && g.deadline && g.neededPerMonth != null) {
     pace = g.status === 'behind'
-      ? <span className="tone-warn">Needs {money(g.neededPerMonth)} a month to reach it by {shortDate(g.deadline)}{g.avg3 > 0 ? ` (you've averaged ${money(g.avg3, { compact: true })})` : ''}</span>
+      ? <span className="tone-warn">Needs {money(g.neededPerMonth)} a month to get there by {shortDate(g.deadline)}{g.avg3 > 0 ? `; you've averaged ${money(g.avg3, { compact: true })}` : ''}</span>
       : <span>{money(g.neededPerMonth)} a month gets you there by {shortDate(g.deadline)}</span>;
   } else if (g.target && g.eta) pace = <span>At this pace, there by <strong>{monthLabel(g.eta)}</strong></span>;
   else if (g.target) pace = <span className="muted">Add money regularly to see when you'll get there</span>;
-  else pace = g.avg3 > 0 ? <span>Averaging {money(g.avg3)} a month</span> : <span className="muted">No target set</span>;
-
+  else pace = g.avg3 > 0 ? <span>Averaging {money(g.avg3)} a month</span> : null;
+  const done = g.status === 'done';
   const monthPct = g.monthlyTarget ? Math.max(0, Math.min(1, g.thisMonth / g.monthlyTarget)) : null;
+  async function finish() {
+    await api.put(`/api/goals/${g.id}`, { archived: true });
+    toast(`${g.name} moved to finished goals`);
+    refresh();
+  }
 
   return (
-    <div className={`card card-pad goal-card ${g.status === 'done' ? 'goal-done' : ''} ${g.archived ? 'is-archived' : ''}`}>
+    <div className={`card card-pad goal-card ${done ? 'goal-done' : ''} ${g.archived ? 'is-archived' : ''}`}>
       <div className="goal-top">
         <Ring value={g.progress ?? (g.saved > 0 ? 1 : 0)} colour={g.colour}><span className="goal-emoji"><CatGlyph icon={g.icon ?? '🎯'} size={22} /></span></Ring>
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="budget-name">{g.name}
-            {g.status === 'done' && <Badge tone="good">Done</Badge>}
             {g.status === 'behind' && <Badge tone="warn">Behind</Badge>}
             {g.isEmergency && <Badge tone="info">Emergency fund</Badge>}
             {g.archived && <Badge>Archived</Badge>}
           </div>
-          <div className="budget-cats">{g.mode === 'share' ? 'Money set aside' : g.account && g.saved !== g.balance ? 'Rest of the account' : 'Whole account'}{g.deadline ? ` · by ${shortDate(g.deadline)}` : ''}</div>
           <div className="goal-figures">
             <Money value={g.saved} className="goal-saved" />
             {g.target ? <span className="muted small">of {money(g.target)} · {Math.round((g.progress ?? 0) * 100)}%</span> : null}
@@ -159,44 +157,34 @@ function GoalCard({ g, onEdit, onMove }: { g: Goal; onEdit: () => void; onMove: 
         </div>
       </div>
 
-      {g.target != null && (
-        <div className="milestones" aria-hidden="true">
-          {[0.25, 0.5, 0.75, 1].map((m) => <span key={m} className={(g.progress ?? 0) >= m ? 'hit' : ''} style={(g.progress ?? 0) >= m ? { background: `color-mix(in srgb, ${g.colour} 22%, var(--surface))`, boxShadow: `inset 0 0 0 1px ${g.colour}` } : undefined}>{`${m * 100}%`}</span>)}
-        </div>
-      )}
-
-      <div className="goal-month">
-        <div className="row gap" style={{ justifyContent: 'space-between' }}>
-          <span className="small">Added in {monthLabel(meta.currentMonth, true)}: <Money value={g.thisMonth} className={g.thisMonth > 0 ? 'amt-saved strong' : g.thisMonth < 0 ? 'tone-bad strong' : 'strong'} /></span>
-          {g.monthlyTarget ? <span className="muted small">of {money(g.monthlyTarget)}{g.monthlyPercent ? ` (${pctText(g.monthlyPercent)} of pay)` : ''}</span> : null}
-        </div>
-        {monthPct != null && <div className="progress"><span className="progress-good" style={{ width: `${monthPct * 100}%`, background: g.colour }} /></div>}
-      </div>
-
-      <p className="small goal-pace">{pace}</p>
-      {g.growth != null && (
-        <p className="small muted">Money put in {money(g.contributed ?? 0)} · growth <span className={g.growth >= 0 ? 'tone-good' : 'tone-bad'}>{money(g.growth, { sign: true })}</span></p>
-      )}
-      {g.coverMonths != null && (
-        <p className="small muted">Covers <strong className={g.coverMonths >= 3 ? 'tone-good' : 'tone-warn'}>{g.coverMonths.toFixed(1)} months</strong> of essentials. 3–6 months is the usual aim.</p>
-      )}
-
-      <div className="mini-bars" aria-label="Saved at the end of each month">
-        {hist.map((h, i) => (
-          <div key={h.month} className="mini-bar" title={`${monthLabel(h.month)}: ${money(h.saved)}${h.added ? ` (${money(h.added, { sign: true })} added)` : ''}`}>
-            {g.target && <span className="lim" style={{ bottom: `calc(${(g.target / maxHist) * 30}px + 16px)` }} />}
-            <span className={`b ${i === hist.length - 1 ? 'cur' : ''}`} style={{ height: `${(Math.max(0, h.saved) / maxHist) * 30}px`, background: g.colour }} />
-            <i>{monthLabel(h.month, true)}</i>
+      {!done && !g.archived && (g.monthlyTarget || g.thisMonth !== 0) ? (
+        <div className="goal-month">
+          <div className="row gap" style={{ justifyContent: 'space-between' }}>
+            <span className="small">Added in {monthLabel(meta.currentMonth, true)}: <Money value={g.thisMonth} className={g.thisMonth > 0 ? 'amt-saved strong' : g.thisMonth < 0 ? 'tone-bad strong' : 'strong'} /></span>
+            {g.monthlyTarget ? <span className="muted small">of {money(g.monthlyTarget)} planned{g.monthlyPercent ? ` (${pctText(g.monthlyPercent)} of pay)` : ''}</span> : null}
           </div>
-        ))}
-      </div>
+          {monthPct != null && <div className="progress"><span className="progress-good" style={{ width: `${monthPct * 100}%`, background: g.colour }} /></div>}
+        </div>
+      ) : null}
+
+      {pace && <p className="small goal-pace">{pace}</p>}
+      {g.coverMonths != null && !done && (
+        <p className="small muted goal-pace">Covers <strong className={g.coverMonths >= 3 ? 'tone-good' : 'tone-warn'}>{g.coverMonths.toFixed(1)} months</strong> of essentials. 3–6 months is the usual aim.</p>
+      )}
+      {g.growth != null && (
+        <p className="small muted goal-pace">Money put in {money(g.contributed ?? 0)} · growth <span className={g.growth >= 0 ? 'tone-good' : 'tone-bad'}>{money(g.growth, { sign: true })}</span></p>
+      )}
 
       <div className="budget-foot">
         <span className="row gap">
-          {g.mode === 'share' && !g.archived && <button className="btn btn-sm" onClick={onMove}><Icon name="transfer" size={14} /> Add or take out</button>}
-          {g.account && <button className="link-btn small" onClick={() => navigate(`/transactions${qs({ accountId: g.account!.id, month: 'all' })}`)}>Transactions</button>}
+          {done && !g.archived ? <button className="btn btn-sm" onClick={finish}><Icon name="check" size={14} /> Mark as finished</button>
+            : g.mode === 'share' && !g.archived ? <button className="btn btn-sm" onClick={onMove}><Icon name="plus" size={14} /> Add money</button>
+            : !g.archived && <span className="muted small">Follows {g.account?.name ?? 'the account'}'s balance</span>}
         </span>
-        <button className="link-btn small" onClick={onEdit}>Edit</button>
+        <span className="row gap">
+          {g.account && <button className="link-btn small" onClick={() => navigate(`/transactions${qs({ accountId: g.account!.id, month: 'all' })}`)}>Transactions</button>}
+          <button className="link-btn small" onClick={onEdit}>Edit</button>
+        </span>
       </div>
     </div>
   );
@@ -210,7 +198,8 @@ function GoalForm({ goal, preset, list, onClose }: { goal: Goal | null; preset?:
   const [accountId, setAccountId] = useState<number | null>(goal?.account?.id ?? preset?.accountId ?? null);
   const acctInfo = list.accounts.find((a) => a.id === accountId);
   const others = list.goals.filter((g) => !g.archived && g.account?.id === accountId && g.id !== goal?.id);
-  const restTaken = others.some((g) => g.mode === 'rest');
+  const restGoal = others.find((g) => g.mode === 'rest');
+  const restTaken = !!restGoal;
   const [mode, setMode] = useState<'rest' | 'share'>(goal?.mode ?? 'rest');
   useEffect(() => { if (!goal) setMode(restTaken ? 'share' : 'rest'); }, [accountId]); // eslint-disable-line
   const [target, setTarget] = useState(goal?.target ? penceToInput(goal.target) : '');
@@ -222,6 +211,10 @@ function GoalForm({ goal, preset, list, onClose }: { goal: Goal | null; preset?:
   const [startWith, setStartWith] = useState('');
   const [notes, setNotes] = useState(goal?.notes ?? '');
   const [error, setError] = useState<string | null>(null);
+  // Monthly amount, icon and notes are optional extras: open when editing a goal that uses them.
+  const [more, setMore] = useState(!!(goal && (goal.monthlyFixed || goal.monthlyPercent || goal.notes)));
+  const hasEmergency = list.goals.some((g) => !g.archived && g.isEmergency && g.id !== goal?.id);
+  const balance = acctInfo?.balance ?? accounts.find((a) => a.id === accountId)?.balance ?? 0;
 
   const saved = goal?.saved ?? 0;
   const tgt = parseAmount(target);
@@ -280,20 +273,23 @@ function GoalForm({ goal, preset, list, onClose }: { goal: Goal | null; preset?:
           <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Japan trip" autoFocus={!goal} /></Field>
           <Field label="Where the money is"><AccountSelect value={accountId} onChange={setAccountId} filter={(a) => !a.isLiability} /></Field>
         </div>
-        {accountId && (
-          <Field label="How much of the account" hint={others.length ? `Also in this account: ${others.map((o) => o.name).join(', ')}` : undefined}>
+        {accountId && (others.length === 0 ? (
+          <p className="muted small goal-how">
+            {mode === 'rest' ? <>It follows the whole of {acctInfo?.name ?? 'this account'} ({money(balance)}). </> : <>You set money aside for it from {acctInfo?.name ?? 'this account'}. </>}
+            <button type="button" className="link-btn small" onClick={() => setMode(mode === 'rest' ? 'share' : 'rest')}>{mode === 'rest' ? 'Only part of it?' : 'Use the whole account instead'}</button>
+          </p>
+        ) : restTaken ? (
+          <p className="muted small goal-how">{others.map((o) => o.name).join(', ')} {others.length === 1 ? 'is' : 'are'} in this account too, so you set money aside for this one.</p>
+        ) : (
+          <Field label="How it's counted" hint={`Also in this account: ${others.map((o) => o.name).join(', ')}`}>
             <Segmented value={mode} onChange={setMode} options={[
-              { value: 'rest', label: restTaken ? 'What’s left (taken)' : others.length ? 'Whatever’s left' : 'The whole account' },
-              { value: 'share', label: 'Set money aside for it' },
+              { value: 'rest', label: 'What’s left in the account' },
+              { value: 'share', label: 'An amount I set aside' },
             ]} />
-            <p className="muted small" style={{ marginTop: 6 }}>{mode === 'rest'
-              ? 'Follows the account balance (minus anything set aside for other goals). Updates on its own as you import.'
-              : 'Earmark part of the balance for this goal. No real money moves. Add more as you save.'}</p>
-            {mode === 'rest' && restTaken && <p className="form-error">Another goal already uses what's left here. Choose "Set money aside".</p>}
           </Field>
-        )}
+        ))}
         {!goal && mode === 'share' && accountId && (
-          <Field label="Set aside now" hint={`${money(Math.max(0, freeNow))} available in this account`}>
+          <Field label="Set aside now" hint={`${restGoal ? `Comes out of ${restGoal.name}, which has` : 'This account has'} ${money(Math.max(0, freeNow))} not set aside. You can add more later.`}>
             <div className="amount-field" style={{ maxWidth: 220 }}><span>£</span><input inputMode="decimal" value={startWith} onChange={(e) => setStartWith(e.target.value)} placeholder="0.00" /></div>
           </Field>
         )}
@@ -303,8 +299,10 @@ function GoalForm({ goal, preset, list, onClose }: { goal: Goal | null; preset?:
           </Field>
           <Field label="By (optional)" hint={neededHint ?? undefined}><input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} /></Field>
         </div>
-        <label className="check"><input type="checkbox" checked={emergency} onChange={(e) => setEmergency(e.target.checked)} />
-          <span><strong>This is my emergency fund</strong><br /><span className="muted small">Shows how many months of essentials it would cover.</span></span></label>
+        {(!hasEmergency || emergency) && (
+          <label className="check"><input type="checkbox" checked={emergency} onChange={(e) => setEmergency(e.target.checked)} />
+            <span><strong>This is my emergency fund</strong><br /><span className="muted small">Shows how many months of essentials it would cover.</span></span></label>
+        )}
         {emergency && list.essentials > 0 && (
           <div className="hint-box" style={{ display: 'block' }}>
             <span className="small">Your essentials are about <strong>{money(list.essentials)}</strong> a month. Common targets:</span>
@@ -313,18 +311,23 @@ function GoalForm({ goal, preset, list, onClose }: { goal: Goal | null; preset?:
             </div>
           </div>
         )}
-        <Field label="Monthly amount" hint="What you plan to put in each month. Shown against what you actually add.">
-          <Segmented value={monthlyMode} onChange={setMonthlyMode} options={[{ value: 'none', label: 'None' }, { value: 'amount', label: 'Fixed amount' }, { value: 'percent', label: '% of take-home pay' }]} />
-          {monthlyMode === 'amount' && <div className="amount-field" style={{ maxWidth: 220, marginTop: 8 }}><span>£</span><input inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value)} placeholder="500.00" /></div>}
-          {monthlyMode === 'percent' && (
-            <div className="row gap" style={{ marginTop: 8 }}>
-              <div className="amount-field" style={{ maxWidth: 160 }}><input inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value)} placeholder="10" /><span>%</span></div>
-              {list.takeHome && Number(percent) > 0 && <span className="muted small">{money(Math.round((list.takeHome * Number(percent)) / 100))} a month from {money(list.takeHome)} take-home</span>}
-            </div>
-          )}
-        </Field>
-        <Field label="Icon"><EmojiPicker value={icon} onChange={setIcon} colour={goal?.colour ?? accounts.find((a) => a.id === accountId)?.colour ?? '#0ea5e9'} /></Field>
-        <Field label="Notes"><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Flights booked in March" /></Field>
+        <button type="button" className="link-btn small goal-more" aria-expanded={more} onClick={() => setMore(!more)}>
+          <Icon name={more ? 'chevron-up' : 'chevron-down'} size={14} /> {more ? 'Fewer options' : 'Monthly plan, icon and notes'}
+        </button>
+        {more && <>
+          <Field label="Plan to add each month" hint="Shown against what you actually add.">
+            <Segmented value={monthlyMode} onChange={setMonthlyMode} options={[{ value: 'none', label: 'No plan' }, { value: 'amount', label: 'A set amount' }, { value: 'percent', label: '% of take-home pay' }]} />
+            {monthlyMode === 'amount' && <div className="amount-field" style={{ maxWidth: 220, marginTop: 8 }}><span>£</span><input inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value)} placeholder="500.00" /></div>}
+            {monthlyMode === 'percent' && (
+              <div className="row gap" style={{ marginTop: 8 }}>
+                <div className="amount-field" style={{ maxWidth: 160 }}><input inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value)} placeholder="10" /><span>%</span></div>
+                {list.takeHome && Number(percent) > 0 && <span className="muted small">{money(Math.round((list.takeHome * Number(percent)) / 100))} a month from {money(list.takeHome)} take-home</span>}
+              </div>
+            )}
+          </Field>
+          <Field label="Icon"><EmojiPicker value={icon} onChange={setIcon} colour={goal?.colour ?? accounts.find((a) => a.id === accountId)?.colour ?? '#0ea5e9'} /></Field>
+          <Field label="Notes"><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Flights booked in March" /></Field>
+        </>}
         {error && <p className="form-error">{error}</p>}
       </form>
       {confirmNode}
@@ -345,58 +348,80 @@ function MoveModal({ g, list, onClose }: { g: Goal; list: GoalList; onClose: () 
   const [fromGoal, setFromGoal] = useState<number | ''>('');
   const [note, setNote] = useState('');
   const [date, setDate] = useState(meta.today);
+  const [details, setDetails] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { data: moves } = useData<{ id: number; date: string; amount: number; note: string | null }[]>(() => api.get(`/api/goals/${g.id}/moves`), []);
   const acct = list.accounts.find((a) => a.id === g.account?.id);
   const rest = list.goals.find((o) => !o.archived && o.account?.id === g.account?.id && o.mode === 'rest');
   const shares = list.goals.filter((o) => !o.archived && o.account?.id === g.account?.id && o.mode === 'share' && o.id !== g.id && o.saved > 0);
-  const available = rest ? rest.saved : acct?.unassigned ?? 0;
+  const free = Math.max(0, rest ? rest.saved : acct?.unassigned ?? 0);
+  const available = dir === 'out' ? g.saved : fromGoal ? shares.find((x) => x.id === fromGoal)?.saved ?? 0 : free;
+  const toGo = g.target ? Math.max(0, g.target - g.saved) : null;
+  // One-tap amounts: this month's plan, what's left to the target, or everything that's free.
+  const quick: { label: string; value: number }[] = [];
+  if (dir === 'in') {
+    if (g.monthlyTarget && g.monthlyTarget <= available) quick.push({ label: `${money(g.monthlyTarget, { whole: true })} monthly plan`, value: g.monthlyTarget });
+    if (toGo && toGo <= available && toGo !== g.monthlyTarget) quick.push({ label: `${money(toGo, { whole: true })} to reach the target`, value: toGo });
+    if (available > 0 && !quick.some((q) => q.value === available)) quick.push({ label: `All ${money(available)} free`, value: available });
+  } else if (g.saved > 0) quick.push({ label: `All ${money(g.saved)} set aside`, value: g.saved });
 
   async function save() {
     const p = parseAmount(amount);
     if (!p) return setError('Enter an amount');
     try {
       await api.post(`/api/goals/${g.id}/move`, { amount: dir === 'in' ? p : -p, date, note, fromGoalId: dir === 'in' && fromGoal ? fromGoal : null });
-      toast(dir === 'in' ? `Set aside ${money(p)} for ${g.name}` : `Released ${money(p)} from ${g.name}`);
+      toast(dir === 'in' ? `Added ${money(p)} to ${g.name}` : `Took ${money(p)} out of ${g.name}`);
       refresh();
       onClose();
     } catch (e: any) { setError(e.message); }
   }
   return (
-    <Modal title={`${g.name}: add or take out`} onClose={onClose}
-      footer={<><span className="spacer" /><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={save}>{dir === 'in' ? 'Set aside' : 'Take out'}</button></>}>
-      <div className="form">
-        <p className="muted small">This earmarks money in {g.account?.name}. Nothing moves between banks. To save more, move money into {g.account?.name} as usual, then set it aside here.</p>
-        <Segmented value={dir} onChange={setDir} options={[{ value: 'in', label: 'Set money aside' }, { value: 'out', label: 'Take money out' }]} />
-        <div className="grid-2">
-          <Field label="Amount" hint={dir === 'in' ? `${money(Math.max(0, fromGoal ? shares.find((s) => s.id === fromGoal)?.saved ?? 0 : available))} available` : `${money(g.saved)} set aside`}>
-            <div className="amount-field"><span>£</span><input inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="100.00" /></div>
-          </Field>
-          <Field label="Date"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-        </div>
+    <Modal title={dir === 'in' ? `Add money to ${g.name}` : `Take money out of ${g.name}`} onClose={onClose}
+      footer={<>
+        <button type="button" className="link-btn small" onClick={() => { setDir(dir === 'in' ? 'out' : 'in'); setAmount(''); setError(null); }}>{dir === 'in' ? 'Take money out instead' : 'Add money instead'}</button>
+        <span className="spacer" /><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={save}>{dir === 'in' ? 'Add' : 'Take out'}</button>
+      </>}>
+      <form className="form" onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <Field label="Amount" hint={dir === 'in'
+          ? `${quick.some((q) => q.value === available) ? '' : `${money(available)} free. `}Nothing moves between banks: this earmarks money already in ${g.account?.name ?? 'the account'}.`
+          : `It goes back to ${rest ? rest.name : 'the free part of the account'}.`}>
+          <div className="amount-field"><span>£</span><input inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="100.00" /></div>
+        </Field>
+        {quick.length > 0 && (
+          <div className="row gap wrap">
+            {quick.map((q) => <button type="button" key={q.label} className={`chip-btn ${parseAmount(amount) === q.value ? 'on' : ''}`} onClick={() => setAmount(penceToInput(q.value))}>{q.label}</button>)}
+          </div>
+        )}
         {dir === 'in' && shares.length > 0 && (
           <Field label="From">
             <select value={fromGoal} onChange={(e) => setFromGoal(e.target.value ? Number(e.target.value) : '')}>
-              <option value="">{rest ? `${rest.name} (the rest of the account)` : 'Money not in a goal'}</option>
-              {shares.map((s) => <option key={s.id} value={s.id}>{s.name} · {money(s.saved)}</option>)}
+              <option value="">{rest ? rest.name : 'Money not in a goal'}</option>
+              {shares.map((x) => <option key={x.id} value={x.id}>{x.name} · {money(x.saved)}</option>)}
             </select>
           </Field>
         )}
-        {dir === 'out' && <p className="muted small">It goes back to {rest ? rest.name : 'the unassigned part of the account'}.</p>}
-        <Field label="Note (optional)"><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="November payday" /></Field>
+        <button type="button" className="link-btn small goal-more" aria-expanded={details} onClick={() => setDetails(!details)}>
+          <Icon name={details ? 'chevron-up' : 'chevron-down'} size={14} /> {details ? 'Fewer details' : date === meta.today ? 'Date and note' : `${shortDate(date)}, note`}
+        </button>
+        {details && (
+          <div className="grid-2">
+            <Field label="Date"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+            <Field label="Note (optional)"><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="November payday" /></Field>
+          </div>
+        )}
         {error && <p className="form-error">{error}</p>}
         {moves && moves.length > 0 && (
           <div>
-            <p className="field-label" style={{ marginBottom: 6 }}>History</p>
+            <p className="field-label" style={{ marginBottom: 6 }}>Recently</p>
             <ul className="moves-list">
-              {moves.slice(0, 8).map((m) => (
-                <li key={m.id}><span className="muted small">{shortDate(m.date)}</span><span className="grow small">{m.note ?? (m.amount > 0 ? 'Set aside' : 'Taken out')}</span>
+              {moves.slice(0, 4).map((m) => (
+                <li key={m.id}><span className="muted small">{shortDate(m.date)}</span><span className="grow small">{m.note ?? (m.amount > 0 ? 'Added' : 'Taken out')}</span>
                   <Money value={m.amount} className={m.amount > 0 ? 'amt-saved' : ''} /></li>
               ))}
             </ul>
           </div>
         )}
-      </div>
+      </form>
     </Modal>
   );
 }
