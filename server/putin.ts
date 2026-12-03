@@ -10,8 +10,8 @@
 import type { DB } from './db.ts';
 import { tx } from './db.ts';
 import { ValidationError, assertPence } from './money.ts';
-import { isIsoDate, monthOf, todayIso, addDays } from './dates.ts';
-import { createTransaction, simpleToPostings, deleteTransaction } from './ledger.ts';
+import { isIsoDate, todayIso, addDays } from './dates.ts';
+import { createTransaction, simpleToPostings, deleteTransaction, createOutsideEntry, updateOutsideEntry } from './ledger.ts';
 import { earlierYearTransfers, setEarlierYearTransfer } from './contributions.ts';
 import { setValuation } from './investments.ts';
 
@@ -72,9 +72,7 @@ export function openingIsPutIn(db: DB, accountId: number) {
   if (!choice) throw new ValidationError('Nothing to change on this account');
   const date = choice.date > todayIso() ? todayIso() : choice.date;
   tx(db, () => {
-    const r = db.prepare("INSERT INTO transactions (date, period, description, merchant, kind, paid_outside) VALUES (?, ?, 'Money put in: Opening balance', 'money put in', 'transfer', 'other')")
-      .run(date, monthOf(date));
-    db.prepare('INSERT INTO postings (transaction_id, account_id, amount) VALUES (?, ?, ?)').run(Number(r.lastInsertRowid), accountId, a.anchor_balance);
+    createOutsideEntry(db, { date, description: 'Money put in: Opening balance', merchant: 'money put in', accountId, amount: a.anchor_balance, method: 'other' });
     setValuation(db, accountId, date, a.anchor_balance, 'manual');
     db.prepare('UPDATE accounts SET anchor_balance = 0 WHERE id = ?').run(accountId);
   });
@@ -99,10 +97,7 @@ export function addMoneyPutIn(db: DB, accountId: number, i: PutInInput): number 
       if (dup) throw new ValidationError(`That's already recorded: ${from.name} → ${a.name} on ${dup.date}`);
       id = createTransaction(db, simpleToPostings({ kind: 'transfer', date: i.date, description: describe(i.note), accountId: from.id, toAccountId: accountId, amount: i.amount } as any));
     } else {
-      const r = db.prepare("INSERT INTO transactions (date, period, description, merchant, kind, paid_outside) VALUES (?, ?, ?, 'money put in', 'transfer', 'other')")
-        .run(i.date, monthOf(i.date), describe(i.note));
-      id = Number(r.lastInsertRowid);
-      db.prepare('INSERT INTO postings (transaction_id, account_id, amount) VALUES (?, ?, ?)').run(id, accountId, i.amount);
+      id = createOutsideEntry(db, { date: i.date, description: describe(i.note), merchant: 'money put in', accountId, amount: i.amount, method: 'other' });
     }
     if (i.notThisYear) setEarlierYearTransfer(db, `tx:${id}`, true);
   });
@@ -120,8 +115,7 @@ export function updateMoneyPutIn(db: DB, accountId: number, txnId: number, i: Pu
   if (i.notThisYear && a.wrapper !== 'isa') throw new ValidationError('Only ISAs have an allowance');
   tx(db, () => {
     if (t.paid_outside) {
-      db.prepare("UPDATE transactions SET date = ?, period = ?, description = ?, updated_at = datetime('now') WHERE id = ?").run(i.date, monthOf(i.date), describe(i.note), txnId);
-      db.prepare('UPDATE postings SET amount = ? WHERE transaction_id = ?').run(i.amount, txnId);
+      updateOutsideEntry(db, txnId, { date: i.date, description: describe(i.note), merchant: 'money put in', amount: i.amount });
     }
     // A transfer from one of your accounts is changed on Transactions; here only its allowance setting.
     setEarlierYearTransfer(db, `tx:${txnId}`, !!i.notThisYear);
