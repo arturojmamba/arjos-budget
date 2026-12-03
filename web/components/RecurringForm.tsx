@@ -22,6 +22,7 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
   const [startDate, setStartDate] = useState(src.startDate ?? meta.today);
   const [lastWorking, setLastWorking] = useState(item?.schedule === 'last_working_day');
   const [endDate, setEndDate] = useState(item?.oneOff ? '' : item?.endDate ?? '');
+  const [contractEnd, setContractEnd] = useState(item?.contractEnd ?? '');
   const [accountId, setAccountId] = useState<number | null>(src.accountId ?? accounts.find((a) => a.type === 'current')?.id ?? null);
   const [categoryId, setCategoryId] = useState<number | null>(src.categoryId ?? null);
   const [transferAccountId, setTransfer] = useState<number | null>(src.transferAccountId ?? null);
@@ -58,6 +59,7 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
       name, type, amount: pence, variable, frequency: once ? 'annually' : frequency, startDate,
       schedule: frequency === 'monthly' && lastWorking ? 'last_working_day' : 'fixed',
       endDate: once ? startDate : endDate || null, accountId,
+      contractEnd: shareable && !once ? contractEnd || null : null,
       categoryId: type === 'saving' ? null : categoryId,
       transferAccountId: type === 'saving' ? transferAccountId : null,
       matchPattern: matchPattern.trim() || null, notes: notes.trim() || null, active,
@@ -160,10 +162,24 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
             <SharedWith shares={shares} setShares={setShares} total={parseAmount(amount) ?? 0} applyToPast={applyToPast} setApplyToPast={setApplyToPast}
               hadShares={!!item?.shares.length} categoryName={categories.find((c) => c.id === categoryId)?.name ?? null} />
           )}
-          <div className="grid-2">
-            {frequency !== 'once' && <Field label="Ends (optional)"><input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></Field>}
-            <Field label="Notes"><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Contract ends March" /></Field>
-          </div>
+          {shareable && frequency !== 'once' ? (
+            <>
+              <div className="grid-2">
+                <Field label="Contract ends (optional)" hint="We'll remind you a month before, while there's time to switch.">
+                  <input type="date" value={contractEnd} onChange={(e) => setContractEnd(e.target.value)} />
+                </Field>
+                <Field label="Payments stop (optional)" hint="Leave blank if it carries on after the contract.">
+                  <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+                </Field>
+              </div>
+              <Field label="Notes"><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Account number, how to cancel" /></Field>
+            </>
+          ) : (
+            <div className="grid-2">
+              {frequency !== 'once' && <Field label="Ends (optional)"><input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></Field>}
+              <Field label="Notes"><input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+            </div>
+          )}
           {item && <label className="check"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /><span>Active (untick when cancelled; history is kept)</span></label>}
           {error && <p className="form-error">{error}</p>}
         </form>

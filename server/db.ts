@@ -530,6 +530,11 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE transactions ADD COLUMN paid_outside TEXT CHECK (paid_outside IS NULL OR paid_outside IN ('cash','in_kind','other'));
   `,
+  // v19 — When a bill's contract (broadband, mobile, insurance, energy) ends. Payments carry on after
+  // it, usually at a higher price, so it's separate from end_date; it's only used to remind you.
+  `
+  ALTER TABLE recurring ADD COLUMN contract_end TEXT;
+  `,
 ];
 
 export function openDb(file: string): DB {

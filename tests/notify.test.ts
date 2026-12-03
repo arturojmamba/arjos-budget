@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { testDb } from './fixtures.ts';
 import { createTransaction, simpleToPostings } from '../server/ledger.ts';
-import { createRecurring } from '../server/recurring.ts';
+import { createRecurring, updateRecurring, listRecurring, contractsEnding } from '../server/recurring.ts';
 import { createBudget } from '../server/budgets.ts';
 import { completePayday } from '../server/payday.ts';
 import { dueNotifications, runNotifications, isQuiet, updateNotifySettings, notifySettings, markSent, noticeKeys, DEFAULT_NOTIFY } from '../server/notify.ts';
@@ -146,4 +146,27 @@ test('a round: quiet hours wait, shown notices are marked, failed ones are retri
   updateNotifySettings(db, { enabled: false, payday: true });
   assert.equal(dueNotifications(db, '2026-12-31').length, 0);
   assert.deepEqual(kinds(dueNotifications(db, '2026-12-31', { ...notifySettings(db), enabled: true })), ['payday']);
+});
+
+test('contract ending: one reminder a month before, kept when the form leaves it out, and only for bills', () => {
+  const { db, northbank } = setup();
+  only(db, 'bills');
+  const cat = (db.prepare("SELECT id FROM categories WHERE name = 'Bills & Utilities'").get() as { id: number }).id;
+  const base = { name: 'Broadband', type: 'bill' as const, amount: 3200, frequency: 'monthly' as const, startDate: '2026-01-20', accountId: northbank, categoryId: cat };
+  const id = createRecurring(db, { ...base, contractEnd: '2026-12-15' });
+  const contract = (today: string) => dueNotifications(db, today).filter((n) => n.key.startsWith('contract:'));
+  assert.equal(contract('2026-11-14').length, 0); // 31 days out: not yet
+  const n = contract('2026-11-20');
+  assert.equal(n.length, 1);
+  assert.equal(n[0].title, "Broadband's contract ends in 25 days");
+  markSent(db, noticeKeys(n[0]), '2026-11-20');
+  assert.equal(contract('2026-11-21').length, 0); // sent once only
+  assert.deepEqual(contractsEnding(db, '2026-12-17').map((c) => c.days), [-2]); // still shown on Bills for a week after
+  assert.equal(contractsEnding(db, '2026-12-23').length, 0);
+  // Saving the form without the field keeps the date; clearing it removes it.
+  updateRecurring(db, id, base);
+  assert.equal(listRecurring(db).find((r) => r.id === id)!.contractEnd, '2026-12-15');
+  updateRecurring(db, id, { ...base, contractEnd: null });
+  assert.equal(listRecurring(db).find((r) => r.id === id)!.contractEnd, null);
+  assert.throws(() => createRecurring(db, { ...base, type: 'income', categoryId: null, contractEnd: '2026-12-15' }), /Only bills and subscriptions/);
 });

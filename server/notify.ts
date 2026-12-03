@@ -9,7 +9,7 @@
 import { type DB, getSetting, setSetting } from './db.ts';
 import { addDays, daysBetween, monthOf, todayIso } from './dates.ts';
 import { formatPence } from './money.ts';
-import { occurrences } from './recurring.ts';
+import { occurrences, contractsEnding } from './recurring.ts';
 import { currentCycle, paydayStatus } from './payday.ts';
 import { listBudgets } from './budgets.ts';
 import { weekly, weekStart } from './insights.ts';
@@ -127,6 +127,14 @@ export function dueNotifications(db: DB, today = todayIso(), s = notifySettings(
         : `${list(soon.map((o) => o.name))}${s.showAmounts ? `, ${money(total)} in total` : ''}.`;
       // One notice covering several bills; each bill's own key is marked so it's never sent twice.
       out.push({ key: soon.map((o) => `bill:${o.recurringId}:${o.dueDate}`).join('|'), kind: 'bills', title, body, route: '/bills' });
+    }
+  }
+
+  // Contracts ending: once, a month before, while there's time to switch or ask for a better price.
+  if (s.bills) {
+    for (const c of contractsEnding(db, today).filter((c) => c.days >= 0)) {
+      add({ key: `contract:${c.id}:${c.contractEnd}`, kind: 'bills', title: `${c.name}'s contract ends ${c.days === 0 ? 'today' : c.days === 1 ? 'tomorrow' : `in ${c.days} days`}`,
+        body: 'Prices usually go up afterwards. Compare deals, or ask for a better one.', route: '/bills' });
     }
   }
 

@@ -39,6 +39,7 @@ export function Bills() {
     { key: 'savings', type: 'saving', debt: false, title: 'Savings' }, { key: 'debts', type: 'saving', debt: true, title: 'Debt repayments' },
     { key: 'income', type: 'income', title: 'Income' },
   ];
+  const ending = items.filter((i) => i.active && i.contractDays != null);
   const rises = items.filter((i) => i.active && i.type !== 'income' && i.lastChange && i.lastChange.to > i.lastChange.from && i.lastChange.date >= addDaysIso(meta.today, -120));
 
   return (
@@ -57,6 +58,12 @@ export function Bills() {
         <div className="banner banner-warn" style={{ cursor: 'default' }}>
           <Icon name="trending-up" size={16} />
           <span>{rises.map((r) => `${r.name} went up from ${money(r.lastChange!.from)} to ${money(r.lastChange!.to)}`).join(' · ')}</span>
+        </div>
+      )}
+      {ending.length > 0 && (
+        <div className="banner banner-warn" style={{ cursor: 'default' }}>
+          <Icon name="calendar" size={16} />
+          <span>{ending.map((i) => `${i.name}'s contract ${endsIn(i.contractDays!)}`).join(' · ')}. Prices usually go up afterwards: compare deals, or ask for a better one.</span>
         </div>
       )}
       {suggestions && suggestions.length > 0 && <Untracked suggestions={suggestions} onEdit={(s) => setEditing({ draft: s })} />}
@@ -127,6 +134,7 @@ export function Bills() {
                         <span>{i.name}
                           {i.lastChange && i.lastChange.to > i.lastChange.from && <Badge tone="warn">↑ {money(i.lastChange.to - i.lastChange.from)}</Badge>}
                           {!i.active && <Badge>Cancelled</Badge>}
+                          {i.active && i.contractEnd && i.contractDays == null && i.contractEnd > meta.today && <span className="tag">Contract to {shortDate(i.contractEnd)}</span>}
                           {i.variable && <span className="tag">Varies</span>}
                           {i.oneOff && <span className="tag">One-off</span>}
                           {i.active && i.sharedBack > 0 && <SharedTag i={i} />}
@@ -332,6 +340,11 @@ function Untracked({ suggestions, onEdit }: { suggestions: Suggestion[]; onEdit:
       {pager}
     </Card>
   );
+}
+
+function endsIn(days: number): string {
+  if (days < 0) return `ended ${days === -1 ? 'yesterday' : `${-days} days ago`}`;
+  return `ends ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`}`;
 }
 
 function addDaysIso(iso: string, n: number): string {

@@ -38,6 +38,7 @@ export interface RecurringRow {
   start_date: string;
   schedule: 'fixed' | 'last_working_day';
   end_date: string | null;
+  contract_end: string | null;
   account_id: number;
   category_id: number | null;
   transfer_account_id: number | null;
@@ -120,6 +121,8 @@ export interface RecurringInput {
   startDate: string;
   schedule?: 'fixed' | 'last_working_day';
   endDate?: string | null;
+  /** When the contract ends (bills and subscriptions). Left out on update: kept as it is. */
+  contractEnd?: string | null;
   accountId: number;
   categoryId?: number | null;
   transferAccountId?: number | null;
@@ -136,6 +139,8 @@ function validate(db: DB, i: RecurringInput) {
   if (!FREQUENCIES.includes(i.frequency)) throw new ValidationError('Unknown frequency');
   if (!isIsoDate(i.startDate)) throw new ValidationError('Choose the first (or next) due date');
   if (i.endDate && (!isIsoDate(i.endDate) || i.endDate < i.startDate)) throw new ValidationError('End date must be after the start date');
+  if (i.contractEnd && !isIsoDate(i.contractEnd)) throw new ValidationError('Choose the date the contract ends');
+  if (i.contractEnd && i.type !== 'bill' && i.type !== 'subscription') throw new ValidationError('Only bills and subscriptions have a contract end date');
   if (i.schedule === 'last_working_day' && i.frequency !== 'monthly') throw new ValidationError('“Last working day” only works for monthly payments');
   const acc = db.prepare('SELECT id FROM accounts WHERE id = ?').get(i.accountId);
   if (!acc) throw new ValidationError('Choose an account');
@@ -153,10 +158,10 @@ export function createRecurring(db: DB, i: RecurringInput): number {
   validate(db, i);
   const id = tx(db, () => {
     const res = db.prepare(
-      `INSERT INTO recurring (name, type, amount, variable, frequency, start_date, schedule, end_date, account_id, category_id, transfer_account_id, match_pattern, notes, active)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO recurring (name, type, amount, variable, frequency, start_date, schedule, end_date, contract_end, account_id, category_id, transfer_account_id, match_pattern, notes, active)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
-      i.name.trim(), i.type, i.amount, i.variable ? 1 : 0, i.frequency, i.startDate, i.schedule ?? 'fixed', i.endDate ?? null,
+      i.name.trim(), i.type, i.amount, i.variable ? 1 : 0, i.frequency, i.startDate, i.schedule ?? 'fixed', i.endDate ?? null, i.contractEnd || null,
       i.accountId, i.type === 'saving' ? null : i.categoryId ?? null, i.type === 'saving' ? i.transferAccountId ?? null : null,
       i.matchPattern?.trim() || null, i.notes?.trim() || null, i.active === false ? 0 : 1,
     );
@@ -174,10 +179,11 @@ export function updateRecurring(db: DB, id: number, i: RecurringInput) {
   if (!old) throw new ValidationError('Not found');
   tx(db, () => {
     db.prepare(
-      `UPDATE recurring SET name = ?, type = ?, amount = ?, variable = ?, frequency = ?, start_date = ?, schedule = ?, end_date = ?, account_id = ?,
+      `UPDATE recurring SET name = ?, type = ?, amount = ?, variable = ?, frequency = ?, start_date = ?, schedule = ?, end_date = ?, contract_end = ?, account_id = ?,
          category_id = ?, transfer_account_id = ?, match_pattern = ?, notes = ?, active = ? WHERE id = ?`,
     ).run(
-      i.name.trim(), i.type, i.amount, i.variable ? 1 : 0, i.frequency, i.startDate, i.schedule ?? 'fixed', i.endDate ?? null, i.accountId,
+      i.name.trim(), i.type, i.amount, i.variable ? 1 : 0, i.frequency, i.startDate, i.schedule ?? 'fixed', i.endDate ?? null,
+      i.type === 'saving' || i.type === 'income' ? null : i.contractEnd === undefined ? old.contract_end : i.contractEnd || null, i.accountId,
       i.type === 'saving' ? null : i.categoryId ?? null, i.type === 'saving' ? i.transferAccountId ?? null : null,
       i.matchPattern?.trim() || null, i.notes?.trim() || null, i.active === false ? 0 : 1, id,
     );
@@ -499,6 +505,19 @@ export function occurrences(db: DB, from: string, to: string): Occurrence[] {
   return out.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name));
 }
 
+/** How long before a contract ends we remind you: time to compare deals or ask for a better price. */
+export const CONTRACT_NOTICE_DAYS = 30;
+
+/** Active bills and subscriptions whose contract ends within the notice period (or ended in the last week). */
+export function contractsEnding(db: DB, today = todayIso()) {
+  return (db.prepare(
+    `SELECT id, name, amount, frequency, contract_end FROM recurring
+     WHERE active = 1 AND type IN ('bill','subscription') AND contract_end IS NOT NULL AND contract_end BETWEEN ? AND ?
+     ORDER BY contract_end, name`,
+  ).all(addDays(today, -7), addDays(today, CONTRACT_NOTICE_DAYS)) as { id: number; name: string; amount: number; frequency: Frequency; contract_end: string }[])
+    .map((r) => ({ id: r.id, name: r.name, amount: r.amount, frequency: r.frequency, contractEnd: r.contract_end, days: daysBetween(today, r.contract_end) }));
+}
+
 export function listRecurring(db: DB) {
   const today = todayIso();
   const rows = db.prepare(
@@ -508,6 +527,7 @@ export function listRecurring(db: DB) {
      ORDER BY r.active DESC, r.type, r.name`,
   ).all() as any[];
   const allOcc = occurrences(db, addDays(today, -40), addDays(today, 400));
+  const endingIds = new Map(contractsEnding(db, today).map((c) => [c.id, c.days]));
   return rows.map((r) => {
     const upcoming = r.active ? allOcc.filter((o) => o.recurringId === r.id) : [];
     const next = upcoming.find((o) => o.status !== 'paid' && o.status !== 'skipped') ?? null;
@@ -531,6 +551,9 @@ export function listRecurring(db: DB) {
       startDate: r.start_date,
       schedule: r.schedule,
       endDate: r.end_date,
+      contractEnd: r.contract_end,
+      /** Days until the contract ends, while it's within the reminder window (see contractsEnding). */
+      contractDays: endingIds.get(r.id) ?? null,
       accountId: r.account_id,
       accountName: r.account_name,
       transferAccountId: r.transfer_account_id,
