@@ -116,6 +116,25 @@ export function App() {
   const [more, setMore] = useState(false);
   // However you get to a page (a link, a shortcut, Back), the More sheet doesn't follow you there.
   useEffect(() => setMore(false), [path]);
+  // Desktop app: a mouse's back and forward buttons (and the View menu's Back and Forward) move
+  // through pages like a browser. A browser does this itself, so only the app listens.
+  const desktop = !!meta?.desktop;
+  useEffect(() => {
+    if (!desktop) return;
+    const step = (dir: 'back' | 'forward') => {
+      // With a dialog open, Back closes it first.
+      if (dir === 'back' && document.querySelector('.modal')) { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return; }
+      if (dir === 'back') goBack(); else window.history.forward();
+    };
+    const side = (e: MouseEvent) => (e.button === 3 ? 'back' : e.button === 4 ? 'forward' : null);
+    const down = (e: MouseEvent) => { if (side(e)) e.preventDefault(); };
+    const up = (e: MouseEvent) => { const dir = side(e); if (dir) { e.preventDefault(); step(dir); } };
+    const menu = (e: Event) => step((e as CustomEvent<'back' | 'forward'>).detail);
+    window.addEventListener('mousedown', down);
+    window.addEventListener('mouseup', up);
+    window.addEventListener('coil:history', menu);
+    return () => { window.removeEventListener('mousedown', down); window.removeEventListener('mouseup', up); window.removeEventListener('coil:history', menu); };
+  }, [desktop]);
   // Keyboard shortcuts (press ? to see them).
   useEffect(() => {
     let pendingG = 0;

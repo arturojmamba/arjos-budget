@@ -267,6 +267,8 @@ function buildMenu() {
   const mac = process.platform === 'darwin';
   const go = (route: string) => () => { if (!win) return; win.show(); void win.webContents.executeJavaScript(`location.hash = ${JSON.stringify('#' + route)}`); };
   const checkUpdates = { label: 'Check for Updates…', click: go('/settings?tab=about') };
+  // Back and Forward through pages, like a browser (the page also answers a mouse's side buttons).
+  const step = (dir: 'back' | 'forward') => () => { if (win) void win.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent('coil:history', { detail: '${dir}' }))`); };
   const template: Electron.MenuItemConstructorOptions[] = [
     ...(mac ? [{ label: PRODUCT, submenu: [
       { role: 'about' as const }, checkUpdates, { type: 'separator' as const },
@@ -284,6 +286,9 @@ function buildMenu() {
     ] },
     { role: 'editMenu' },
     { label: 'View', submenu: [
+      { label: 'Back', accelerator: mac ? 'Cmd+[' : 'Alt+Left', click: step('back') },
+      { label: 'Forward', accelerator: mac ? 'Cmd+]' : 'Alt+Right', click: step('forward') },
+      { type: 'separator' },
       { label: 'Overview', accelerator: 'CmdOrCtrl+1', click: go('/') },
       { label: 'Transactions', accelerator: 'CmdOrCtrl+2', click: go('/transactions') },
       { label: 'Budgets', accelerator: 'CmdOrCtrl+3', click: go('/budgets') },
