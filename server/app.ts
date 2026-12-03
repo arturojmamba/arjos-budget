@@ -252,14 +252,11 @@ route('GET', '/api/transactions/:id', ({ db, params }) => {
 });
 route('POST', '/api/transactions', ({ db, body }) => {
   const input = body.postings ? body : simpleToPostings(body);
-  const txnId = createTransaction(db, input);
-  autoMatch(db);
-  return { id: txnId };
+  return { id: createTransaction(db, input) };
 });
 route('PUT', '/api/transactions/:id', ({ db, params, body }) => {
   const input = body.postings ? body : simpleToPostings(body);
   updateTransaction(db, id(params), input);
-  autoMatch(db);
   return { ok: true };
 });
 route('DELETE', '/api/transactions/:id', ({ db, params }) => { deleteTransaction(db, id(params)); return { ok: true }; });
@@ -321,9 +318,7 @@ route('DELETE', '/api/rules/:id', ({ db, params }) => { deleteRule(db, id(params
 // ---------- Import ----------
 route('POST', '/api/import/preview', ({ db, body }) => previewImport(db, body));
 route('POST', '/api/import/commit', ({ db, body }) => {
-  const result = commitImport(db, body);
-  autoMatch(db);
-  return result;
+  return commitImport(db, body);
 });
 
 // ---------- Bills, subscriptions, savings and income ----------

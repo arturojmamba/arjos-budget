@@ -2,7 +2,8 @@ import { type DB, tx, getSetting } from './db.ts';
 import { landsLate, yourPay, isYourPay } from './paycycle.ts';
 import { assertPence, ValidationError, type Pence } from './money.ts';
 import { isIsoDate, monthOf, addMonths, daysInMonth } from './dates.ts';
-import { releasePaybacks, syncPaybacks } from './owed.ts';
+import { releasePaybacks, syncPaybacks, paybackFiling } from './owed.ts';
+import { autoMatch } from './recurring.ts';
 
 export type Kind = 'expense' | 'income' | 'transfer';
 
@@ -179,7 +180,20 @@ export function normaliseMerchant(description: string): string {
     .trim();
 }
 
-export function createTransaction(db: DB, input: TransactionInput): number {
+/**
+ * After a transaction is added or changed, bills it pays are ticked off. Pass matchBills: false when
+ * the caller links it to a bill itself (recording a bill's payment, interest the app splits out), or
+ * matches once for many (an import).
+ */
+export interface WriteOptions { matchBills?: boolean }
+
+export function createTransaction(db: DB, input: TransactionInput, opts: WriteOptions = {}): number {
+  const id = insertTransaction(db, input);
+  if (opts.matchBills !== false) autoMatch(db);
+  return id;
+}
+
+function insertTransaction(db: DB, input: TransactionInput): number {
   validate(db, input);
   return tx(db, () => {
     const period = resolvePeriod(db, input);
@@ -216,9 +230,18 @@ function insertPostings(db: DB, txnId: number, postings: PostingInput[]) {
  * postings are kept (matched by account) so re-importing the same CSV still
  * detects duplicates after you edit something.
  */
-export function updateTransaction(db: DB, id: number, input: TransactionInput) {
+export function updateTransaction(db: DB, id: number, input: TransactionInput, opts: WriteOptions = {}) {
   if ((db.prepare('SELECT paid_outside FROM transactions WHERE id = ?').get(id) as { paid_outside: string | null } | undefined)?.paid_outside) {
     throw new ValidationError('This repayment was made outside your accounts: change it from its own form');
+  }
+  // Someone's pay-back: its description, date and notes can change, but it stays money in on one
+  // account, filed with the payment it pays back, and no more than they owe.
+  const payback = paybackFiling(db, id);
+  if (payback) {
+    const p = input.postings;
+    if (p.length !== 1 || p[0].amount <= 0) throw new ValidationError(`This is ${payback.name} paying you back for ${payback.forDescription}: choose Not a pay-back to change what it is`);
+    if (p[0].amount > payback.max) throw new ValidationError(`${payback.name} owes £${(payback.max / 100).toFixed(2)} for ${payback.forDescription}; this is £${(p[0].amount / 100).toFixed(2)}`);
+    input = { ...input, kind: 'expense', period: payback.period, postings: [{ ...p[0], categoryId: payback.categoryId }] };
   }
   validate(db, input);
   tx(db, () => {
@@ -247,7 +270,9 @@ export function updateTransaction(db: DB, id: number, input: TransactionInput) {
     });
     insertPostings(db, id, postings);
     syncPaybacks(db, id);
+    payback?.setAmount(input.postings[0].amount);
   });
+  if (opts.matchBills !== false) autoMatch(db);
 }
 
 export function deleteTransaction(db: DB, id: number) {

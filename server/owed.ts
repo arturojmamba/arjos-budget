@@ -13,6 +13,7 @@ import { type DB, tx } from './db.ts';
 import { ValidationError, assertPence } from './money.ts';
 import { addDays, todayIso } from './dates.ts';
 import { shareMatches } from './shares.ts';
+import { refile, type Kind } from './ledger.ts';
 
 /** A pay-back is looked for this long after the payment. */
 export const PAYBACK_WINDOW_DAYS = 60;
@@ -116,10 +117,23 @@ export function syncPaybacks(db: DB, transactionId: number) {
   const ids = (db.prepare('SELECT op.transaction_id AS id FROM owed_payments op JOIN owed o ON o.id = op.owed_id WHERE o.transaction_id = ?').all(transactionId) as { id: number }[]).map((r) => r.id);
   if (!ids.length) return;
   const t = spendingOf(db, transactionId);
-  for (const pid of ids) {
-    db.prepare('UPDATE transactions SET period = ? WHERE id = ?').run(t.period, pid);
-    db.prepare('UPDATE postings SET category_id = ? WHERE transaction_id = ?').run(t.categoryId, pid);
-  }
+  for (const pid of ids) refile(db, pid, { kind: 'expense', categoryId: t.categoryId, period: t.period });
+}
+
+/**
+ * For editing a linked pay-back: how it must stay filed (the original's category and month) and the
+ * most it can be (what that person still owes, plus this payment). Null when it isn't a pay-back.
+ */
+export function paybackFiling(db: DB, paybackId: number) {
+  const op = db.prepare(
+    `SELECT op.id, op.owed_id, o.name, o.amount AS owes, o.transaction_id AS original,
+            (SELECT IFNULL(SUM(x.amount), 0) FROM owed_payments x WHERE x.owed_id = op.owed_id AND x.id != op.id) AS others
+     FROM owed_payments op JOIN owed o ON o.id = op.owed_id WHERE op.transaction_id = ?`,
+  ).get(paybackId) as { id: number; owed_id: number; name: string; owes: number; original: number; others: number } | undefined;
+  if (!op) return null;
+  const t = spendingOf(db, op.original);
+  return { name: op.name, forDescription: t.description, max: op.owes - op.others, categoryId: t.categoryId, period: t.period,
+    setAmount: (amount: number) => db.prepare('UPDATE owed_payments SET amount = ? WHERE id = ?').run(amount, op.id) };
 }
 
 /** An incoming payment that can pay someone back: money in, one account, not a transfer, not linked yet. */
@@ -145,8 +159,7 @@ export function linkPayback(db: DB, owedId: number, paybackId: number) {
   tx(db, () => {
     db.prepare('INSERT INTO owed_payments (owed_id, transaction_id, amount, was_kind, was_category_id, was_period) VALUES (?, ?, ?, ?, ?, ?)')
       .run(owedId, paybackId, p.posting.amount, p.kind, p.posting.category_id, p.period);
-    db.prepare("UPDATE transactions SET kind = 'expense', period = ?, updated_at = datetime('now') WHERE id = ?").run(target.period, paybackId);
-    db.prepare('UPDATE postings SET category_id = ? WHERE id = ?').run(target.categoryId, p.posting.id);
+    refile(db, paybackId, { kind: 'expense', categoryId: target.categoryId, period: target.period });
     if (o.forgiven_at) db.prepare('UPDATE owed SET forgiven_at = NULL WHERE id = ?').run(owedId);
   });
 }
@@ -160,9 +173,8 @@ export function unlinkPayback(db: DB, paybackId: number) {
 }
 
 function restore(db: DB, paybackId: number, op: { id: number; was_kind: string; was_category_id: number | null; was_period: string }) {
-  db.prepare("UPDATE transactions SET kind = ?, period = ?, updated_at = datetime('now') WHERE id = ?").run(op.was_kind, op.was_period, paybackId);
-  db.prepare('UPDATE postings SET category_id = ? WHERE transaction_id = ?').run(op.was_category_id, paybackId);
   db.prepare('DELETE FROM owed_payments WHERE id = ?').run(op.id);
+  refile(db, paybackId, { kind: op.was_kind as Kind, categoryId: op.was_category_id, period: op.was_period });
 }
 
 /** Before a payment is deleted: its pay-backs go back to being plain money in. */

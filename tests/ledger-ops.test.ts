@@ -101,3 +101,35 @@ test('ledger: entries made outside your accounts count in their own month', () =
   assert.equal(t.postings[0].amount, 6000);
   assert.throws(() => updateOutsideEntry(db, (db.prepare("SELECT id FROM transactions WHERE paid_outside IS NULL LIMIT 1").get() as any)?.id ?? -1, { date: '2026-12-01', description: 'x', amount: 1 }), /outside your accounts|not found/);
 });
+
+test('ledger: editing a pay-back keeps it filed with its payment and within what\'s owed', async () => {
+  const { updateTransaction } = await import('../server/ledger.ts');
+  const { db, cat, current, spend, moneyIn, owedId } = setup();
+  const meal = spend('2026-10-28', 6000);
+  setOwed(db, meal, [{ name: 'Sam', amount: 2000 }]);
+  const back = moneyIn('2026-11-03', 1500, 'Sam');
+  linkPayback(db, owedId(meal), back);
+  // The form sends whatever it shows: a new description, a smaller amount, another category and month.
+  updateTransaction(db, back, { date: '2026-11-04', description: 'From Sam', kind: 'income', period: '2026-12', postings: [{ accountId: current, amount: 1000, categoryId: null }] });
+  const t = getTransaction(db, back)!;
+  assert.equal(t.description, 'From Sam');
+  assert.equal(t.kind, 'expense');
+  assert.equal(t.period, '2026-10', 'the month of the payment it pays back');
+  assert.equal(t.postings[0].categoryId, cat('Eating Out'));
+  assert.equal(getTransaction(db, meal)!.owed[0].paid, 1000, 'what Sam has paid follows the new amount');
+  assert.throws(() => updateTransaction(db, back, { date: '2026-11-04', description: 'From Sam', kind: 'expense', postings: [{ accountId: current, amount: 2500 }] }), /Sam owes £20\.00/);
+  assert.throws(() => updateTransaction(db, back, { date: '2026-11-04', description: 'From Sam', kind: 'expense', postings: [{ accountId: current, amount: -1000 }] }), /choose Not a pay-back/);
+});
+
+test('ledger: a new transaction ticks off the bill it pays, unless the caller links it itself', async () => {
+  const { createRecurring, listRecurring } = await import('../server/recurring.ts');
+  const { todayIso, addDays } = await import('../server/dates.ts');
+  const { db, cat, current } = setup();
+  const day = addDays(todayIso(), -3);
+  const bill = createRecurring(db, { name: 'Brightwatt', matchPattern: 'brightwatt', type: 'bill', amount: 8600, frequency: 'monthly', startDate: day, accountId: current, categoryId: cat('Bills & Utilities') });
+  const paidFor = () => listRecurring(db).find((r) => r.id === bill)!.history.filter((h) => h.status === 'paid').length;
+  createTransaction(db, simpleToPostings({ kind: 'expense', date: day, description: 'BRIGHTWATT', accountId: current, amount: 8600, categoryId: cat('Bills & Utilities') }), { matchBills: false });
+  assert.equal(paidFor(), 0);
+  createTransaction(db, simpleToPostings({ kind: 'expense', date: day, description: 'BRIGHTWATT ENERGY', accountId: current, amount: 8600, categoryId: cat('Bills & Utilities') }));
+  assert.equal(paidFor(), 1);
+});

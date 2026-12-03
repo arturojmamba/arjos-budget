@@ -351,7 +351,7 @@ export function recordPlanInterest(db: DB, recurringId: number, due: string, dat
     const cat = (db.prepare("SELECT id FROM categories WHERE name = 'Interest & Fees' AND kind = 'expense'").get() as { id: number } | undefined)?.id ?? null;
     created.interest[key] = createTransaction(db, simpleToPostings({
       kind: 'expense', date, description: `Interest and fees: ${p.name}`, accountId: p.debt_account_id, categoryId: cat, amount: row.interest + row.fees,
-    } as any));
+    } as any), { matchBills: false }); // interest the app splits out never ticks off a bill
     db.prepare('UPDATE purchase_plans SET created_ids = ? WHERE id = ?').run(JSON.stringify(created), p.id);
   }
 }
@@ -443,7 +443,7 @@ export function setPayment(db: DB, recurringId: number, i: PaymentInput) {
         r.type === 'saving' ? { ...base, kind: 'transfer', toAccountId: r.transfer_account_id }
           : r.type === 'income' ? { ...base, kind: 'income', categoryId: r.category_id }
           : { ...base, kind: 'expense', categoryId: r.category_id },
-      ));
+      ), { matchBills: false }); // linked to this bill just below
     }
     db.prepare("INSERT INTO recurring_payments (recurring_id, due_date, status, transaction_id, amount, paid_date) VALUES (?, ?, 'paid', ?, ?, ?)")
       .run(recurringId, i.dueDate, txnId, amount, paidDate);

@@ -24,6 +24,6 @@ Writes to `transactions` and `postings` were spread over nine files, and each ru
 4. Money put in. (Done.)
 5. Card payments (the doubled-payment fix). (Done.)
 6. Admin and rules (bulk recategorise, delete a category, rule fill-in) and shared bills. (Done.)
-7. Pay-backs (owed.ts) and bill matching moved inside the ledger.
+7. Pay-backs (owed.ts) and bill matching moved inside the ledger. (Done.)
 
 Each step is its own commit, with its own tests.

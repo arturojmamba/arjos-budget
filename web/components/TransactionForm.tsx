@@ -68,6 +68,8 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
   const [payFor, setPayFor] = useState<number | null>(null);
 
   const isTransfer = mode === 'transfer' || mode === 'repayment';
+  // Someone's pay-back: its kind, category and month follow the payment it pays back.
+  const locked = !!transaction?.paysBack;
 
   useEffect(() => {
     if (transaction || picked || isTransfer || parts) return;
@@ -188,7 +190,7 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
       }
     >
       <form id="txn-form" onSubmit={save} className="form">
-        <Segmented<Mode>
+        {!locked && <Segmented<Mode>
           value={mode}
           onChange={(m) => { setMode(m); setCategoryId(null); setPicked(false); setSuggested(null); setParts(null); if (m === 'repayment') setToAccountId(null); }}
           options={[
@@ -197,7 +199,7 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
             { value: 'transfer', label: 'Transfer' },
             { value: 'repayment', label: 'Debt repayment' },
           ]}
-        />
+        />}
         {isTransfer && (
           <p className="hint-box"><Icon name="info" size={16} />
             {mode === 'repayment'
@@ -222,7 +224,7 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
           <Field label={mode === 'repayment' ? 'Card or loan paid' : 'To'}>
             <AccountSelect value={toAccountId} onChange={setToAccountId} exclude={accountId} filter={mode === 'repayment' ? (a) => a.isLiability : (a) => !a.isLiability} />
           </Field>
-        ) : parts ? (
+        ) : locked ? null : parts ? (
           <SplitParts kind={mode as 'expense' | 'income'} parts={parts} setParts={setParts} total={parseAmount(amount)}
             onUnsplit={() => { setCategoryId(parts[0]?.categoryId ?? null); setPicked(parts[0]?.categoryId != null); setParts(null); setError(null); }} />
         ) : (
@@ -269,18 +271,18 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
           <p className="hint-box hint-warn"><Icon name="alert" size={16} />
             <span>This would count as <strong>spending</strong>. If it's paying off a card or loan, use <button type="button" className="link-btn" onClick={() => { setMode('repayment'); setCategoryId(null); }}>Debt repayment</button>. If it's money to another of your own accounts, use <button type="button" className="link-btn" onClick={() => { setMode('transfer'); setCategoryId(null); }}>Transfer</button>. Paying a friend back? Add what you owe them under Debts, then record it as a debt repayment.</span></p>
         )}
-        {!isTransfer && (
+        {!isTransfer && !locked && (
           <label className="check">
             <input type="checkbox" checked={refund} onChange={(e) => setRefund(e.target.checked)} />
             <span>{mode === 'expense' ? 'This is a refund (money back, reduces spending)' : 'This is a reversal (money taken back)'}</span>
           </label>
         )}
         {!showMore ? (
-          <button type="button" className="link-btn" onClick={() => setShowMore(true)}>Add notes or change the month it counts towards</button>
+          <button type="button" className="link-btn" onClick={() => setShowMore(true)}>{locked ? 'Add notes' : 'Add notes or change the month it counts towards'}</button>
         ) : (
           <>
             <Field label="Notes"><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
-            <Field label="Counts towards" hint="Salary paid in the last few days of a month automatically counts towards the next month.">
+            {!locked && <Field label="Counts towards" hint="Salary paid in the last few days of a month automatically counts towards the next month.">
               <select value={period} onChange={(e) => setPeriod(e.target.value)}>
                 <option value="">Automatic</option>
                 {[-1, 0, 1].map((n) => {
@@ -288,7 +290,7 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
                   return <option key={m} value={m}>{monthLabel(m)}</option>;
                 })}
               </select>
-            </Field>
+            </Field>}
           </>
         )}
         {error && <p className="form-error">{error}</p>}

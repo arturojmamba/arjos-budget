@@ -9,6 +9,7 @@ import { loadRules, suggest } from './categorise.ts';
 import { smartCategory } from './smart.ts';
 import { lateArrivals } from '../debts.ts';
 import { guessPayback, linkPayback } from '../owed.ts';
+import { autoMatch } from '../recurring.ts';
 /** A transaction's total on one account: a split purchase is one bank row however many categories it's in. */
 const TOTAL_ON_ACCOUNT = '(SELECT SUM(p2.amount) FROM postings p2 WHERE p2.transaction_id = t.id AND p2.account_id = p.account_id)';
 
@@ -442,7 +443,7 @@ export function commitImport(db: DB, input: CommitInput) {
         kind: payback ? 'income' : row.kind,
         postings: payback ? [{ ...postings[0], categoryId: null }] : postings,
         importBatchId: batchId,
-      });
+      }, { matchBills: false }); // matched once, after every row is in
       created++;
       if (payback) {
         try { linkPayback(db, row.owedId!, txnId); } catch (e) {
@@ -469,6 +470,7 @@ export function commitImport(db: DB, input: CommitInput) {
     }
 
     db.prepare('UPDATE import_batches SET created_count = ?, matched_count = ?, skipped_count = ? WHERE id = ?').run(created, matched, skipped, batchId);
+    autoMatch(db); // bills these rows pay are ticked off
     // Anything dated on or before a balance you confirmed earlier: ask whether that balance already had it.
     const late = lateArrivals(db, input.accountId).length;
     return { batchId, created, matched, skipped, rulesCreated, late, accountName: account.name, accountType: account.type };

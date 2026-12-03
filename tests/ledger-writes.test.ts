@@ -10,7 +10,6 @@ import path from 'node:path';
  * ledger operation instead.
  */
 const STILL_TO_MOVE: Record<string, number> = {
-  'server/owed.ts': 6,
 };
 
 const WRITE = /\b(INSERT(?: OR \w+)? INTO|UPDATE(?: OR \w+)?|DELETE FROM)\s+(transactions|postings)\b/g;
