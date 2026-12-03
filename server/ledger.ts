@@ -275,6 +275,7 @@ export function mergeIntoTransfer(db: DB, outId: number, inId: number): number {
       throw new ValidationError('Amounts must be equal and opposite to merge into a transfer');
     }
     if (o.account_id === i.account_id) throw new ValidationError('Both sides are on the same account');
+    for (const id of [outId, inId]) { assertNotPayback(db, id); assertNoOwed(db, id, 'become a transfer'); }
     const outTxn = db.prepare('SELECT * FROM transactions WHERE id = ?').get(outId) as any;
     db.prepare("UPDATE transactions SET kind = 'transfer', period = ?, updated_at = datetime('now') WHERE id = ?").run(
       monthOf(outTxn.date),
@@ -284,5 +285,200 @@ export function mergeIntoTransfer(db: DB, outId: number, inId: number): number {
     db.prepare('UPDATE postings SET transaction_id = ?, category_id = NULL WHERE id = ?').run(outId, i.id);
     db.prepare('DELETE FROM transactions WHERE id = ?').run(inId);
     return outId;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Changes other modules make to transactions. The ledger is the only module that writes
+// transactions and postings (see docs/specs/ledger.md), so the rules below hold for every caller:
+// pay-backs follow their original, a transfer counts in the month the money left, and what an
+// import changes can be undone.
+
+type OutsideMethod = 'cash' | 'in_kind' | 'other';
+
+/** An import's batch: changes made on its behalf are recorded so Undo can put them back. */
+export interface ImportTrail { batchId: number }
+
+function txnRow(db: DB, id: number) {
+  const t = db.prepare('SELECT id, date, period, kind, description, paid_outside FROM transactions WHERE id = ?').get(id) as
+    { id: number; date: string; period: string; kind: Kind; description: string; paid_outside: string | null } | undefined;
+  if (!t) throw new ValidationError('Transaction not found');
+  return t;
+}
+
+/** A linked pay-back's category and month belong to the payment it pays back. */
+function assertNotPayback(db: DB, id: number) {
+  const p = db.prepare(
+    `SELECT o.name, t.description FROM owed_payments op JOIN owed o ON o.id = op.owed_id JOIN transactions t ON t.id = o.transaction_id WHERE op.transaction_id = ?`,
+  ).get(id) as { name: string; description: string } | undefined;
+  if (p) throw new ValidationError(`This is ${p.name} paying you back for ${p.description}: its category follows that payment. Choose Not a pay-back to change it.`);
+}
+
+/** Who owes part of a payment: a payment people owe you for can't stop being spending. */
+function assertNoOwed(db: DB, id: number, what: string) {
+  const owed = db.prepare(
+    'SELECT o.name, (SELECT COUNT(*) FROM owed_payments op WHERE op.owed_id = o.id) AS paid FROM owed o WHERE o.transaction_id = ? ORDER BY o.sort_order, o.id',
+  ).all(id) as { name: string; paid: number }[];
+  if (!owed.length) return;
+  const paid = owed.filter((o) => o.paid > 0).map((o) => o.name);
+  if (paid.length) throw new ValidationError(`${listNames(paid)} paid you back for this, so it can't ${what}: unlink ${paid.length === 1 ? 'that' : 'those'} first`);
+  throw new ValidationError(`${listNames(owed.map((o) => o.name))} ${owed.length === 1 ? 'owes' : 'owe'} you part of this, so it can't ${what}: remove Split with people first`);
+}
+
+const listNames = (n: string[]) => (n.length <= 1 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`);
+
+function record(db: DB, trail: ImportTrail | undefined, kind: 'attach' | 'move' | 'make_transfer', transactionId: number, postingId: number, before: unknown) {
+  if (!trail) return;
+  db.prepare('INSERT INTO import_changes (batch_id, kind, transaction_id, posting_id, before) VALUES (?, ?, ?, ?, ?)')
+    .run(trail.batchId, kind, transactionId, postingId, JSON.stringify(before));
+}
+
+const touch = (db: DB, id: number) => db.prepare("UPDATE transactions SET updated_at = datetime('now') WHERE id = ?").run(id);
+
+/**
+ * Set the category of a whole transaction, or of one posting in a split. Pay-backs linked to it
+ * follow. A linked pay-back's own category can't be set: it follows the payment it pays back.
+ */
+export function recategorise(db: DB, target: { transactionId: number } | { postingId: number }, categoryId: number | null) {
+  tx(db, () => {
+    const id = 'transactionId' in target ? target.transactionId
+      : (db.prepare('SELECT transaction_id AS id FROM postings WHERE id = ?').get(target.postingId) as { id: number } | undefined)?.id;
+    if (id == null) throw new ValidationError('Transaction not found');
+    const t = txnRow(db, id);
+    if (t.kind === 'transfer') throw new ValidationError('Transfers have no category: they are not income or spending');
+    assertNotPayback(db, id);
+    if (categoryId != null) {
+      const cat = db.prepare('SELECT kind FROM categories WHERE id = ?').get(categoryId) as { kind: string } | undefined;
+      if (!cat) throw new ValidationError('Category not found');
+      if (cat.kind !== t.kind) throw new ValidationError(`That is an ${cat.kind} category, but this is an ${t.kind}`);
+    }
+    if ('postingId' in target) db.prepare('UPDATE postings SET category_id = ? WHERE id = ?').run(categoryId, target.postingId);
+    else db.prepare('UPDATE postings SET category_id = ? WHERE transaction_id = ?').run(categoryId, id);
+    touch(db, id);
+    syncPaybacks(db, id);
+  });
+}
+
+/** Move everything filed under one category to another (or to none), e.g. when a category is deleted. Pay-backs follow. */
+export function moveCategory(db: DB, fromId: number, toId: number | null) {
+  tx(db, () => {
+    const ids = (db.prepare('SELECT DISTINCT transaction_id AS id FROM postings WHERE category_id = ?').all(fromId) as { id: number }[]).map((r) => r.id);
+    db.prepare('UPDATE postings SET category_id = ? WHERE category_id = ?').run(toId, fromId);
+    for (const id of ids) syncPaybacks(db, id);
+  });
+}
+
+/**
+ * A one-sided payment becomes a transfer by adding its other side (a card payment seen from both
+ * accounts, a payment that repays a debt). It counts in the month the money left: the paying side's
+ * date. Refused while people owe you part of it, or when it is itself someone's pay-back.
+ * Returns the new posting.
+ */
+export function makeTransfer(db: DB, id: number, other: { accountId: number; date?: string; importHash?: string | null; bankDescription?: string | null }, trail?: ImportTrail): number {
+  return tx(db, () => {
+    const t = txnRow(db, id);
+    const ps = db.prepare('SELECT id, account_id, amount, category_id FROM postings WHERE transaction_id = ?').all(id) as { id: number; account_id: number; amount: number; category_id: number | null }[];
+    if (t.kind === 'transfer' || ps.length !== 1) throw new ValidationError(`"${t.description}" can't become a transfer (it's split or already one)`);
+    if (ps[0].account_id === other.accountId) throw new ValidationError('Both sides are on the same account');
+    assertNotPayback(db, id);
+    assertNoOwed(db, id, 'become a transfer');
+    const paidOn = ps[0].amount < 0 ? t.date : other.date ?? t.date;
+    const r = db.prepare('INSERT INTO postings (transaction_id, account_id, amount, category_id, import_hash, bank_description) VALUES (?, ?, ?, NULL, ?, ?)')
+      .run(id, other.accountId, -ps[0].amount, other.importHash ?? null, other.bankDescription ?? null);
+    const postingId = Number(r.lastInsertRowid);
+    record(db, trail, 'make_transfer', id, postingId, { kind: t.kind, period: t.period, categories: ps.map((p) => [p.id, p.category_id]) });
+    db.prepare("UPDATE transactions SET kind = 'transfer', period = ?, updated_at = datetime('now') WHERE id = ?").run(monthOf(paidOn), id);
+    db.prepare('UPDATE postings SET category_id = NULL WHERE transaction_id = ? AND id != ?').run(id, postingId);
+    return postingId;
+  });
+}
+
+/** Point a posting at another account (a payment filed to the wrong card, a repayment of a different debt). */
+export function movePosting(db: DB, postingId: number, accountId: number, fingerprint?: { importHash: string; bankDescription: string | null }, trail?: ImportTrail) {
+  tx(db, () => {
+    const p = db.prepare('SELECT id, transaction_id, account_id, import_hash, bank_description FROM postings WHERE id = ?').get(postingId) as
+      { id: number; transaction_id: number; account_id: number; import_hash: string | null; bank_description: string | null } | undefined;
+    if (!p) throw new ValidationError('Transaction not found');
+    if (!db.prepare('SELECT 1 FROM accounts WHERE id = ?').get(accountId)) throw new ValidationError('Account not found');
+    if (fingerprint && p.import_hash && p.import_hash !== fingerprint.importHash) throw new ValidationError('That payment was already imported from a statement');
+    record(db, trail, 'move', p.transaction_id, p.id, { account_id: p.account_id, import_hash: p.import_hash, bank_description: p.bank_description });
+    db.prepare('UPDATE postings SET account_id = ?, import_hash = ?, bank_description = ? WHERE id = ?')
+      .run(accountId, fingerprint?.importHash ?? p.import_hash, fingerprint ? fingerprint.bankDescription : p.bank_description, postingId);
+    touch(db, p.transaction_id);
+  });
+}
+
+/** Mark a posting as a bank row seen on a statement, so importing that statement again skips it. */
+export function attachImport(db: DB, postingId: number, importHash: string, bankDescription: string | null, trail?: ImportTrail) {
+  tx(db, () => {
+    const p = db.prepare('SELECT id, transaction_id, import_hash, bank_description FROM postings WHERE id = ?').get(postingId) as
+      { id: number; transaction_id: number; import_hash: string | null; bank_description: string | null } | undefined;
+    if (!p) throw new ValidationError('Transaction not found');
+    if (p.import_hash && p.import_hash !== importHash) throw new ValidationError('That transaction was already imported from a statement');
+    record(db, trail, 'attach', p.transaction_id, p.id, { import_hash: p.import_hash, bank_description: p.bank_description });
+    db.prepare('UPDATE postings SET import_hash = ?, bank_description = ? WHERE id = ?').run(importHash, bankDescription, postingId);
+  });
+}
+
+/** Undo an import: put back what it changed (newest first), then delete what it created. */
+export function undoImportBatch(db: DB, batchId: number) {
+  tx(db, () => {
+    const changes = db.prepare('SELECT * FROM import_changes WHERE batch_id = ? ORDER BY id DESC').all(batchId) as
+      { id: number; kind: 'attach' | 'move' | 'make_transfer'; transaction_id: number; posting_id: number; before: string }[];
+    for (const c of changes) {
+      const b = JSON.parse(c.before);
+      if (c.kind === 'attach') db.prepare('UPDATE postings SET import_hash = ?, bank_description = ? WHERE id = ?').run(b.import_hash, b.bank_description, c.posting_id);
+      else if (c.kind === 'move') db.prepare('UPDATE postings SET account_id = ?, import_hash = ?, bank_description = ? WHERE id = ?').run(b.account_id, b.import_hash, b.bank_description, c.posting_id);
+      else {
+        db.prepare('DELETE FROM postings WHERE id = ?').run(c.posting_id);
+        db.prepare("UPDATE transactions SET kind = ?, period = ?, updated_at = datetime('now') WHERE id = ?").run(b.kind, b.period, c.transaction_id);
+        for (const [pid, cat] of b.categories as [number, number | null][]) db.prepare('UPDATE postings SET category_id = ? WHERE id = ?').run(cat, pid);
+      }
+    }
+    db.prepare('DELETE FROM import_changes WHERE batch_id = ?').run(batchId);
+    const created = db.prepare('SELECT id FROM transactions WHERE import_batch_id = ?').all(batchId) as { id: number }[];
+    for (const t of created) deleteTransaction(db, t.id);
+  });
+}
+
+/**
+ * A one-sided entry made outside your accounts: a debt repaid in cash or in kind, or money put into
+ * an investment from somewhere Coil doesn't track. It counts in the month of its date.
+ */
+export function createOutsideEntry(db: DB, e: { date: string; description: string; merchant?: string; accountId: number; amount: number; method: OutsideMethod; notes?: string | null }): number {
+  if (!isIsoDate(e.date)) throw new ValidationError('Date must be a valid YYYY-MM-DD date');
+  if (!e.description.trim()) throw new ValidationError('Description is required');
+  if (assertPence(e.amount) === 0) throw new ValidationError('Amounts cannot be zero');
+  if (!db.prepare('SELECT 1 FROM accounts WHERE id = ?').get(e.accountId)) throw new ValidationError('Account not found');
+  return tx(db, () => {
+    const r = db.prepare("INSERT INTO transactions (date, period, description, merchant, kind, notes, paid_outside) VALUES (?, ?, ?, ?, 'transfer', ?, ?)")
+      .run(e.date, monthOf(e.date), e.description.trim(), e.merchant ?? normaliseMerchant(e.description), e.notes?.trim() || null, e.method);
+    const id = Number(r.lastInsertRowid);
+    db.prepare('INSERT INTO postings (transaction_id, account_id, amount) VALUES (?, ?, ?)').run(id, e.accountId, e.amount);
+    return id;
+  });
+}
+
+export function updateOutsideEntry(db: DB, id: number, e: { date: string; description: string; merchant?: string; amount: number; method?: OutsideMethod }) {
+  if (!isIsoDate(e.date)) throw new ValidationError('Date must be a valid YYYY-MM-DD date');
+  if (assertPence(e.amount) === 0) throw new ValidationError('Amounts cannot be zero');
+  tx(db, () => {
+    const t = txnRow(db, id);
+    if (!t.paid_outside) throw new ValidationError('Only entries made outside your accounts can be changed here');
+    db.prepare("UPDATE transactions SET date = ?, period = ?, description = ?, merchant = ?, paid_outside = ?, updated_at = datetime('now') WHERE id = ?")
+      .run(e.date, monthOf(e.date), e.description.trim(), e.merchant ?? normaliseMerchant(e.description), e.method ?? t.paid_outside, id);
+    db.prepare('UPDATE postings SET amount = ? WHERE transaction_id = ?').run(e.amount, id);
+  });
+}
+
+/**
+ * File a transaction under the kind, category and month of what it pays back (a person's share of a
+ * payment, a share of a bill), or put a pay-back's own filing back. Only the pay-back modules use it.
+ */
+export function refile(db: DB, id: number, to: { kind: Kind; categoryId: number | null; period?: string }) {
+  tx(db, () => {
+    const t = txnRow(db, id);
+    db.prepare("UPDATE transactions SET kind = ?, period = ?, updated_at = datetime('now') WHERE id = ?").run(to.kind, to.period ?? t.period, id);
+    db.prepare('UPDATE postings SET category_id = ? WHERE transaction_id = ?').run(to.categoryId, id);
   });
 }

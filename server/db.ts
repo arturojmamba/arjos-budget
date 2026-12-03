@@ -563,6 +563,19 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX owed_payments_owed ON owed_payments(owed_id);
   `,
+  // v22: what an import changed besides creating transactions (a fingerprint on a hand-entered
+  // one, a payment moved to another card, a one-sided payment made a transfer), so Undo can put it back.
+  `
+  CREATE TABLE import_changes (
+    id INTEGER PRIMARY KEY,
+    batch_id INTEGER NOT NULL REFERENCES import_batches(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('attach', 'move', 'make_transfer')),
+    transaction_id INTEGER NOT NULL,
+    posting_id INTEGER NOT NULL,
+    before TEXT NOT NULL
+  );
+  CREATE INDEX import_changes_batch ON import_changes(batch_id);
+  `,
 ];
 
 export function openDb(file: string): DB {
