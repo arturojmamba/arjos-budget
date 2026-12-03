@@ -1,3 +1,4 @@
+import { refuse } from './guard.ts';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -543,7 +544,11 @@ route('DELETE', '/api/skipped/:id', ({ db, params }) => { dismissSkipped(db, id(
 route('DELETE', '/api/imports/:id', ({ db, params }) => { undoImport(db, id(params)); return { ok: true }; });
 
 // ---------- Backup ----------
-export function createApp(db: DB, opts: { staticDir?: string; backupDir: string; dbFile?: string; desktop?: DesktopHost; lockFile?: string }) {
+export function createApp(db: DB, opts: {
+  staticDir?: string; backupDir: string; dbFile?: string; desktop?: DesktopHost; lockFile?: string;
+  /** The address the server listens on, for the checks that keep other websites out. */
+  host?: string;
+}) {
   desktop = opts.desktop ?? null;
   // The passcode (if any) lives next to the database, not in it.
   const lockFile = opts.lockFile ?? (opts.dbFile && opts.dbFile !== ':memory:' ? path.join(path.dirname(opts.dbFile), 'lock.json') : null);
@@ -614,6 +619,9 @@ export function createApp(db: DB, opts: { staticDir?: string; backupDir: string;
 
   return http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
+    const refused = refuse(req, opts.host);
+    // Read (and drop) any body first, so a refused request doesn't hold its connection open.
+    if (refused) { req.resume(); res.setHeader('Connection', 'close'); return send(res, 403, { error: refused }); }
     try {
       if (url.pathname.startsWith('/api/')) {
         const session = readCookie(req.headers.cookie, LOCK_COOKIE);

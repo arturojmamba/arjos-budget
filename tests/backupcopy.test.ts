@@ -7,6 +7,8 @@ import { openDb } from '../server/db.ts';
 import { backupAndCopy, copyBackup, copyFolder, iCloudDrive, lastCopy, prune, setCopyFolder } from '../server/backupcopy.ts';
 import { startServer } from '../server/start.ts';
 
+const JSON_HEADERS = { 'Content-Type': 'application/json' };
+
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'coil-copy-'));
 
 test('no folder chosen: backups stay at home and nothing is copied', () => {
@@ -99,9 +101,9 @@ test('the API sets the folder, and the picker only works in the desktop app', as
   assert.equal(ok.folder, path.join(dir, 'copies'));
   assert.equal(ok.last.ok, true);
   assert.equal(ok.canPick, false);
-  const made = await (await fetch(`${a.url}/api/backup`, { method: 'POST', body: '{}' })).json();
+  const made = await (await fetch(`${a.url}/api/backup`, { method: 'POST', body: '{}', headers: JSON_HEADERS })).json();
   assert.equal(made.copy.ok, true);
-  assert.equal((await fetch(`${a.url}/api/backup/copy/pick`, { method: 'POST', body: '{}' })).status, 400);
+  assert.equal((await fetch(`${a.url}/api/backup/copy/pick`, { method: 'POST', body: '{}', headers: JSON_HEADERS })).status, 400);
   assert.equal((await put({ folder: 5 })).status, 400);
   await a.close();
 
@@ -110,7 +112,7 @@ test('the API sets the folder, and the picker only works in the desktop app', as
     dbFile: path.join(dir, 'b.db'), backupDir: path.join(dir, 'backups-b'), port: 0, quiet: true,
     desktop: { version: '1.0.0', platform: 'darwin', dataDir: dir, saveT212Key: () => {}, clearT212Key: () => {}, openDataFolder: () => {}, relaunch: () => {}, pickFolder: async () => picked },
   });
-  const r = await (await fetch(`${b.url}/api/backup/copy/pick`, { method: 'POST', body: '{}' })).json();
+  const r = await (await fetch(`${b.url}/api/backup/copy/pick`, { method: 'POST', body: '{}', headers: JSON_HEADERS })).json();
   assert.equal(r.folder, picked);
   assert.equal(r.canPick, true);
   assert.ok(fs.readdirSync(picked).some((f) => f.endsWith('.db')));

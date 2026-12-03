@@ -94,7 +94,7 @@ export async function startServer(o: StartOptions): Promise<Running> {
   }
 
   const staticDir = o.staticDir && fs.existsSync(o.staticDir) ? o.staticDir : undefined;
-  const server = createApp(db, { staticDir, backupDir: o.backupDir, dbFile: o.dbFile, desktop: o.desktop });
+  const server = createApp(db, { staticDir, backupDir: o.backupDir, dbFile: o.dbFile, desktop: o.desktop, host });
   const listen = (port: number) => new Promise<number>((resolve, reject) => {
     const onError = (e: NodeJS.ErrnoException) => { server.off('listening', onOk); reject(e); };
     const onOk = () => { server.off('error', onError); resolve((server.address() as { port: number }).port); };
