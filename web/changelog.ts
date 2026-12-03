@@ -3,6 +3,16 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.7",
+    "date": "2026-12-03",
+    "changes": [
+      "Overview: a warning when your current accounts could go below zero before payday, with the day and what's going out",
+      "Transactions: split one payment across categories, such as a supermarket shop that's part groceries, part household",
+      "Transactions: split a payment with people. Their share comes off your spending when they pay you back, in the month you paid, and Debts shows who still owes you",
+      "Import: OFX, QFX and QIF statement files from any bank, including the closing balance where the file has one"
+    ]
+  },
+  {
     "version": "1.21.6",
     "date": "2026-12-03",
     "changes": [
