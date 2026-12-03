@@ -138,3 +138,19 @@ test('bill shares: money filed into the bill\'s category the old way is plain mo
   assert.equal(t.postings[0].categoryId, null);
   assert.equal(t.period, arrived);
 });
+
+test('bill shares: Plan counts a shared bill at your share once, before and after they pay you back', async () => {
+  const { plan } = await import('../server/plan.ts');
+  const { monthOf } = await import('../server/dates.ts');
+  const { db, due, pay, moneyIn } = setup();
+  const month = monthOf(due);
+  const free = () => plan(db, month, todayIso()).freeToSpend;
+  const p = pay();
+  const before = free();
+  const back = moneyIn(600, 'MONEY IN');
+  const sam = getTransaction(db, p)!.owed.find((o) => o.name === 'Sam')!;
+  linkPayback(db, sam.id, back);
+  assert.equal(getTransaction(db, back)!.period, month);
+  assert.equal(free(), before, 'Sam paying his share back doesn\'t make you better off: you only planned your share');
+  assert.ok(plan(db, month, todayIso()).spending.everyday >= 0);
+});

@@ -144,7 +144,8 @@ export function plan(db: DB, month: string, today = todayIso()) {
        AND NOT EXISTS (SELECT 1 FROM recurring_payments rp WHERE rp.transaction_id = t.id)`,
   ).get(month) as { n: number }).n;
 
-  // Everyday spending: what you spent that wasn't a planned bill.
+  // Everyday spending: what you spent that wasn't a planned bill. A shared bill is planned at your
+  // share, so what the people sharing it pay you back belongs to the bill too, not to everyday spending.
   const billSpending = (db.prepare(
     `SELECT IFNULL(SUM(-p.amount), 0) AS n FROM recurring_payments rp
      JOIN recurring r ON r.id = rp.recurring_id
@@ -152,7 +153,15 @@ export function plan(db: DB, month: string, today = todayIso()) {
      JOIN postings p ON p.transaction_id = t.id
      WHERE r.type IN ('bill','subscription') AND t.kind = 'expense' AND t.period = ?`,
   ).get(month) as { n: number }).n;
-  const everyday = spending - billSpending;
+  const sharedBack = (db.prepare(
+    `SELECT IFNULL(SUM(p.amount), 0) AS n FROM owed_payments op
+     JOIN owed o ON o.id = op.owed_id AND o.recurring_share_id IS NOT NULL
+     JOIN transactions t ON t.id = op.transaction_id JOIN postings p ON p.transaction_id = t.id
+     WHERE t.kind = 'expense' AND t.period = ?
+       AND EXISTS (SELECT 1 FROM recurring_payments rp JOIN recurring r ON r.id = rp.recurring_id
+                   WHERE rp.transaction_id = o.transaction_id AND r.type IN ('bill','subscription'))`,
+  ).get(month) as { n: number }).n;
+  const everyday = spending - (billSpending - sharedBack);
 
   // Saving more than planned still leaves your current account, so it counts against Free to spend.
   const committed = bills.planned + Math.max(savings.planned, saved) + debts.planned;
