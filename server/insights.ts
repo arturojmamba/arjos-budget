@@ -506,7 +506,7 @@ export function weekly(db: DB, week?: string | null, today = todayIso()) {
   ];
   const days = dates.map((d, i) => {
     const rs = rows.filter((r) => r.date === d);
-    return { date: d, label: DAY_SHORT[i], spent: spent(rs), count: rs.length, future: d > upTo, today: d === today };
+    return { date: d, label: DAY_SHORT[i], spent: spent(rs), dayToDay: dayToDay(rs), count: rs.length, future: d > upTo, today: d === today };
   });
 
   const categories = [...new Set([...catTotals.keys(), ...prevCat.keys()])].map((k) => {
@@ -542,6 +542,8 @@ export function weekly(db: DB, week?: string | null, today = todayIso()) {
     return { id: b.id, name: b.name, icon: b.icon, colour: b.colour, period: b.period, periodLabel: b.current.label, thisWeek: week, spent: b.spent, available: b.available, remaining: b.remaining, status: b.status };
   }).filter((b) => b.thisWeek !== 0 || b.status !== 'ok');
 
+  const insights = weekStandouts(db, { from, upTo, current, rows, days, places, budgets, upcoming: nextWeek, saved: t.saved });
+
   return {
     from, to, upTo, current, elapsed, isLastWeek: from === addDays(thisWeek, -7), isFirstWeek: !!firstTx && to < firstTx,
     previousWeek: prevFrom, nextWeek: current ? null : addDays(from, 7),
@@ -550,8 +552,95 @@ export function weekly(db: DB, week?: string | null, today = todayIso()) {
     income: t.income, saved: t.saved, count: rows.length,
     last: { spent: spent(current ? prevSame : prevAll), dayToDay: dayToDay(current ? prevSame : prevAll), sameDays: current, fullWeek: spent(prevAll) },
     typical,
-    days, series, categories, places, biggest, bills, upcoming: nextWeek, budgets,
+    days, series, categories, places, biggest, bills, upcoming: nextWeek, budgets, insights,
   };
+}
+
+/**
+ * A line of an insight: words, or an amount in pence (kept apart so the page can format it and
+ * hide it when balances are hidden).
+ */
+export type Part = string | { money: number };
+export interface Insight {
+  key: string; tone: 'good' | 'bad' | 'neutral'; icon: string; parts: Part[];
+  /** Where it leads: a page and its query. */
+  link?: { label: string; to: string };
+}
+
+/** "a", "a and b", "a, b and c". */
+const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+const DAY_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const txTo = (q: Record<string, string | number>) => `/transactions?${new URLSearchParams(Object.entries({ month: 'all', ...q }).map(([k, v]) => [k, String(v)])).toString()}`;
+
+/**
+ * What stood out in a week, most important first, five at most. Each is something you might act on
+ * or want to know: a budget going over, bills due next week, a big or new spend, a habit, quiet days
+ * and money saved. Nothing the rest of the page shows (the totals, each category's change) is repeated.
+ */
+function weekStandouts(db: DB, w: {
+  from: string; upTo: string; current: boolean; rows: Row[];
+  days: { date: string; dayToDay: number; future: boolean }[];
+  places: { merchant: string; label: string; total: number; count: number }[];
+  budgets: { id: number; name: string; periodLabel: string; status: string; remaining: number; thisWeek: number }[];
+  upcoming: { name: string; date: string; amount: number }[];
+  saved: number;
+}): Insight[] {
+  const out: (Insight & { score: number })[] = [];
+  const range = { from: w.from, to: w.upTo };
+  // One big day-to-day purchase. Worked out first so the other lines don't repeat its amount.
+  const big = w.rows.filter((r) => !r.fixed && r.amount >= ONE_OFF).sort((a, b) => b.amount - a.amount)[0];
+  const bigPlace = big ? merchantKey(big.merchant) : null;
+
+  // Budgets: the one furthest over, and those nearly used up, in a line each.
+  const over = w.budgets.filter((b) => b.status === 'over').sort((a, b) => a.remaining - b.remaining);
+  if (over.length) out.push({ score: 100, key: `budget:${over[0].id}`, tone: 'bad', icon: 'wallet',
+    parts: over.length === 1
+      ? [`${over[0].name} is `, { money: -over[0].remaining }, ` over its budget for ${over[0].periodLabel}.`]
+      : [`${over[0].name} is `, { money: -over[0].remaining }, ` over its budget, and ${list(over.slice(1).map((b) => b.name))} ${over.length === 2 ? 'is' : 'are'} over too.`],
+    link: { label: 'Budgets', to: '/budgets' } });
+  const near = w.budgets.filter((b) => b.status === 'warn' && b.thisWeek > 0);
+  if (near.length) out.push({ score: 85, key: 'budgets:near', tone: 'neutral', icon: 'wallet',
+    parts: near.length === 1
+      ? [`${near[0].name} has `, { money: near[0].remaining }, ` left for ${near[0].periodLabel}.`]
+      : [`${list(near.map((b) => b.name))} are nearly used up for ${near[0].periodLabel}.`],
+    link: { label: 'Budgets', to: '/budgets' } });
+
+  // Bills due next week.
+  if (w.current && w.upcoming.length) {
+    const total = sum(w.upcoming.map((u) => u.amount));
+    const top = [...w.upcoming].sort((a, b) => b.amount - a.amount)[0];
+    out.push({ score: 70, key: 'upcoming', tone: 'neutral', icon: 'calendar',
+      parts: w.upcoming.length === 1
+        ? [`${top.name} (`, { money: top.amount }, `) is due next week, on ${DAY_LONG[daysBetween(weekStart(top.date), top.date)]}.`]
+        : [{ money: total }, ` of bills are due next week, the biggest ${top.name} on ${DAY_LONG[daysBetween(weekStart(top.date), top.date)]}.`],
+      link: { label: 'Bills', to: '/bills' } });
+  }
+
+  if (big) out.push({ score: 60, key: `big:${big.id}`, tone: 'neutral', icon: 'shopping-bag',
+    parts: ['Your biggest purchase was ', { money: big.amount }, ` at ${placeLabel(merchantKey(big.merchant))} on ${DAY_LONG[daysBetween(w.from, big.date)]}.`],
+    link: { label: 'See it', to: txTo({ from: big.date, to: big.date, search: big.description }) } });
+
+  // Somewhere new: no spending there in the six months before.
+  const before = new Set(expenseRows(db, { from: addDays(w.from, -183), to: addDays(w.from, -1) }).map((r) => merchantKey(r.merchant)));
+  const fresh = w.places.filter((p) => !before.has(p.merchant) && p.merchant !== bigPlace && p.total >= 1000).sort((a, b) => b.total - a.total)[0];
+  if (fresh) out.push({ score: 50, key: `new:${fresh.merchant}`, tone: 'neutral', icon: 'sparkles',
+    parts: [`First time at ${fresh.label}: `, { money: fresh.total }, '.'], link: { label: 'See it', to: txTo({ from: range.from, to: range.to, merchant: fresh.merchant }) } });
+
+  // A place you kept going back to.
+  const often = w.places.filter((p) => p.count >= 3).sort((a, b) => b.count - a.count || b.total - a.total)[0];
+  if (often) out.push({ score: 40, key: `often:${often.merchant}`, tone: 'neutral', icon: 'repeat',
+    // Visits only: its amount is often the whole of its category, which Where it went already shows.
+    parts: [`You went to ${often.label} ${often.count} times.`], link: { label: 'See them', to: txTo({ from: range.from, to: range.to, merchant: often.merchant }) } });
+
+  // Days with no day-to-day spending, of the days so far.
+  const past = w.days.filter((d) => !d.future);
+  const quiet = past.filter((d) => d.dayToDay <= 0);
+  if (quiet.length && quiet.length < past.length) out.push({ score: 35, key: 'quiet', tone: 'good', icon: 'check',
+    parts: [quiet.length === 1 ? `${DAY_LONG[daysBetween(w.from, quiet[0].date)]} was a no-spend day.` : `${quiet.length} no-spend days: ${quiet.map((d) => DAY_LONG[daysBetween(w.from, d.date)].slice(0, 3)).join(', ')}.`] });
+
+  if (w.saved > 0) out.push({ score: 20, key: 'saved', tone: 'good', icon: 'piggy-bank', parts: [{ money: w.saved }, ' went into savings or investments.'] });
+
+  return out.sort((a, b) => b.score - a.score).slice(0, 5).map(({ score: _s, ...i }) => i);
 }
 
 export { byCategory };

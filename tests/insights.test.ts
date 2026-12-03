@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { testDb } from './fixtures.ts';
 import { createTransaction, simpleToPostings } from '../server/ledger.ts';
+import { createBudget } from '../server/budgets.ts';
 import { spendingExplorer, cutBack, habits, payday, compareDrivers, previousRange, placeLabel, weekly, weekStart } from '../server/insights.ts';
 
 function setup() {
@@ -135,4 +136,44 @@ test('weekly: Monday to Sunday, the same days last week, and a typical week', ()
   assert.equal(past.spent, 7000);
   assert.equal(past.last.sameDays, false);
   assert.throws(() => weekly(db, '2026-11-16', '2026-11-13'), /hasn't started/);
+});
+
+test('weekly insights: what stood out, most important first, five at most', () => {
+  const { db, cat, spend } = setup();
+  // A steady history: £10 coffee every Monday and £60 groceries every Saturday for 8 weeks.
+  for (let w = 0; w < 8; w++) {
+    const mon = new Date(Date.UTC(2026, 8, 14 + 7 * w)).toISOString().slice(0, 10);
+    spend(mon, 'CAFE LUMEN', 10, 'Eating Out');
+    spend(new Date(Date.UTC(2026, 8, 19 + 7 * w)).toISOString().slice(0, 10), 'BASKETCO STORES', 60, 'Groceries');
+  }
+  createBudget(db, { name: 'Food out', period: 'monthly', amount: 5000, categoryIds: [cat('Eating Out')] }, '2026-09-01');
+  // The week of Mon 9 Nov, seen on its Sunday: coffee three times, a new grill, a big purchase, quiet days.
+  spend('2026-11-09', 'CAFE LUMEN', 4, 'Eating Out');
+  spend('2026-11-10', 'CAFE LUMEN', 4, 'Eating Out');
+  spend('2026-11-11', 'CAFE LUMEN', 4, 'Eating Out');
+  spend('2026-11-11', 'GRILLHOUSE', 45, 'Eating Out');
+  spend('2026-11-14', 'HOMEWARE HALL', 300, 'Shopping');
+
+  const w = weekly(db, '2026-11-09', '2026-11-15');
+  const keys = w.insights.map((i) => i.key.split(':')[0]);
+  assert.ok(w.insights.length <= 5);
+  assert.equal(keys[0], 'budget', 'an over-budget category comes first');
+  assert.equal(w.insights[0].tone, 'bad');
+  assert.ok(!keys.includes('rise'), "category changes are in Where it went, not repeated here");
+  assert.ok(keys.includes('big'), 'the £300 purchase');
+  assert.ok(keys.includes('new'), 'first time at the grill');
+  const big = w.insights.find((i) => i.key.startsWith('big'))!;
+  assert.deepEqual(big.parts, ['Your biggest purchase was ', { money: 30000 }, ' at Homeware Hall on Saturday.']);
+  // Amounts stay as numbers, so the page can hide them.
+  assert.ok(w.insights.every((i) => i.parts.every((p) => typeof p === 'string' || typeof p.money === 'number')));
+  assert.equal(w.days.find((d) => d.date === '2026-11-14')!.dayToDay, 30000);
+});
+
+test('weekly insights: a quiet week says so, and nothing is made up', () => {
+  const { db, spend } = setup();
+  spend('2026-11-03', 'CAFE LUMEN', 4, 'Eating Out');
+  const w = weekly(db, '2026-11-02', '2026-11-15');
+  assert.deepEqual(w.insights.map((i) => i.key), ['quiet']);
+  assert.deepEqual(w.insights[0].parts, ['6 no-spend days: Mon, Wed, Thu, Fri, Sat, Sun.']);
+  assert.deepEqual(weekly(db, '2026-10-05', '2026-11-15').insights, [], 'an empty week has nothing to say');
 });

@@ -857,6 +857,8 @@ input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); marg
 /* ---------- Phase 6: reports ---------- */
 .report-tabs .segmented { flex-wrap: nowrap; }
 .sm-text { display: none; }
+/* Short labels (Reports tabs) once the window is too narrow for the long ones. */
+@media (max-width: 960px) { .hide-sm-text { display: none; } .sm-text { display: inline; } }
 .insights { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .insights li { display: flex; gap: 10px; align-items: center; }
 .heat-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -1166,6 +1168,15 @@ kbd { font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding
 .report-lede strong { color: var(--text); }
 .report-lede strong.tone-good { color: var(--good-text); }
 .report-lede strong.tone-bad { color: var(--bad-text); }
+.insight-list { list-style: none; margin: 0; padding: 0; }
+.insight-list li { display: flex; align-items: center; gap: 12px; padding: 11px 20px; border-top: 1px solid var(--border); line-height: 1.45; }
+.insight-list li:first-child { border-top: 0; }
+.insight-list .grow { flex: 1; min-width: 0; color: var(--text-2); }
+.insight-list strong { color: var(--text); }
+.insight-icon { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 9px; background: var(--surface-2); color: var(--text-2); }
+.insight-icon.good { background: var(--good-soft); color: var(--good-text); }
+.insight-icon.bad { background: var(--bad-soft); color: var(--bad-text); }
+.week-nav span { min-width: 112px; }
 .share-line { display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--track); overflow: hidden; max-width: 320px; }
 .share-line span { display: block; height: 100%; border-radius: 2px; }
 .stale-wrap { display: flex; flex-direction: column; gap: 18px; transition: opacity 150ms; }
@@ -1251,8 +1262,6 @@ button.viz-key:hover { background: var(--surface-2); color: var(--text); }
   .report-tabs .segmented { flex: 1 1 100%; min-width: 0; }
   .report-tabs .segmented button { flex: 1 1 0; padding: 7px 6px; }
   .report-tabs .spacer { display: none; }
-  .hide-sm-text { display: none; }
-  .sm-text { display: inline; }
   .page .card-head { flex-wrap: wrap; row-gap: 4px; }
   .rules-filters select { flex: 1 1 140px; }
 }

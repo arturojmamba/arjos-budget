@@ -8,15 +8,15 @@ import { Icon, CatGlyph } from '../components/Icon.tsx';
 import { SERIES } from '../series.ts';
 import { navigate, setParams } from '../router.ts';
 
-type Tab = 'spending' | 'flow' | 'networth' | 'year';
+type Tab = 'spending' | 'week' | 'flow' | 'networth' | 'year';
 /** Phones get the short label. */
 const both = (long: string, short: string) => <><span className="hide-sm-text">{long}</span><span className="sm-text">{short}</span></>;
 const TABS: { value: Tab; label: React.ReactNode }[] = [
-  { value: 'spending', label: 'Spending' }, { value: 'flow', label: both('Money in and out', 'In and out') }, { value: 'networth', label: 'Net worth' },
+  { value: 'spending', label: 'Spending' }, { value: 'week', label: 'Week' }, { value: 'flow', label: both('Money in and out', 'In and out') }, { value: 'networth', label: 'Net worth' },
   { value: 'year', label: both('Year in review', 'Year') },
 ];
 /** Old links still land somewhere sensible. */
-const OLD: Record<string, Tab> = { week: 'spending', compare: 'spending', trends: 'spending', merchants: 'spending', explore: 'spending', cashflow: 'flow' };
+const OLD: Record<string, Tab> = { compare: 'spending', trends: 'spending', merchants: 'spending', explore: 'spending', cashflow: 'flow' };
 
 type Period = '3' | '6' | '12' | '24';
 const PERIODS: { value: Period; label: React.ReactNode }[] = [
@@ -26,7 +26,7 @@ const periodWords = (n: number) => (n === 24 ? '2 years' : `${n} months`);
 
 export function Reports({ params }: { params: URLSearchParams }) {
   const raw = params.get('tab') ?? 'spending';
-  const tab: Tab = OLD[raw] ?? ((['spending', 'flow', 'networth', 'year'] as string[]).includes(raw) ? raw as Tab : 'spending');
+  const tab: Tab = OLD[raw] ?? (TABS.some((t) => t.value === raw) ? raw as Tab : 'spending');
   const months = (PERIODS.some((p) => p.value === params.get('months')) ? params.get('months') : '12') as Period;
   // Budget track record now lives on Budgets.
   useEffect(() => { if (params.get('view') === 'budgets') navigate('/budgets'); }, [params]);
@@ -37,10 +37,12 @@ export function Reports({ params }: { params: URLSearchParams }) {
   return (
     <div className="page">
       <div className="report-tabs no-print">
-        <Segmented<Tab> value={tab} onChange={(t) => go({ tab: t === 'spending' ? undefined : t, cat: null, merchant: null, kind: null, year: null })} options={TABS} />
-        {tab !== 'year' && <><span className="spacer" /><Segmented<Period> value={months} onChange={(m) => go({ months: m === '12' ? undefined : m })} options={PERIODS} /></>}
+        <Segmented<Tab> value={tab} onChange={(t) => go({ tab: t === 'spending' ? undefined : t, cat: null, merchant: null, kind: null, year: null, week: null })} options={TABS} />
+        {tab !== 'year' && tab !== 'week' && <><span className="spacer" /><Segmented<Period> value={months} onChange={(m) => go({ months: m === '12' ? undefined : m })} options={PERIODS} /></>}
+        {tab === 'week' && <><span className="spacer" /><WeekPicker week={params.get('week')} onChange={(week) => go({ tab: 'week', week })} /></>}
       </div>
       {tab === 'spending' && <Spending months={Number(months)} params={params} go={go} />}
+      {tab === 'week' && <Week week={params.get('week')} />}
       {tab === 'flow' && <MoneyInOut months={Number(months)} />}
       {tab === 'networth' && <NetWorth months={Number(months)} />}
       {tab === 'year' && <YearReview params={params} onChange={(kind, year) => go({ tab: 'year', kind, year })} />}
@@ -216,6 +218,142 @@ function FitList<T>({ items, resetKey, className, render }: { items: T[]; resetK
   return (
     <div className="fit-fill" ref={ref}>
       <ul className={className}>{rows.map(render)}</ul>
+      {pager}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Week: one Monday-to-Sunday week, what stood out, day by day and where it went.
+
+type Part = string | { money: number };
+interface WeekInsight { key: string; tone: 'good' | 'bad' | 'neutral'; icon: string; parts: Part[]; link?: { label: string; to: string } }
+interface WeekData {
+  from: string; to: string; upTo: string; current: boolean; isLastWeek: boolean;
+  spent: number; dayToDay: number; fixed: number; count: number;
+  last: { spent: number; dayToDay: number; sameDays: boolean; fullWeek: number };
+  typical: { spent: number; dayToDay: number; weeks: number } | null;
+  days: { date: string; label: string; spent: number; dayToDay: number; future: boolean; today: boolean }[];
+  categories: { categoryId: number | null; name: string; colour: string; icon: string | null; fixed: boolean; total: number; previous: number; change: number }[];
+  insights: WeekInsight[];
+}
+
+/** The Monday of the week a date is in. */
+function mondayOf(date: string): string {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return iso(d);
+}
+const plusDays = (date: string, n: number) => { const d = new Date(`${date}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
+/** "This week", "Last week", or "9 – 15 Nov". */
+function weekName(from: string, today: string): string {
+  const now = mondayOf(today);
+  if (from === now) return 'This week';
+  if (from === plusDays(now, -7)) return 'Last week';
+  const to = plusDays(from, 6);
+  const day = (d: string) => Number(d.slice(8));
+  return from.slice(0, 7) === to.slice(0, 7) ? `${day(from)} – ${shortDate(to)}` : `${shortDate(from)} – ${shortDate(to)}`;
+}
+
+function WeekPicker({ week, onChange }: { week: string | null; onChange: (week: string | undefined) => void }) {
+  const { meta } = useApp();
+  const now = mondayOf(meta.today);
+  const from = week ? mondayOf(week) : now;
+  const to = plusDays(from, 6);
+  const step = (n: number) => { const next = plusDays(from, 7 * n); onChange(next >= now ? undefined : next); };
+  return (
+    <div className="month-nav week-nav">
+      <button className="icon-btn" aria-label="Previous week" onClick={() => step(-1)}><Icon name="chevron-left" /></button>
+      <span title={`${shortDate(from)} to ${shortDate(to)}`}>{weekName(from, meta.today)}</span>
+      <button className="icon-btn" aria-label="Next week" onClick={() => step(1)} disabled={from >= now}><Icon name="chevron-right" /></button>
+    </div>
+  );
+}
+
+function Week({ week }: { week: string | null }) {
+  const { data, loading, error } = useData<WeekData>(() => api.get(`/api/reports/week${qs({ week: week ?? undefined })}`), [week]);
+  if (error && !data) return <Card><LoadError title="Couldn't load this week" error={error} /></Card>;
+  if (!data) return <div className="loading" />;
+  const range = { from: data.from, to: data.upTo };
+  const openDay = (i: number) => { const d = data.days[i]; if (d && !d.future) txLink({ from: d.date, to: d.date }); };
+  return (
+    <div className={`stale-wrap stack ${loading ? 'stale' : ''}`}>
+      {data.count === 0 ? (
+        <Card><Empty icon="calendar" title={data.current ? 'No spending yet this week' : 'No spending this week'}>
+          {data.current ? 'Spending shows here as you add or import it.' : 'Try another week with the arrows above.'}
+        </Empty></Card>
+      ) : <>
+        <p className="report-lede"><WeekSentence data={data} /></p>
+        {data.insights.length > 0 && (
+          <Card title="What stood out" pad={false}>
+            <ul className="insight-list">
+              {data.insights.map((i) => (
+                <li key={i.key}>
+                  <span className={`insight-icon ${i.tone}`}><Icon name={i.icon} size={16} /></span>
+                  <span className="grow">{i.parts.map((p, n) => (typeof p === 'string' ? <React.Fragment key={n}>{p}</React.Fragment> : <strong key={n}><Money value={p.money} /></strong>))}</span>
+                  {i.link && <button className="link-btn small" onClick={() => navigate(i.link!.to)}>{i.link.label}</button>}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+        <div className="grid-main">
+          <Card title="Day by day" action={<span className="muted small">Click a day to see its transactions</span>}>
+            <StackedBars labels={data.days.map((d) => d.label)} titles={data.days.map((d) => `${shortDate(d.date)}${d.today ? ' (today)' : ''}`)} height={220}
+              series={[
+                { key: 'day', label: 'Day-to-day', colour: 'var(--spend)', values: data.days.map((d) => Math.max(0, d.dayToDay)) },
+                { key: 'fixed', label: 'Bills and fixed costs', colour: 'var(--track)', values: data.days.map((d) => Math.max(0, d.spent - d.dayToDay)) },
+              ]}
+              legend={data.fixed > 0}
+              onBarClick={openDay} barHint="Click to see this day's transactions" />
+          </Card>
+          <Card pad={false} className="fit-row" title="Where it went" action={<span className="muted small">vs {data.current && data.last.sameDays && data.days.some((d) => d.future) ? 'the same days last week' : 'the week before'}</span>}>
+            <WeekCategories data={data} range={range} />
+          </Card>
+        </div>
+      </>}
+    </div>
+  );
+}
+
+/** Day-to-day spending against last week and a usual week, then the fixed costs, each figure once. */
+function WeekSentence({ data }: { data: WeekData }) {
+  const partWeek = data.current && data.days.some((d) => d.future);
+  const when = data.current ? (partWeek ? 'So far this week' : 'This week') : data.isLastWeek ? 'Last week' : `In the week of ${shortDate(data.from)}`;
+  const prev = data.last.dayToDay;
+  const diff = data.dayToDay - prev;
+  const vs = prev > 0 ? (Math.abs(diff) < Math.max(500, prev * 0.05)
+    ? <>, about the same as {partWeek ? 'the same days last week' : 'the week before'}</>
+    : <>, <strong className={diff > 0 ? 'tone-bad' : 'tone-good'}><Money value={Math.abs(diff)} /> {diff > 0 ? 'more' : 'less'}</strong> than {partWeek ? 'the same days last week' : 'the week before'}</>) : null;
+  return <>
+    {when} you spent <strong><Money value={data.dayToDay} /></strong> on day-to-day things{vs}.
+    {data.typical && data.typical.dayToDay > 0 && <> A usual week is <Money value={data.typical.dayToDay} />{partWeek ? ' in all' : ''}.</>}
+    {data.fixed > 0 && <> Bills and other fixed costs came to <Money value={data.fixed} />.</>}
+  </>;
+}
+
+/** Categories this week, biggest first, with the change; click one for its transactions. */
+function WeekCategories({ data, range }: { data: WeekData; range: Range }) {
+  const list = data.categories.filter((c) => c.total > 0);
+  const { ref, size } = useFitRows(list.length, 10);
+  const { rows, pager } = usePaged(list, size, `${data.from}|${list.length}`);
+  return (
+    <div className="fit-fill" ref={ref}>
+      <ul className="place-list">
+        {rows.map((c) => {
+          const tone = c.fixed || c.previous === 0 || Math.abs(c.change) < Math.max(100, c.previous * 0.05) ? 'muted' : c.change > 0 ? 'tone-bad' : 'tone-good';
+          const change = c.previous === 0 ? 'new' : Math.abs(c.change) < Math.max(100, c.previous * 0.05) ? 'same' : `${c.change > 0 ? '+' : '−'}${money(Math.abs(c.change), { whole: true })}`;
+          return (
+            <li key={c.categoryId ?? 'none'} data-fit-row>
+              <button onClick={() => txLink(range, c.categoryId ? { categoryId: c.categoryId } : { uncategorised: 1 })}>
+                <CatGlyph icon={c.icon} />
+                <span className="grow"><strong className="ellipsis" title={c.name}>{c.name}</strong>{c.fixed && <span className="muted small">Fixed cost</span>}</span>
+                <span className="num"><strong><Money value={c.total} /></strong><div className={`small ${tone}`}>{change}</div></span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
       {pager}
     </div>
   );
