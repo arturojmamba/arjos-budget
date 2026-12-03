@@ -90,7 +90,7 @@ export type OccurrenceStatus = 'paid' | 'skipped' | 'upcoming' | 'due' | 'overdu
 
 export interface Recurring {
   id: number; name: string; type: RecurringType; amount: number; variable: boolean; frequency: Frequency; startDate: string;
-  schedule: 'fixed' | 'last_working_day'; endDate: string | null; contractEnd: string | null; contractDays: number | null; accountId: number; accountName: string;
+  schedule: 'fixed' | 'last_working_day'; endDate: string | null; contractEnd: string | null; contractDays: number | null; toCancel: boolean; accountId: number; accountName: string;
   transferAccountId: number | null; transferAccountName: string | null; isDebt: boolean; categoryId: number | null; categoryName: string | null;
   categoryColour: string | null; categoryIcon: string | null; matchPattern: string | null; notes: string | null; active: boolean;
   monthly: number; next: { dueDate: string; status: OccurrenceStatus; expected: number } | null;

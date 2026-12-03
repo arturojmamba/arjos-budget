@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { api, qs, type Occurrence, type Plan, type Recurring, type Suggestion } from '../api.ts';
 import { amountsHidden as amountsHiddenNow } from '../format.ts';
 import { FREQUENCY_LABELS, privateLabel, addMonths, dayMonth, money, monthLabel, pct, relativeDay, shortDate } from '../format.ts';
-import { Badge, Bubble, Card, Empty, Modal, Money, Stat, useApp, useData, useFitRows, usePaged, usePageAdd, clickableRow, LoadError } from '../components/ui.tsx';
+import { Badge, Bubble, Card, Empty, Modal, Money, Stat, useApp, useData, useFitRows, usePaged, usePageAdd, clickableRow, LoadError, useConfirm } from '../components/ui.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { SERIES } from '../series.ts';
 import { RecurringForm, type RecurringDraft } from '../components/RecurringForm.tsx';
@@ -23,6 +23,7 @@ export function Bills() {
   const [editing, setEditing] = useState<{ item?: Recurring; draft?: RecurringDraft } | null>(null);
   usePageAdd('Add bill', () => setEditing({}));
   const [paying, setPaying] = useState<Occurrence | null>(null);
+  const [reviewing, setReviewing] = useState(false);
 
   const loadError = itemsError ?? monthError ?? planError;
   if (loadError && (!items || !monthItems || !plan)) return (
@@ -122,7 +123,10 @@ export function Bills() {
             g.type === 'income'
               ? <span className="row gap"><span className="muted small">{money(total)} a month regular pay</span>
                   <button className="btn btn-sm" onClick={() => setEditing({ draft: { type: 'income', oneOff: true, name: 'Bonus', categoryId: categories.find((c) => c.name === 'Bonuses')?.id ?? null } })}><Icon name="plus" size={14} /> Expected bonus</button></span>
-              : <span className="muted small">{money(total)} a month{anyShared ? ' (your share)' : ''}</span>}>
+              : g.type === 'subscription' && list.some((i) => i.active)
+                ? <span className="row gap"><span className="muted small">{money(total)} a month{anyShared ? ' (your share)' : ''}</span>
+                    <button className="btn btn-sm" onClick={() => setReviewing(true)}>Review</button></span>
+                : <span className="muted small">{money(total)} a month{anyShared ? ' (your share)' : ''}</span>}>
             <table className="rec-table">
               <thead><tr><th>Name</th><th>How often</th><th className="num">Amount</th>{list.some((x) => x.frequency !== 'monthly' && !x.oneOff) && <th className="num">Per month</th>}<th>Next due</th><th>Account</th></tr></thead>
               <tbody>
@@ -134,6 +138,7 @@ export function Bills() {
                         <span>{i.name}
                           {i.lastChange && i.lastChange.to > i.lastChange.from && <Badge tone="warn">↑ {money(i.lastChange.to - i.lastChange.from)}</Badge>}
                           {!i.active && <Badge>Cancelled</Badge>}
+                          {i.active && i.toCancel && <Badge tone="warn">To cancel</Badge>}
                           {i.active && i.contractEnd && i.contractDays == null && i.contractEnd > meta.today && <span className="tag">Contract to {shortDate(i.contractEnd)}</span>}
                           {i.variable && <span className="tag">Varies</span>}
                           {i.oneOff && <span className="tag">One-off</span>}
@@ -163,6 +168,7 @@ export function Bills() {
 
       {editing && <RecurringForm item={editing.item} draft={editing.draft} onClose={() => setEditing(null)} />}
       {paying && <PaymentModal o={paying} onClose={() => setPaying(null)} />}
+      {reviewing && <SubscriptionReview items={items.filter((i) => i.type === 'subscription' && i.active && !i.oneOff)} onClose={() => setReviewing(false)} />}
     </div>
   );
 }
@@ -339,6 +345,81 @@ function Untracked({ suggestions, onEdit }: { suggestions: Suggestion[]; onEdit:
       </ul>
       {pager}
     </Card>
+  );
+}
+
+const PER_YEAR: Record<string, number> = { weekly: 52, fortnightly: 26, four_weekly: 13, monthly: 12, quarterly: 4, annually: 1 };
+const PERIOD_DAYS: Record<string, number> = { weekly: 7, fortnightly: 14, four_weekly: 28, monthly: 31, quarterly: 92, annually: 366 };
+
+/**
+ * Every subscription on one screen: what it costs a year, when it was last charged, whether the price
+ * went up, and a tick for the ones to cancel. Ticks are saved, so the list is there when you get round
+ * to cancelling; "Mark cancelled" then stops them here (their history is kept).
+ */
+function SubscriptionReview({ items, onClose }: { items: Recurring[]; onClose: () => void }) {
+  const { meta, refresh, toast } = useApp();
+  const [confirm, confirmNode] = useConfirm();
+  const [ticked, setTicked] = useState(() => new Set(items.filter((i) => i.toCancel).map((i) => i.id)));
+  const perYear = (i: Recurring) => i.yourShare * PER_YEAR[i.frequency];
+  const rows = [...items].sort((a, b) => perYear(b) - perYear(a));
+  const total = rows.reduce((t, i) => t + perYear(i), 0);
+  const chosen = rows.filter((i) => ticked.has(i.id));
+  const saving = chosen.reduce((t, i) => t + perYear(i), 0);
+  const yearAgo = addDaysIso(meta.today, -365);
+
+  async function toggle(i: Recurring) {
+    const on = !ticked.has(i.id);
+    setTicked((prev) => { const next = new Set(prev); if (on) next.add(i.id); else next.delete(i.id); return next; });
+    try { await api.put(`/api/recurring/${i.id}/review`, { toCancel: on }); refresh(); }
+    catch (e) { toast((e as Error).message); setTicked((prev) => { const next = new Set(prev); if (on) next.delete(i.id); else next.add(i.id); return next; }); }
+  }
+
+  async function markCancelled() {
+    const names = chosen.map((i) => i.name);
+    const ok = await confirm(`Only do this once you've cancelled ${names.length === 1 ? names[0] : 'them'} with the company. ${names.length === 1 ? 'It stops' : 'They stop'} showing as due; past payments are kept.`, { label: `Mark ${chosen.length} cancelled` });
+    if (!ok) return;
+    try {
+      for (const i of chosen) await api.put(`/api/recurring/${i.id}/review`, { cancelled: true });
+      toast(`${names.length === 1 ? names[0] : `${names.length} subscriptions`} marked cancelled`);
+      refresh();
+      onClose();
+    } catch (e) { toast((e as Error).message); refresh(); }
+  }
+
+  return (
+    <Modal title="Review subscriptions" wide onClose={onClose}
+      footer={<>
+        <span className="muted small">{chosen.length ? `${chosen.length} ticked: ${money(saving)} a year back` : 'Tick the ones you want to cancel'}</span>
+        <span className="spacer" />
+        <button className="btn" onClick={onClose}>Close</button>
+        <button className="btn btn-primary" disabled={!chosen.length} onClick={markCancelled}>Mark cancelled</button>
+      </>}>
+      <p className="muted">{rows.length === 1 ? 'One subscription costs' : `${rows.length} subscriptions cost`} <strong>{money(total)}</strong> a year{rows.some((i) => i.sharedBack > 0) ? ' (your share)' : ''}.</p>
+      <table className="rec-table sub-review">
+        <thead><tr><th>Cancel?</th><th>Name</th><th className="num">Per year</th><th>Last charged</th><th>Price in the last year</th></tr></thead>
+        <tbody>
+          {rows.map((i) => {
+            const last = i.history.find((h) => h.status === 'paid');
+            const lastDate = last ? last.paidDate ?? last.dueDate : null;
+            const quiet = lastDate != null && addDaysIso(lastDate, PERIOD_DAYS[i.frequency] * 2) < meta.today;
+            const rises = i.priceChanges.filter((c) => c.date >= yearAgo);
+            const change = rises.reduce((t, c) => t + c.to - c.from, 0);
+            return (
+              <tr key={i.id}>
+                <td><input type="checkbox" checked={ticked.has(i.id)} onChange={() => toggle(i)} aria-label={`Cancel ${i.name}`} /></td>
+                <td>{i.name} <span className="muted small">{money(i.yourShare)} {FREQUENCY_LABELS[i.frequency].toLowerCase()}</span></td>
+                <td className="num">{money(perYear(i))}</td>
+                <td>{lastDate ? <>{shortDate(lastDate)}{quiet && <span className="tone-warn small"> · nothing since: cancelled already?</span>}</> : <span className="muted">No payment matched yet</span>}</td>
+                <td>{change > 0 ? <span className="tone-warn">Up {money(change)} since {shortDate(rises[0].date)}</span>
+                  : change < 0 ? <span className="tone-good">Down {money(-change)}</span>
+                  : <span className="muted">No change</span>}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {confirmNode}
+    </Modal>
   );
 }
 

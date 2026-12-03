@@ -4,7 +4,7 @@ import { testDb } from './fixtures.ts';
 import { monthPlan } from '../server/plan.ts';
 import { createTransaction, simpleToPostings, deleteTransaction } from '../server/ledger.ts';
 import { lastWorkingDay, bankHolidays, isWorkingDay } from '../server/calendar.ts';
-import { createRecurring, dueDates, monthlyEquivalent, listRecurring, setPayment, suggestRecurring, dismissSuggestion, autoMatch, occurrences } from '../server/recurring.ts';
+import { createRecurring, reviewRecurring, dueDates, monthlyEquivalent, listRecurring, setPayment, suggestRecurring, dismissSuggestion, autoMatch, occurrences } from '../server/recurring.ts';
 import { addDays, todayIso, monthOf } from '../server/dates.ts';
 
 function setup() {
@@ -214,4 +214,20 @@ test('an untracked salary month is income, not "above usual pay"', () => {
   const p = monthPlan(db, '2026-11');
   assert.equal(p.incomeExpected, 255000);
   assert.equal(p.incomeExtra, 0);
+});
+
+test('subscription review: a tick to cancel is saved, and marking it cancelled stops it', () => {
+  const { db } = setup();
+  const acc = (db.prepare("SELECT id FROM accounts WHERE name = 'Northbank Current'").get() as { id: number }).id;
+  const id = createRecurring(db, { name: 'Streamix', type: 'subscription', amount: 1099, frequency: 'monthly', startDate: '2026-01-07', accountId: acc });
+  const row = () => listRecurring(db).find((r) => r.id === id)!;
+  assert.equal(row().toCancel, false);
+  reviewRecurring(db, id, { toCancel: true });
+  assert.equal(row().toCancel, true);
+  assert.equal(row().active, true);
+  reviewRecurring(db, id, { cancelled: true });
+  assert.equal(row().active, false);
+  assert.equal(row().toCancel, false);
+  assert.throws(() => reviewRecurring(db, id, {}), /Nothing to change/);
+  assert.throws(() => reviewRecurring(db, 9999, { toCancel: true }), /Not found/);
 });

@@ -26,7 +26,7 @@ import { previewImport, commitImport, undoImport, listImports, listSkipped, rest
 import { PRESETS } from './importers/presets.ts';
 import { monthOf, todayIso, addDays, daysInMonth } from './dates.ts';
 import {
-  createRecurring, updateRecurring, deleteRecurring, listRecurring, occurrences, setPayment, suggestRecurring, dismissSuggestion, autoMatch, FREQUENCIES,
+  createRecurring, updateRecurring, reviewRecurring, deleteRecurring, listRecurring, occurrences, setPayment, suggestRecurring, dismissSuggestion, autoMatch, FREQUENCIES,
 } from './recurring.ts';
 import { listBudgets, createBudget, updateBudget, deleteBudget, reorderBudgets, suggestBudgets, budgetCategoryIds, budgetAccount, budgetGuide, updateGuide } from './budgets.ts';
 import { listDebts, debtPlan, saveDebtPlan, saveDebt, createDebt, deleteDebtDetails, linkCandidates, linkToDebt, reviewRepayments, debtTimeline, archiveDebt, addRepaymentToBills, DEBT_TYPES, allLateArrivals, recordOutsideRepayment, updateOutsideRepayment } from './debts.ts';
@@ -322,6 +322,7 @@ route('POST', '/api/import/commit', ({ db, body }) => {
 route('GET', '/api/recurring', ({ db }) => { autoMatch(db); return listRecurring(db); });
 route('POST', '/api/recurring', ({ db, body }) => ({ id: createRecurring(db, body) }));
 route('PUT', '/api/recurring/:id', ({ db, params, body }) => { updateRecurring(db, id(params), body); return { ok: true }; });
+route('PUT', '/api/recurring/:id/review', ({ db, params, body }) => { reviewRecurring(db, id(params), body ?? {}); return { ok: true }; });
 route('DELETE', '/api/recurring/:id', ({ db, params }) => { deleteRecurring(db, id(params)); return { ok: true }; });
 route('POST', '/api/recurring/:id/payment', ({ db, params, body }) => { setPayment(db, id(params), body); return { ok: true }; });
 route('PUT', '/api/recurring/:id/shares', ({ db, params, body }) => saveShares(db, id(params), body?.shares ?? [], { applyToPast: body?.applyToPast === true }));

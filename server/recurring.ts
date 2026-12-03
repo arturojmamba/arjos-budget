@@ -39,6 +39,7 @@ export interface RecurringRow {
   schedule: 'fixed' | 'last_working_day';
   end_date: string | null;
   contract_end: string | null;
+  to_cancel: number;
   account_id: number;
   category_id: number | null;
   transfer_account_id: number | null;
@@ -197,6 +198,15 @@ export function updateRecurring(db: DB, id: number, i: RecurringInput) {
     }
   });
   autoMatch(db, id);
+}
+
+/** The subscriptions review: tick one to cancel, or mark it cancelled (stops it; history is kept). */
+export function reviewRecurring(db: DB, id: number, body: { toCancel?: unknown; cancelled?: unknown }) {
+  const r = db.prepare('SELECT type FROM recurring WHERE id = ?').get(id) as { type: string } | undefined;
+  if (!r) throw new ValidationError('Not found');
+  if (body.cancelled === true) db.prepare('UPDATE recurring SET active = 0, to_cancel = 0 WHERE id = ?').run(id);
+  else if (typeof body.toCancel === 'boolean') db.prepare('UPDATE recurring SET to_cancel = ? WHERE id = ?').run(body.toCancel ? 1 : 0, id);
+  else throw new ValidationError('Nothing to change');
 }
 
 export function deleteRecurring(db: DB, id: number) {
@@ -554,6 +564,7 @@ export function listRecurring(db: DB) {
       contractEnd: r.contract_end,
       /** Days until the contract ends, while it's within the reminder window (see contractsEnding). */
       contractDays: endingIds.get(r.id) ?? null,
+      toCancel: !!r.to_cancel,
       accountId: r.account_id,
       accountName: r.account_name,
       transferAccountId: r.transfer_account_id,

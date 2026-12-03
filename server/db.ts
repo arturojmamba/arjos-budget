@@ -535,6 +535,10 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE recurring ADD COLUMN contract_end TEXT;
   `,
+  // v20 — Subscriptions you've ticked to cancel in the review, until you mark them cancelled.
+  `
+  ALTER TABLE recurring ADD COLUMN to_cancel INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export function openDb(file: string): DB {
