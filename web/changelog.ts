@@ -3,6 +3,18 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.10",
+    "date": "2026-12-03",
+    "changes": [
+      "Free to spend no longer goes up when someone sharing a bill pays you back: the bill was already planned at your share",
+      "Transactions: a month shows what counts towards it, so its totals match Overview, Reports and Plan. Pay that lands a few days early, a pay-back that arrives after the month and a transfer counted when the money left sit in the month they count in",
+      "Bills and Overview: everyday spending shows how much of it was interest and fees",
+      "Interest & Fees can be renamed without anything losing track of it",
+      "Budgets: the 50/30/20 split counts savings the same way as everywhere else, Interest & Fees is never suggested as a budget, and it's no longer listed as spending no budget covers",
+      "Goals and Budgets: the emergency fund and the 50/30/20 needs use the same essentials: fixed costs, groceries, transport and education"
+    ]
+  },
+  {
     "version": "1.21.9",
     "date": "2026-12-03",
     "changes": [
