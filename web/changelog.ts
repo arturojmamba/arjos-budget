@@ -3,6 +3,19 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.9",
+    "date": "2026-12-03",
+    "changes": [
+      "Shared bills work like Split with people: each time the bill is paid, the people sharing it owe their part, and their payment counts in the month the bill was paid, even if it arrives later",
+      "Shared bills: a payment that arrives before the bill is linked once the bill is paid, unpaid months show in Owed to you with Forget it, and Not a pay-back undoes a link",
+      "Editing a pay-back keeps its category and month tied to what it pays back, and an amount above what's still owed is refused",
+      "Undo on an import now also takes back the links, card moves and transfers it made",
+      "A payment turned into a transfer counts in the month the money left, the same everywhere",
+      "Recategorising in bulk, deleting a category and fixing a doubled card payment now take linked pay-backs with them",
+      "Every new transaction can tick off the bill it pays, however it was added"
+    ]
+  },
+  {
     "version": "1.21.8",
     "date": "2026-12-03",
     "changes": [
