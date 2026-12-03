@@ -26,6 +26,7 @@
 import type { DB } from './db.ts';
 import { addDays, addMonths, daysBetween, daysInMonth, monthOf, todayIso } from './dates.ts';
 import { occurrences, unlinkedBillSpending } from './recurring.ts';
+import { everydaySpending } from './monthfigures.ts';
 
 /** A bill this many days late is treated as still to pay (as on Bills & income). */
 const GRACE_DAYS = 5;
@@ -663,7 +664,7 @@ export function loadContext(db: DB, today = todayIso(), months = 60): Context {
   for (const m of recent) {
     if (seen.length === 3) break;
     // Leave out bills that weren't linked yet (set up later), so they aren't counted twice.
-    const e = plan(db, m, today).spending.everyday - unlinkedBillSpending(db, m);
+    const e = everydaySpending(db, m) - unlinkedBillSpending(db, m);
     if (e <= 0) continue;
     seen.push(e);
     for (const r of db.prepare(
@@ -681,7 +682,7 @@ export function loadContext(db: DB, today = todayIso(), months = 60): Context {
   if (!seen.length) missing.push({ what: 'No day-to-day spending history yet', fix: 'Import a few months of statements, or enter your typical monthly spending below.' });
   else if (seen.length < 3) missing.push({ what: `Day-to-day spending is based on only ${seen.length} month${seen.length === 1 ? '' : 's'}`, fix: 'Import more history for a steadier average, or enter your own figure below.' });
   const now = plan(db, monthOf(today), today);
-  const spentThisMonth = now.spending.everyday;
+  const spentThisMonth = everydaySpending(db, monthOf(today));
   const cardSet = new Set(accounts.filter((a) => a.type === 'credit_card').map((a) => a.id));
   const thisMonth = {
     income: now.income.planned, bills: now.bills.planned, saving: Math.max(now.savings.planned, now.savings.saved),

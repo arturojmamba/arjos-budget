@@ -13,6 +13,7 @@
  * withdrawals) less what was set aside for shares; for a share goal, what was
  * set aside. Market growth and interest never count as money added.
  */
+import { ESSENTIALS_SQL } from './monthfigures.ts';
 import { type DB, tx } from './db.ts';
 import { ValidationError, assertPence } from './money.ts';
 import { addMonths, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
@@ -74,13 +75,13 @@ function setAsideBy(db: DB, goalId: number, date: string): number {
   return (db.prepare('SELECT IFNULL(SUM(amount), 0) AS n FROM goal_moves WHERE goal_id = ? AND date <= ?').get(goalId, date) as { n: number }).n;
 }
 
-/** Essential spending a month (fixed costs, groceries, transport), averaged over the last 3 full months. */
+/** Essentials a month (GLOSSARY.md), averaged over the last 3 full months with spending. */
 export function essentialsPerMonth(db: DB, today = todayIso()): number {
   const months = [1, 2, 3].map((n) => addMonths(monthOf(today), -n));
   const r = db.prepare(
     `SELECT t.period AS m, SUM(-p.amount) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id
      JOIN categories c ON c.id = p.category_id JOIN categories top ON top.id = IFNULL(c.parent_id, c.id)
-     WHERE t.kind = 'expense' AND t.period IN (?, ?, ?) AND (top.is_fixed = 1 OR top.name IN ('Groceries', 'Transport'))
+     WHERE t.kind = 'expense' AND t.period IN (?, ?, ?) AND ${ESSENTIALS_SQL}
      GROUP BY t.period`,
   ).all(...months) as { m: string; n: number }[];
   const withData = r.filter((x) => x.n > 0);

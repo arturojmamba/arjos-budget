@@ -66,3 +66,50 @@ export function figures(db: DB, span: Span): MonthFigures {
   const saved = (db.prepare(`SELECT IFNULL(SUM(${SAVED_SQL}), 0) AS n FROM transactions t WHERE t.kind = 'transfer' AND ${w.sql}`).get(...w.params) as { n: number }).n;
   return { income: x.income, spending: x.spending, saved, net: x.income - x.spending, savingsRate: x.income > 0 ? saved / x.income : null };
 }
+
+/**
+ * What the bills and subscriptions you've set up took in a month: the payments matched to them, less
+ * what people sharing them paid you back (a shared bill is planned at your share).
+ */
+export function billSpending(db: DB, month: string): number {
+  const paid = (db.prepare(
+    `SELECT IFNULL(SUM(-p.amount), 0) AS n FROM recurring_payments rp
+     JOIN recurring r ON r.id = rp.recurring_id
+     JOIN transactions t ON t.id = rp.transaction_id
+     JOIN postings p ON p.transaction_id = t.id
+     WHERE r.type IN ('bill','subscription') AND t.kind = 'expense' AND t.period = ?`,
+  ).get(month) as { n: number }).n;
+  const sharedBack = (db.prepare(
+    `SELECT IFNULL(SUM(p.amount), 0) AS n FROM owed_payments op
+     JOIN owed o ON o.id = op.owed_id AND o.recurring_share_id IS NOT NULL
+     JOIN transactions t ON t.id = op.transaction_id JOIN postings p ON p.transaction_id = t.id
+     WHERE t.kind = 'expense' AND t.period = ?
+       AND EXISTS (SELECT 1 FROM recurring_payments rp JOIN recurring r ON r.id = rp.recurring_id
+                   WHERE rp.transaction_id = o.transaction_id AND r.type IN ('bill','subscription'))`,
+  ).get(month) as { n: number }).n;
+  return paid - sharedBack;
+}
+
+/**
+ * Everyday spending: spending that isn't on a bill or subscription you've set up (GLOSSARY.md). What
+ * people sharing a bill pay you back belongs to the bill, not here. Plan, Free to spend and Can I afford
+ * it? use it.
+ */
+export function everydaySpending(db: DB, month: string): number {
+  return figures(db, month).spending - billSpending(db, month);
+}
+
+/**
+ * Budgeted categories: every spending category except fixed ones (planned on Bills) and Interest & Fees.
+ * As SQL on alias `top` (the top-level category, NULL when uncategorised), or for one category.
+ */
+export const BUDGETED_SQL = `(IFNULL(top.is_fixed, 0) = 0 AND IFNULL(top.name, '') != 'Interest & Fees')`;
+export const isBudgeted = (c: { is_fixed: number | boolean | null; name: string | null }) => !c.is_fixed && c.name !== 'Interest & Fees';
+
+/**
+ * Essentials: what you'd still pay in a lean month: fixed categories plus groceries, transport and
+ * education. The emergency fund is sized on them, and they're the "needs" of a 50/30/20 split.
+ */
+const ESSENTIAL_NAMES = ['Groceries', 'Transport', 'Education'];
+export const ESSENTIALS_SQL = `(top.is_fixed = 1 OR top.name IN (${ESSENTIAL_NAMES.map((n) => `'${n}'`).join(', ')}))`;
+export const isEssential = (c: { is_fixed: number | boolean | null; name: string | null }) => !!c.is_fixed || (c.name != null && ESSENTIAL_NAMES.includes(c.name));

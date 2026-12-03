@@ -95,3 +95,33 @@ test('month figures: every screen gives the same November', () => {
   const all = listTransactions(db, {}).items.map((x) => x.period);
   assert.deepEqual(all, [...all].sort().reverse());
 });
+
+test('month figures: everyday spending, budgeted categories and Essentials each have one meaning', async () => {
+  const { everydaySpending, billSpending } = await import('../server/monthfigures.ts');
+  const { createRecurring } = await import('../server/recurring.ts');
+  const { essentialsPerMonth } = await import('../server/goals.ts');
+  const { listBudgets } = await import('../server/budgets.ts');
+  const { todayIso, addMonths, monthOf } = await import('../server/dates.ts');
+  const db = testDb();
+  const acc = (db.prepare("SELECT id FROM accounts WHERE name = 'Northbank Current'").get() as { id: number }).id;
+  const cat = (n: string) => (db.prepare("SELECT id FROM categories WHERE name = ? AND kind = 'expense'").get(n) as { id: number }).id;
+  const last = addMonths(monthOf(todayIso()), -1);
+  const spend = (day: string, amount: number, category: string, description = category) =>
+    createTransaction(db, simpleToPostings({ kind: 'expense', date: `${last}-${day}`, description, accountId: acc, amount, categoryId: cat(category) }));
+  createRecurring(db, { name: 'Brightwatt', matchPattern: 'brightwatt', type: 'bill', amount: 8600, variable: true, frequency: 'monthly', startDate: `${last}-05`, accountId: acc, categoryId: cat('Bills & Utilities') });
+  spend('05', 8600, 'Bills & Utilities', 'BRIGHTWATT');
+  spend('06', 4000, 'Groceries');
+  spend('07', 2500, 'Education');
+  spend('08', 1500, 'Eating Out');
+  spend('09', 700, 'Interest & Fees');
+  // Everyday spending: everything but the bill, interest included.
+  assert.equal(billSpending(db, last), 8600);
+  assert.equal(everydaySpending(db, last), 4000 + 2500 + 1500 + 700);
+  // Essentials: fixed categories, groceries, transport and education (the emergency fund and 50/30/20 needs).
+  const fixed = (db.prepare("SELECT is_fixed FROM categories WHERE name = 'Bills & Utilities'").get() as { is_fixed: number }).is_fixed;
+  assert.equal(essentialsPerMonth(db), (fixed ? 8600 : 0) + 4000 + 2500);
+  // Budgeted categories leave out fixed ones and Interest & Fees: neither shows as spending no budget covers.
+  const loose = listBudgets(db, last).summary.unbudgetedCategories.map((u: { name: string }) => u.name);
+  assert.ok(loose.includes('Eating Out'));
+  assert.ok(!loose.includes('Interest & Fees'));
+});

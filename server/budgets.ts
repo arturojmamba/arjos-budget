@@ -13,6 +13,7 @@
  *   account (e.g. Trading 212 or the emergency fund). Progress is transfers in
  *   minus transfers out; market growth and interest don't count.
  */
+import { BUDGETED_SQL, isBudgeted, isEssential } from './monthfigures.ts';
 import { type DB, tx } from './db.ts';
 import { ValidationError, assertPence, perMonth } from './money.ts';
 import { addDays, addMonths, daysBetween, daysInMonth, monthOf, todayIso } from './dates.ts';
@@ -225,14 +226,14 @@ export function listBudgets(db: DB, month: string, today = todayIso()) {
     ).get(...counted, month) as { n: number }).n;
   }
 
-  // Day-to-day spending this month that no budget covers. Fixed costs (rent, bills,
-  // subscriptions) are left out: they're planned on the Bills page.
+  // Spending this month in budgeted categories that no budget covers. Fixed costs (rent, bills,
+  // subscriptions) are planned on the Bills page, and interest and fees aren't budgeted.
   const covered = new Set(rows.filter((b) => b.kind !== 'saving').flatMap((b) => categoryIds(db, b.id)));
   const unbudgeted = (db.prepare(
     `SELECT IFNULL(top.id, 0) AS id, IFNULL(top.name, 'Uncategorised') AS name, IFNULL(top.colour, '#94a3b8') AS colour, p.category_id AS cid, SUM(-p.amount) AS n
      FROM postings p JOIN transactions t ON t.id = p.transaction_id
      LEFT JOIN categories c ON c.id = p.category_id LEFT JOIN categories top ON top.id = IFNULL(c.parent_id, c.id)
-     WHERE t.kind = 'expense' AND t.period = ? AND IFNULL(top.is_fixed, 0) = 0 GROUP BY p.category_id`,
+     WHERE t.kind = 'expense' AND t.period = ? AND ${BUDGETED_SQL} GROUP BY p.category_id`,
   ).all(month) as { id: number; name: string; colour: string; cid: number | null; n: number }[])
     .filter((r) => r.cid === null || !covered.has(r.cid));
   const byTop = new Map<number, { id: number; name: string; colour: string; amount: number }>();
@@ -453,7 +454,6 @@ export const DEFAULT_GUIDE: Record<string, number> = {
   Subscriptions: 200,
 };
 /** Day-to-day categories treated as needs in the 50/30/20 view (fixed costs always are). */
-const NEED_NAMES = new Set(['Groceries', 'Transport', 'Education']);
 export const DEFAULT_SPLIT = { needs: 5000, wants: 3000, savings: 2000 };
 
 export interface TakeHome { amount: number | null; source: 'manual' | 'salary' | 'average' | 'none'; derived: number | null; derivedSource: 'salary' | 'average' | 'none' }
@@ -535,12 +535,12 @@ export function budgetGuide(db: DB, month: string, today = todayIso()) {
      JOIN categories c ON c.id = p.category_id WHERE t.kind = 'expense' AND t.period IN (?, ?, ?) GROUP BY IFNULL(c.parent_id, c.id)`,
   ).all(...months) as { id: number; n: number }[]).map((r) => [r.id, Math.round(r.n / 3)]));
 
-  const categories = cats.filter((c) => !c.is_fixed && c.name !== 'Interest & Fees').map((c) => {
+  const categories = cats.filter(isBudgeted).map((c) => {
     const percent = c.id in custom ? custom[c.id] : DEFAULT_GUIDE[c.name] ?? null;
     const b = budgets.find((x) => x.category_id === c.id);
     return {
       categoryId: c.id, name: c.name, colour: c.colour, icon: c.icon,
-      group: NEED_NAMES.has(c.name) ? 'needs' : 'wants',
+      group: isEssential(c) ? 'needs' : 'wants',
       percent, custom: c.id in custom,
       amount: percent != null && pay.amount ? Math.round((pay.amount * percent) / 10000) : null,
       average: avg.get(c.id) ?? 0,
@@ -548,7 +548,7 @@ export function budgetGuide(db: DB, month: string, today = todayIso()) {
     };
   });
 
-  // 50/30/20 for the month: needs = fixed costs + essential day-to-day; wants = everything else;
+  // 50/30/20 for the month: needs = Essentials; wants = everything else;
   // savings = money moved into savings, pots and investments.
   const spend = db.prepare(
     `SELECT top.name AS name, top.is_fixed AS fixed, SUM(-p.amount) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id
@@ -556,7 +556,7 @@ export function budgetGuide(db: DB, month: string, today = todayIso()) {
      WHERE t.kind = 'expense' AND t.period = ? GROUP BY top.id`,
   ).all(month) as { name: string | null; fixed: number | null; n: number }[];
   let needs = 0, wants = 0;
-  for (const r of spend) (r.fixed || (r.name && NEED_NAMES.has(r.name)) ? (needs += r.n) : (wants += r.n));
+  for (const r of spend) (isEssential({ is_fixed: r.fixed, name: r.name }) ? (needs += r.n) : (wants += r.n));
   const saved = (db.prepare(
     `SELECT IFNULL(SUM(pin.amount), 0) AS n FROM transactions t
      JOIN postings pin ON pin.transaction_id = t.id AND pin.amount > 0 JOIN accounts a ON a.id = pin.account_id AND a.type IN ('savings','pot','investment')

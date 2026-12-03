@@ -19,7 +19,7 @@ A shared bill's pay-backs were counted twice in Free to spend (fixed on its own 
 - **One month-figures module.** It owns, for a month or a range: spending, income, Saved, everyday spending, interest and fees, and their breakdowns by category. Plan, Reports, Budgets, Insights, Overview, Can I afford it? and Transactions ask it instead of writing their own SQL.
 - **A month is the month a transaction counts towards, everywhere.** That includes Transactions: its month view lists, and totals, what counts in that month. A row whose date is in another month shows a "counts in December" note. A custom date range that isn't whole months still goes by date.
 - **Everyday spending has one meaning:** spending that isn't on a bill you've set up, with a shared bill's pay-backs counted with the bill. Plan, Free to spend and Can I afford it? use it.
-- **Other questions get their own names, defined in the same module.** Budgets' set (spending outside fixed categories and Interest & Fees) is *budgeted categories*. The emergency fund's (fixed categories plus Groceries and Transport) is *Essentials*.
+- **Other questions get their own names, defined in the same module.** Budgets' set (spending outside fixed categories and Interest & Fees) is *budgeted categories*. The emergency fund's (fixed categories plus Groceries and Transport) and the 50/30/20 split's "needs" (the same plus Education) become one set, *Essentials*, with Education.
 - **Interest and fees stay in everyday spending but are given on their own line.** They still reduce Free to spend. The Interest & Fees category is found by a fixed role, not its name, so renaming it breaks nothing.
 - **Saved has one definition:** money from an everyday account into savings, less money back out. Moving between savings accounts is neither. A month's Saved goes by the month it counts in; Plan's "has this saving arrived?" check keeps its date window but uses the same rule.
 
@@ -27,7 +27,7 @@ A shared bill's pay-backs were counted twice in Free to spend (fixed on its own 
 
 1. The month-figures module with spending, income and Saved; `monthTotals`, `reports.totals` and `savedIn` become it. A test that Overview, Reports, Plan, Payday and Transactions (filtered by the month it counts towards) give the same figures for one fixture month. (Done: `server/monthfigures.ts`, `tests/month-figures.test.ts`.)
 2. Transactions' month goes by the month a transaction counts towards, with the "counts in" note. The agreement test covers Transactions. (Done.)
-3. Everyday spending, budgeted categories and Essentials move into the module; Plan, Can I afford it?, Budgets and Goals use them.
+3. Everyday spending, budgeted categories and Essentials move into the module; Plan, Can I afford it?, Budgets and Goals use them. (Done.)
 4. Interest & Fees by role (a migration marks the category), and its own line in the month's figures.
 5. The rest of the screens' own spending SQL (Insights, Budgets' history, Reports' breakdowns) moves onto the module.
 

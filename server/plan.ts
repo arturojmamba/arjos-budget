@@ -15,7 +15,7 @@
 import { type DB } from './db.ts';
 import { addDays, addMonths, daysInMonth, todayIso } from './dates.ts';
 import { occurrences, monthlyEquivalent, type Occurrence, type RecurringType, type Frequency } from './recurring.ts';
-import { figures, SAVINGS_TYPES } from './monthfigures.ts';
+import { figures, everydaySpending, SAVINGS_TYPES } from './monthfigures.ts';
 
 const SAV = SAVINGS_TYPES.map((t) => `'${t}'`).join(',');
 import { isLiability } from './ledger.ts';
@@ -128,7 +128,7 @@ export function plan(db: DB, month: string, today = todayIso()) {
   }
   const savings = series(savingItems);
   // What you actually saved this month, the same figure as Transactions and Reports (new money in, less any taken back out).
-  const { saved, spending, income: actualIncome } = figures(db, month);
+  const { saved, income: actualIncome } = figures(db, month);
 
   // Income: expected pay plus anything unplanned that arrived.
   const incomeExpected = income.reduce((n, o) => n + gross(o), 0);
@@ -143,24 +143,8 @@ export function plan(db: DB, month: string, today = todayIso()) {
        AND NOT EXISTS (SELECT 1 FROM recurring_payments rp WHERE rp.transaction_id = t.id)`,
   ).get(month) as { n: number }).n;
 
-  // Everyday spending: what you spent that wasn't a planned bill. A shared bill is planned at your
-  // share, so what the people sharing it pay you back belongs to the bill too, not to everyday spending.
-  const billSpending = (db.prepare(
-    `SELECT IFNULL(SUM(-p.amount), 0) AS n FROM recurring_payments rp
-     JOIN recurring r ON r.id = rp.recurring_id
-     JOIN transactions t ON t.id = rp.transaction_id
-     JOIN postings p ON p.transaction_id = t.id
-     WHERE r.type IN ('bill','subscription') AND t.kind = 'expense' AND t.period = ?`,
-  ).get(month) as { n: number }).n;
-  const sharedBack = (db.prepare(
-    `SELECT IFNULL(SUM(p.amount), 0) AS n FROM owed_payments op
-     JOIN owed o ON o.id = op.owed_id AND o.recurring_share_id IS NOT NULL
-     JOIN transactions t ON t.id = op.transaction_id JOIN postings p ON p.transaction_id = t.id
-     WHERE t.kind = 'expense' AND t.period = ?
-       AND EXISTS (SELECT 1 FROM recurring_payments rp JOIN recurring r ON r.id = rp.recurring_id
-                   WHERE rp.transaction_id = o.transaction_id AND r.type IN ('bill','subscription'))`,
-  ).get(month) as { n: number }).n;
-  const everyday = spending - (billSpending - sharedBack);
+  // Everyday spending: what you spent that wasn't a planned bill (a shared bill's pay-backs count with the bill).
+  const everyday = everydaySpending(db, month);
 
   // Saving more than planned still leaves your current account, so it counts against Free to spend.
   const committed = bills.planned + Math.max(savings.planned, saved) + debts.planned;

@@ -61,8 +61,8 @@ The spending categories Budgets covers: everything except fixed categories and I
 _Avoid_: Everyday spending (that's wider)
 
 **Essentials**:
-What the emergency fund is sized on: fixed categories plus Groceries and Transport.
-_Avoid_: Everyday spending, needs
+What you'd still pay in a lean month: fixed categories plus Groceries, Transport and Education. The emergency fund is sized on them, and they're the "needs" in Budgets' 50/30/20 split.
+_Avoid_: Everyday spending
 
 **Free to spend**:
 What's left of a month's income after what's committed and what's already been spent day to day.
