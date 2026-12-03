@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { testDb } from './fixtures.ts';
-import { createTransaction } from '../server/ledger.ts';
+import { attachImport, createTransaction, makeTransfer, simpleToPostings, updateTransaction } from '../server/ledger.ts';
+import { commitImport, type RowAction } from '../server/importers/import.ts';
 import { classifyStatement, type StatementRow } from '../server/importers/classify.ts';
 import { setOwed } from '../server/owed.ts';
 
@@ -152,4 +153,51 @@ test('money in on a card is never a pay-back, and a row in the ledger gets no su
   const [known] = classifyStatement(db, current, [row('2026-11-02', -1500, 'SHOP', 'abc')]);
   assert.equal(known.match?.type, 'already');
   assert.equal(known.suggestion, undefined);
+});
+
+// Import checks that the match the preview offered still holds.
+
+/** Import one row with the action and match the preview gave it. */
+function commitOne(db: Parameters<typeof commitImport>[0], accountId: number, r: StatementRow, action: RowAction, matchPostingId: number) {
+  return commitImport(db, { accountId, rows: [{ ...r, index: 0, action, kind: 'expense', categoryId: null, transferAccountId: null, matchPostingId }] });
+}
+
+test('linking to a hand-entered entry is refused once it has moved out of the date window', () => {
+  const { db, acc, cat, row } = setup();
+  const current = acc('Northbank Current');
+  const input = (date: string) => simpleToPostings({ kind: 'expense', date, description: 'Coffee', accountId: current, categoryId: cat('Groceries'), amount: 320 });
+  const t = createTransaction(db, input('2026-11-01'));
+  const r = row('2026-11-03', -320);
+  const [m] = matchStatement(db, current, [r]);
+  updateTransaction(db, t, input('2026-10-20'));
+  assert.throws(() => commitOne(db, current, r, 'link', m!.postingId), /changed — preview again/);
+  updateTransaction(db, t, input('2026-11-01'));
+  assert.equal(commitOne(db, current, r, 'link', m!.postingId).matched, 1);
+});
+
+test('moving a payment from the other card is refused once that card has imported it', () => {
+  const { db, acc, row } = setup();
+  const current = acc('Northbank Current'), card1 = acc('Crest Card 1'), card2 = acc('Crest Card 2');
+  createTransaction(db, { date: '2026-11-03', description: 'CREST CARD', kind: 'transfer',
+    postings: [{ accountId: current, amount: -12000, importHash: 'bank' }, { accountId: card2, amount: 12000 }] });
+  const r = row('2026-11-04', 12000, 'PAYMENT RECEIVED - THANK YOU');
+  const [m] = matchStatement(db, card1, [r]);
+  assert.equal(m?.type, 'wrong_card');
+  attachImport(db, m!.postingId, 'card2-statement', 'PAYMENT RECEIVED');
+  assert.throws(() => commitOne(db, card1, r, 'move', m!.postingId), /matching payment changed/);
+});
+
+test('pairing with the other side of a transfer is refused once it is paired already, or if it never qualified', () => {
+  const { db, acc, spend, row } = setup();
+  const current = acc('Northbank Current'), savings = acc('Harbour Savings'), lark = acc('Lark');
+  const t = spend(current, '2026-11-05', 'HARBOUR', -5000, 'bank');
+  const r = row('2026-11-06', 5000, 'NORTHBANK TFR');
+  const [m] = matchStatement(db, savings, [r]);
+  assert.equal(m?.type, 'transfer_side');
+  // Import used to accept any one-sided entry of the right amount, whatever its date.
+  const far = spend(current, '2026-09-01', 'OLD', -5000, 'bank-old');
+  const farPosting = (db.prepare('SELECT id FROM postings WHERE transaction_id = ?').get(far) as { id: number }).id;
+  assert.throws(() => commitOne(db, savings, r, 'merge_transfer', farPosting), /changed — preview again/);
+  makeTransfer(db, t, { accountId: lark });
+  assert.throws(() => commitOne(db, savings, r, 'merge_transfer', m!.postingId), /changed — preview again/);
 });

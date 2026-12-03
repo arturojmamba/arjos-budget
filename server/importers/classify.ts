@@ -153,25 +153,12 @@ function findMatches(db: DB, account: Account, rows: StatementRow[], suggestedKi
   const sameDayAndAmount = db.prepare(
     `SELECT p.id AS posting_id, p.import_hash, t.id, t.date, t.description FROM postings p JOIN transactions t ON t.id = p.transaction_id
      WHERE p.account_id = ? AND ${TOTAL_ON_ACCOUNT} = ? AND t.date = ? AND p.import_hash IS NOT NULL ORDER BY p.id`);
-  const handEntered = db.prepare(
-    `SELECT MIN(p.id) AS posting_id, t.id, t.date, t.description, t.kind FROM postings p JOIN transactions t ON t.id = p.transaction_id
-     WHERE p.account_id = ? AND ${TOTAL_ON_ACCOUNT} = ? AND p.import_hash IS NULL AND t.date BETWEEN ? AND ? AND t.paid_outside IS NULL
-     GROUP BY t.id ORDER BY ABS(julianday(t.date) - julianday(?)) LIMIT 5`);
-  const onAnotherCard = db.prepare(
-    `SELECT p.id AS posting_id, t.id, t.date, t.description, a.name AS account_name, oa.name AS from_name
-     FROM postings p JOIN transactions t ON t.id = p.transaction_id JOIN accounts a ON a.id = p.account_id
-     JOIN postings o ON o.transaction_id = t.id AND o.id != p.id AND o.import_hash IS NOT NULL
-     JOIN accounts oa ON oa.id = o.account_id
-     WHERE t.kind = 'transfer' AND p.account_id != ? AND p.amount = ? AND p.import_hash IS NULL
-       AND a.type IN ('credit_card','loan','other_liability') AND t.date BETWEEN ? AND ?
-       AND (SELECT COUNT(*) FROM postings x WHERE x.transaction_id = t.id) = 2
-     ORDER BY ABS(julianday(t.date) - julianday(?)) LIMIT 5`);
-  const oneSided = db.prepare(
-    `SELECT p.id AS posting_id, t.id, t.date, t.description, a.name AS account_name
-     FROM postings p JOIN transactions t ON t.id = p.transaction_id JOIN accounts a ON a.id = p.account_id
-     WHERE p.account_id != ? AND p.amount = ? AND t.kind != 'transfer' AND t.date BETWEEN ? AND ?
-       AND (SELECT COUNT(*) FROM postings p2 WHERE p2.transaction_id = t.id) = 1
-     ORDER BY ABS(julianday(t.date) - julianday(?)) LIMIT 5`);
+  const loose = {
+    hand_entered: db.prepare(LOOSE_SQL.hand_entered(false)),
+    wrong_card: db.prepare(LOOSE_SQL.wrong_card(false)),
+    transfer_side: db.prepare(LOOSE_SQL.transfer_side(false)),
+  };
+  const candidates = (type: LooseMatch, r: StatementRow) => loose[type].all(...looseParams(type, accountId, r), r.date) as any[];
 
   return rows.map((r): Match | null => {
     const at = (x: any, type: MatchType, accountName = account.name): Match =>
@@ -183,22 +170,72 @@ function findMatches(db: DB, account: Account, rows: StatementRow[], suggestedKi
     const earlier = free(sameDayAndAmount.all(accountId, r.amount, r.date) as any[], (x) => !fileHashes.has(x.import_hash));
     if (earlier) return at(earlier, 'other_download');
 
-    const from = addDays(r.date, -MATCH_WINDOW_DAYS), to = addDays(r.date, MATCH_WINDOW_DAYS);
-    const manual = free(handEntered.all(accountId, r.amount, from, to, r.date) as any[]);
+    const manual = free(candidates('hand_entered', r));
     if (manual) return { ...at(manual, 'hand_entered'), kind: manual.kind };
 
     // Both Amex cards look the same on a bank statement, so a payment can be filed to the wrong one.
-    if (r.amount > 0 && isLiability(account.type)) {
-      const wrong = free(onAnotherCard.all(accountId, r.amount, addDays(from, -1), addDays(to, 1), r.date) as any[]);
+    if (couldBeOnWrongCard(account, r)) {
+      const wrong = free(candidates('wrong_card', r));
       if (wrong) return { ...at(wrong, 'wrong_card', wrong.account_name), fromAccountName: wrong.from_name };
     }
 
     // E.g. the card's "PAYMENT RECEIVED" ↔ the current account's card-payment debit.
-    const candidates = oneSided.all(accountId, -r.amount, from, to, r.date) as any[];
-    const other = candidates.length ? free(candidates, (x) => looksLikeTransfer(r, suggestedKind(r), account, x)) : undefined;
+    const sides = candidates('transfer_side', r);
+    const other = sides.length ? free(sides, (x) => looksLikeTransfer(r, suggestedKind(r), account, x)) : undefined;
     if (other) return at(other, 'transfer_side', other.account_name);
     return null;
   });
+}
+
+/** The matches that aren't certain: you choose whether to use them, and Import checks they still hold. */
+export type LooseMatch = 'hand_entered' | 'wrong_card' | 'transfer_side';
+
+/**
+ * What each loose match is, written once. With `onePosting` false: a row's candidates, nearest first
+ * (the row's date is the last parameter). With it true: whether one entry still qualifies (its posting id last).
+ */
+const LOOSE_SQL: Record<LooseMatch, (onePosting: boolean) => string> = {
+  // Entered by hand (or created as the other side of a transfer), not yet imported, not paid outside your accounts.
+  hand_entered: (one) =>
+    `SELECT MIN(p.id) AS posting_id, t.id, t.date, t.description, t.kind FROM postings p JOIN transactions t ON t.id = p.transaction_id
+     WHERE p.account_id = ? AND ${TOTAL_ON_ACCOUNT} = ? AND p.import_hash IS NULL AND t.date BETWEEN ? AND ? AND t.paid_outside IS NULL
+     GROUP BY t.id ${one ? 'HAVING MIN(p.id) = ?' : 'ORDER BY ABS(julianday(t.date) - julianday(?)) LIMIT 5'}`,
+  // A transfer your bank statement recorded (its side imported) to another card, whose side isn't imported.
+  wrong_card: (one) =>
+    `SELECT p.id AS posting_id, t.id, t.date, t.description, a.name AS account_name, oa.name AS from_name
+     FROM postings p JOIN transactions t ON t.id = p.transaction_id JOIN accounts a ON a.id = p.account_id
+     JOIN postings o ON o.transaction_id = t.id AND o.id != p.id AND o.import_hash IS NOT NULL
+     JOIN accounts oa ON oa.id = o.account_id
+     WHERE t.kind = 'transfer' AND p.account_id != ? AND p.amount = ? AND p.import_hash IS NULL
+       AND a.type IN ('credit_card','loan','other_liability') AND t.date BETWEEN ? AND ?
+       AND (SELECT COUNT(*) FROM postings x WHERE x.transaction_id = t.id) = 2
+     ${one ? 'AND p.id = ?' : 'ORDER BY ABS(julianday(t.date) - julianday(?)) LIMIT 5'}`,
+  // Spending or income on another account, on its own: not yet a transfer.
+  transfer_side: (one) =>
+    `SELECT p.id AS posting_id, t.id, t.date, t.description, a.name AS account_name
+     FROM postings p JOIN transactions t ON t.id = p.transaction_id JOIN accounts a ON a.id = p.account_id
+     WHERE p.account_id != ? AND p.amount = ? AND t.kind != 'transfer' AND t.date BETWEEN ? AND ?
+       AND (SELECT COUNT(*) FROM postings p2 WHERE p2.transaction_id = t.id) = 1
+     ${one ? 'AND p.id = ?' : 'ORDER BY ABS(julianday(t.date) - julianday(?)) LIMIT 5'}`,
+};
+
+function looseParams(type: LooseMatch, accountId: number, r: { date: string; amount: number }): (string | number)[] {
+  const from = addDays(r.date, -MATCH_WINDOW_DAYS), to = addDays(r.date, MATCH_WINDOW_DAYS);
+  if (type === 'hand_entered') return [accountId, r.amount, from, to];
+  if (type === 'wrong_card') return [accountId, r.amount, addDays(from, -1), addDays(to, 1)];
+  return [accountId, -r.amount, from, to];
+}
+
+/** Money in on a card or loan: a payment that may have been filed to another card. */
+const couldBeOnWrongCard = (account: Account, r: { amount: number }) => r.amount > 0 && isLiability(account.type);
+
+/**
+ * Does a loose match the preview offered still hold? The ledger may have changed since:
+ * the entry edited, imported by another row, or paired already.
+ */
+export function stillMatches(db: DB, accountId: number, row: { date: string; amount: number }, type: LooseMatch, postingId: number): boolean {
+  if (type === 'wrong_card' && !couldBeOnWrongCard(accountFor(db, accountId), row)) return false;
+  return !!db.prepare(LOOSE_SQL[type](true)).get(...looseParams(type, accountId, row), postingId);
 }
 
 const TRANSFER_WORDS = /\b(payment|thank you|transfer|tfr|to a\/c|from a\/c|repayment|direct debit|dd|savings|pot|space|top ?up)\b/i;

@@ -8,7 +8,7 @@ import { PRESETS, applyMapping, detectPreset, findHeaderRow, guessMapping, type 
 import { lateArrivals } from '../debts.ts';
 import { linkPayback } from '../owed.ts';
 import { autoMatch } from '../recurring.ts';
-import { classifyStatement, TOTAL_ON_ACCOUNT, type MatchType, type RowSuggestion, type StatementRow } from './classify.ts';
+import { classifyStatement, stillMatches, type LooseMatch, type MatchType, type RowSuggestion, type StatementRow } from './classify.ts';
 
 export type RowStatus = 'new' | 'duplicate' | 'possible_duplicate' | 'transfer_match' | 'error';
 export type RowAction = 'create' | 'skip' | 'link' | 'merge_transfer' | 'move';
@@ -206,6 +206,9 @@ export interface CommitInput {
   anchor?: { date: string; balance: number } | null;
 }
 
+/** The match each action uses, which Import checks still holds. */
+const LOOSE_FOR_ACTION = { link: 'hand_entered', move: 'wrong_card', merge_transfer: 'transfer_side' } as const satisfies Partial<Record<RowAction, LooseMatch>>;
+
 export function commitImport(db: DB, input: CommitInput) {
   const account = db.prepare('SELECT * FROM accounts WHERE id = ?').get(input.accountId) as any;
   if (!account) throw new ValidationError('Account not found');
@@ -238,11 +241,13 @@ export function commitImport(db: DB, input: CommitInput) {
       // Safety net: never import the same bank row twice, whatever the UI sent.
       if (hashTaken.get(input.accountId, row.hash)) { skipped++; continue; }
 
+      // The match the preview offered must still be one it would offer now.
+      const loose = LOOSE_FOR_ACTION[row.action as keyof typeof LOOSE_FOR_ACTION];
+      if (loose && !stillMatches(db, input.accountId, row, loose, row.matchPostingId ?? -1)) {
+        throw new ValidationError(`Row ${row.index + 1}: the matching ${row.action === 'move' ? 'payment' : 'transaction'} changed — preview again`);
+      }
+
       if (row.action === 'link') {
-        const p = db.prepare(`SELECT p.* FROM postings p JOIN transactions t ON t.id = p.transaction_id
-          WHERE p.id = ? AND p.account_id = ? AND ${TOTAL_ON_ACCOUNT} = ? AND p.import_hash IS NULL`)
-          .get(row.matchPostingId ?? -1, input.accountId, row.amount);
-        if (!p) throw new ValidationError(`Row ${row.index + 1}: the matching transaction changed — preview again`);
         attachImport(db, row.matchPostingId!, row.hash, row.bankDescription, trail);
         matched++;
         continue;
@@ -250,23 +255,13 @@ export function commitImport(db: DB, input: CommitInput) {
 
       if (row.action === 'move') {
         // Move the payment from the card it was filed to onto this one, and mark it as imported here.
-        const p = db.prepare(
-          `SELECT p.* FROM postings p JOIN accounts a ON a.id = p.account_id JOIN transactions t ON t.id = p.transaction_id
-           WHERE p.id = ? AND p.amount = ? AND p.import_hash IS NULL AND p.account_id != ? AND t.kind = 'transfer'
-             AND a.type IN ('credit_card','loan','other_liability')`,
-        ).get(row.matchPostingId ?? -1, row.amount, input.accountId);
-        if (!p) throw new ValidationError(`Row ${row.index + 1}: the matching payment changed — preview again`);
         movePosting(db, row.matchPostingId!, input.accountId, { importHash: row.hash, bankDescription: row.bankDescription }, trail);
         matched++;
         continue;
       }
 
       if (row.action === 'merge_transfer') {
-        const p = db.prepare('SELECT * FROM postings WHERE id = ? AND amount = ?').get(row.matchPostingId ?? -1, -row.amount) as any;
-        const n = p && (db.prepare('SELECT COUNT(*) AS n FROM postings WHERE transaction_id = ?').get(p.transaction_id) as any).n;
-        if (!p || n !== 1 || p.account_id === input.accountId) {
-          throw new ValidationError(`Row ${row.index + 1}: the matching transaction changed — preview again`);
-        }
+        const p = db.prepare('SELECT transaction_id FROM postings WHERE id = ?').get(row.matchPostingId!) as { transaction_id: number };
         // The existing one-sided transaction becomes a transfer with this row as its other side.
         try {
           makeTransfer(db, p.transaction_id, { accountId: input.accountId, date: row.date, importHash: row.hash, bankDescription: row.bankDescription }, trail);
