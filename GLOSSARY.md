@@ -52,6 +52,18 @@ _Avoid_: Fixed costs (that's a category marking), outgoings
 New money moved into a savings or investment account from an everyday account (current account, cash or card), less any moved back out to one. Moving between two savings or investment accounts is not saving.
 _Avoid_: Moved (any transfer), deposited
 
+**Everyday spending**:
+Spending that isn't on a bill or subscription you've set up, counted in the month it counts towards. What people sharing a bill pay you back belongs to the bill, not here. Interest and fees are part of it but shown on their own line.
+_Avoid_: Variable spending, discretionary, other spending
+
+**Budgeted categories**:
+The spending categories Budgets covers: everything except fixed categories and Interest & Fees.
+_Avoid_: Everyday spending (that's wider)
+
+**Essentials**:
+What the emergency fund is sized on: fixed categories plus Groceries and Transport.
+_Avoid_: Everyday spending, needs
+
 **Free to spend**:
 What's left of a month's income after what's committed and what's already been spent day to day.
 _Avoid_: Left over, disposable income, buffer
