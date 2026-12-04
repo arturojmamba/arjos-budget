@@ -109,8 +109,29 @@ jobs:
             release/*.dmg
             release/*.exe
 
-  update-test:
+  # latest.json lists the release's installers with their sizes and SHA-256. The app reads it from the
+  # release's download link to check for updates, which isn't held to GitHub's API limit.
+  manifest:
     needs: build
+    if: inputs.release != '' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Publish latest.json
+        run: |
+          gh release download "$RELEASE" -R "$GITHUB_REPOSITORY" -D installers -p '*.dmg' -p '*.exe'
+          gh release view "$RELEASE" -R "$GITHUB_REPOSITORY" --json body,publishedAt,url > release.json
+          node scripts/release-manifest.mjs "$RELEASE" installers release.json > latest.json
+          cat latest.json
+          gh release upload "$RELEASE" latest.json --clobber -R "$GITHUB_REPOSITORY"
+
+  update-test:
+    needs: [build, manifest]
     if: inputs.release != '' || startsWith(github.ref, 'refs/tags/v')
     uses: ./.github/workflows/update-test.yml
     with:

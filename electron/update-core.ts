@@ -31,18 +31,80 @@ export function assetName(version: string, platform: string, arch: string, prefi
 /** Release files may be named Coil-… or (as the earlier versions expect) Ledger-…; Coil is preferred. */
 export const ASSET_PREFIXES = ['Coil', 'Ledger'];
 
+/** The small file each release publishes, so checking for updates doesn't use GitHub's API (see RELEASE_MANIFEST). */
+export interface ReleaseManifest {
+  version: string; tag: string; notes: string; publishedAt: string; page: string;
+  files: { name: string; size: number; sha256: string }[];
+}
+export const RELEASE_MANIFEST = 'latest.json';
+
+const HEADERS = { 'User-Agent': 'Coil-desktop-updater' };
+
 /**
  * Looks at the latest GitHub release and returns it if it's newer than this version and has a file
- * for this computer. GitHub publishes a SHA-256 for every release file; we use it to check downloads.
+ * for this computer, with the SHA-256 we check the download against.
+ *   1. The release's latest.json, from its download link. GitHub doesn't limit those the way it
+ *      limits its API (60 an hour for everyone on a connection without signing in).
+ *   2. GitHub's API, for a release published before latest.json existed, or in the minutes before
+ *      the release's latest.json is uploaded.
  */
 export async function latestRelease(repo: string, current: string, platform: string, arch: string, fetchImpl: typeof fetch = fetch, token?: string): Promise<Available | null> {
+  const manifest = await fetchManifest(repo, fetchImpl);
+  if (manifest) return fromManifest(repo, manifest, current, platform, arch);
+  return fromApi(repo, current, platform, arch, fetchImpl, token);
+}
+
+async function fetchManifest(repo: string, fetchImpl: typeof fetch): Promise<ReleaseManifest | null> {
+  let res: Response;
+  try {
+    res = await fetchImpl(`https://github.com/${repo}/releases/latest/download/${RELEASE_MANIFEST}`, { headers: HEADERS });
+  } catch { return null; } // the API answers with the reason
+  if (!res.ok) return null;
+  try { return readManifest(await res.json()); } catch { return null; }
+}
+
+/** A manifest as published, or an error if it isn't one. */
+export function readManifest(m: any): ReleaseManifest {
+  const ok = m && typeof m === 'object' && parseVersion(String(m.version ?? '')) && typeof m.tag === 'string' && Array.isArray(m.files)
+    && m.files.every((f: any) => f && typeof f.name === 'string' && Number.isInteger(f.size) && f.size > 0 && /^[0-9a-f]{64}$/.test(String(f.sha256)));
+  if (!ok) throw new Error('The release information is unreadable');
+  return { version: m.version, tag: m.tag, notes: String(m.notes ?? ''), publishedAt: String(m.publishedAt ?? ''), page: String(m.page ?? ''), files: m.files };
+}
+
+function fromManifest(repo: string, m: ReleaseManifest, current: string, platform: string, arch: string): Available | null {
+  if (!isNewer(m.version, current)) return null;
+  for (const prefix of ASSET_PREFIXES) {
+    const want = assetName(m.version, platform, arch, prefix);
+    const f = m.files.find((x) => x.name === want);
+    if (f) {
+      return {
+        version: m.version, tag: m.tag, notes: m.notes.trim(), publishedAt: m.publishedAt, page: m.page,
+        asset: { name: f.name, url: `https://github.com/${repo}/releases/download/${encodeURIComponent(m.tag)}/${encodeURIComponent(f.name)}`, size: f.size, sha256: f.sha256 },
+      };
+    }
+  }
+  return null;
+}
+
+/** GitHub's answer when its limit for checks without signing in is used up, said plainly. */
+export function rateLimitMessage(res: { status: number; headers?: { get(name: string): string | null } }): string | null {
+  if (res.status !== 403 && res.status !== 429) return null;
+  if (res.headers?.get('x-ratelimit-remaining') !== '0') return null;
+  const reset = Number(res.headers.get('x-ratelimit-reset'));
+  const at = Number.isFinite(reset) && reset > 0
+    ? new Date(reset * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+    : null;
+  return `GitHub's limit for update checks on this internet connection is used up. Try again ${at ? `after ${at}` : 'in an hour'}.`;
+}
+
+async function fromApi(repo: string, current: string, platform: string, arch: string, fetchImpl: typeof fetch, token?: string): Promise<Available | null> {
   // No sign-in needed for a public repo. A token is only used by the build's update test
   // (GitHub's shared build machines can hit the anonymous rate limit).
   const res = await fetchImpl(`https://api.github.com/repos/${repo}/releases/latest`, {
-    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Coil-desktop-updater', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { Accept: 'application/vnd.github+json', ...HEADERS, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
   });
   if (res.status === 404) return null; // no releases yet
-  if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+  if (!res.ok) throw new Error(rateLimitMessage(res) ?? `GitHub answered ${res.status}`);
   const r: any = await res.json();
   if (r.draft || r.prerelease) return null;
   const version = String(r.tag_name ?? '').replace(/^v/, '');
