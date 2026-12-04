@@ -8,8 +8,8 @@ export interface Account {
 export interface Category {
   id: number; name: string; kind: 'expense' | 'income'; parentId: number | null; colour: string; icon: string | null;
   isFixed: boolean; rollForward: boolean; archived: boolean; sortOrder: number; transactionCount: number;
-  /** A category the app relies on: 'interest' (Interest & Fees) or 'bonus' (Bonuses). */
-  role: 'interest' | 'bonus' | null;
+  /** A category the app relies on: Interest & Fees, Bonuses, Subscriptions or the Interest income category. */
+  role: 'interest' | 'bonus' | 'subscriptions' | 'savings_interest' | null;
 }
 export interface Posting {
   id: number; accountId: number; accountName: string; accountColour: string; accountIsLiability: boolean; accountType: string; amount: number;
@@ -50,6 +50,8 @@ export interface Meta {
   accountTypes: string[]; presets: { id: string; label: string; note?: string }[]; months: string[];
   frequencies: Frequency[]; trading212: { configured: boolean };
   currentMonth: string; today: string; settings: { rollforwardDays: number };
+  /** Your pay's category, the default for new income. */
+  payCategoryId: number | null;
   appearance: Appearance; profile: Profile;
   lockEnabled: boolean;
   lockIdleMinutes: number | null;

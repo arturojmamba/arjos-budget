@@ -23,9 +23,9 @@ export function savingsInterest(db: DB, today = todayIso()) {
   const accounts = db.prepare(
     `SELECT a.id, a.name, a.colour, SUM(p.amount) AS amount, COUNT(*) AS payments
      FROM postings p JOIN transactions t ON t.id = p.transaction_id JOIN accounts a ON a.id = p.account_id
-     JOIN categories c ON c.id = p.category_id LEFT JOIN categories par ON par.id = c.parent_id
+     JOIN categories c ON c.id = p.category_id JOIN categories top ON top.id = IFNULL(c.parent_id, c.id)
      WHERE t.kind = 'income' AND t.date BETWEEN ? AND ?
-       AND (c.name LIKE '%interest%' OR IFNULL(par.name, '') LIKE '%interest%')
+       AND top.role = 'savings_interest'
        AND IFNULL(a.wrapper, '') NOT IN ('isa', 'lisa', 'sipp')
      GROUP BY a.id HAVING SUM(p.amount) > 0 ORDER BY amount DESC`,
   ).all(ty.start, today < ty.end ? today : ty.end) as { id: number; name: string; colour: string; amount: number; payments: number }[];

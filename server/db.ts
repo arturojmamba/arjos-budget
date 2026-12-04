@@ -604,6 +604,16 @@ export const MIGRATIONS: string[] = [
   WHERE id = (SELECT id FROM categories WHERE name = 'Bonuses' AND kind = 'income' AND parent_id IS NULL ORDER BY id LIMIT 1)
     AND NOT EXISTS (SELECT 1 FROM categories WHERE role = 'bonus');
   `,
+  // v27: 'subscriptions' is Subscriptions (Reports, Insights, Bills); 'savings_interest' is the Interest income
+  // category (the Personal Savings Allowance tracker). Each covers the categories under it too.
+  `
+  UPDATE categories SET role = 'subscriptions'
+  WHERE id = (SELECT id FROM categories WHERE name = 'Subscriptions' AND kind = 'expense' AND parent_id IS NULL ORDER BY id LIMIT 1)
+    AND NOT EXISTS (SELECT 1 FROM categories WHERE role = 'subscriptions');
+  UPDATE categories SET role = 'savings_interest'
+  WHERE id = (SELECT id FROM categories WHERE name = 'Interest' AND kind = 'income' AND parent_id IS NULL ORDER BY id LIMIT 1)
+    AND NOT EXISTS (SELECT 1 FROM categories WHERE role = 'savings_interest');
+  `,
 ];
 
 export function openDb(file: string): DB {

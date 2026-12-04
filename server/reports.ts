@@ -243,7 +243,7 @@ export function yearReview(db: DB, kind: 'calendar' | 'tax', year: number, today
   const goals = db.prepare('SELECT name, icon, target, completed_at FROM goals WHERE completed_at BETWEEN ? AND ? ORDER BY completed_at').all(r.from, r.to) as any[];
   const days = db.prepare(`SELECT COUNT(DISTINCT t.date) AS n FROM transactions t WHERE t.kind = 'expense' AND t.date BETWEEN ? AND ?`).get(r.from, end) as { n: number };
   const elapsed = Math.max(0, Math.round((Date.parse(`${end}T12:00:00Z`) - Date.parse(`${r.from}T12:00:00Z`)) / 86400000) + 1);
-  const subs = cats.find((c) => c.name === 'Subscriptions')?.amount ?? 0;
+  const subs = cats.find((c) => c.role === 'subscriptions')?.amount ?? 0;
   const count = (db.prepare(`SELECT COUNT(DISTINCT t.id) AS n FROM transactions t WHERE ${w.sql}`).get(...w.params) as { n: number }).n;
   return {
     kind, year, label: r.label, range: { from: r.from, to: r.to }, partial: r.to > today, through: end,

@@ -38,7 +38,7 @@ import { setOwed, linkPayback, unlinkPayback, forgiveOwed, outstandingOwed, paym
 import { portfolio, holdingDetail, investmentAccounts } from './investing.ts';
 import { isaStatus, isaAllowanceSummary } from './isa.ts';
 import { setEarlierYearTransfer, setFlexibleIsa } from './contributions.ts';
-import { payCycle } from './paycycle.ts';
+import { payCycle, yourPay } from './paycycle.ts';
 import { findDoubledPayments, mergeDoubledPayment } from './cardpayments.ts';
 import { addMoneyPutIn, updateMoneyPutIn, deleteMoneyPutIn, listMoneyPutIn, needsOpeningChoice, openingIsValue, openingIsPutIn } from './putin.ts';
 import { loadContext, simulate as simulatePurchase, type Context as AffordContext } from './afford.ts';
@@ -170,6 +170,7 @@ route('GET', '/api/meta', ({ db }) => ({
   currentMonth: monthOf(todayIso()),
   today: todayIso(),
   settings: { rollforwardDays: Number(getSetting(db, 'rollforward_days', '5')) },
+  payCategoryId: yourPay(db)?.category_id ?? null,
   appearance: getAppearance(db),
   profile: getProfile(db),
 }));

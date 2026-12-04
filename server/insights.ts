@@ -221,7 +221,7 @@ export function cutBack(db: DB, today = todayIso()) {
 
   // Charges in Subscriptions that aren't set up as a subscription, so they're easy to miss.
   const tracked = recurring.filter((r: any) => r.active).map((r: any) => (r.matchPattern || r.name).toLowerCase());
-  const subRows = expenseRows(db, last90).filter((r) => r.topName === 'Subscriptions' && r.amount > 0);
+  const subRows = expenseRows(db, last90).filter((r) => r.topRole === 'subscriptions' && r.amount > 0);
   const untracked = [...byKey(subRows, (r) => merchantKey(r.merchant))]
     .filter(([m, g]) => !tracked.some((t) => m.toLowerCase().includes(t) || g.row.description.toLowerCase().includes(t)))
     .map(([m, g]) => ({ merchant: m, label: placeLabel(m), count: g.count, total: g.total, last: g.row.date })).sort((a, b) => b.total - a.total).slice(0, 6);

@@ -38,11 +38,12 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
     setType(t);
     setCategoryId(null);
     if (t === 'income' && !item) {
-      const salary = categories.find((c) => c.name === 'Salary');
-      if (salary) setCategoryId(salary.id);
+      // Your pay's category; with no pay set up yet, Salary if there is one.
+      const pay = meta.payCategoryId ?? categories.find((c) => c.name === 'Salary' && c.kind === 'income')?.id;
+      if (pay) setCategoryId(pay);
     }
     if (t === 'subscription' && !item) {
-      const subs = categories.find((c) => c.name === 'Subscriptions');
+      const subs = categories.find((c) => c.role === 'subscriptions');
       if (subs) setCategoryId(subs.id);
     }
   }

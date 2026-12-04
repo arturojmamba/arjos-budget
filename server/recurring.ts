@@ -786,7 +786,7 @@ export function suggestRecurring(db: DB) {
     const lastRow = list[list.length - 1];
     if (existing.some((e) => e.account_id === lastRow.account_id && matchesPattern(e, lastRow))) continue;
     const accType = (db.prepare('SELECT type FROM accounts WHERE id = ?').get(lastRow.account_id) as { type: string }).type;
-    const cat = lastRow.category_id ? (db.prepare('SELECT name, is_fixed FROM categories WHERE id = ?').get(lastRow.category_id) as any) : null;
+    const cat = lastRow.category_id ? (db.prepare('SELECT c.name, c.is_fixed, top.role FROM categories c JOIN categories top ON top.id = IFNULL(c.parent_id, c.id) WHERE c.id = ?').get(lastRow.category_id) as any) : null;
     // Pay that lands in the last few days of the month is paid on the last working day.
     const monthEnd = lastRow.kind === 'income' && frequency === 'monthly' && list.every((r) => {
       const d = new Date(r.date + 'T00:00:00Z'); const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
@@ -798,7 +798,7 @@ export function suggestRecurring(db: DB) {
       schedule: monthEnd ? 'last_working_day' : 'fixed',
       name: titleCase(lastRow.merchant),
       matchPattern: lastRow.merchant.toLowerCase(),
-      type: (lastRow.kind === 'income' ? 'income' : cat?.name === 'Subscriptions' ? 'subscription' : 'bill') as RecurringType,
+      type: (lastRow.kind === 'income' ? 'income' : cat?.role === 'subscriptions' ? 'subscription' : 'bill') as RecurringType,
       amount: lastAmount,
       variable,
       frequency,

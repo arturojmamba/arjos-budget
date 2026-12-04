@@ -205,6 +205,8 @@ export interface SpendingRow {
   amount: number;
   catId: number | null; catName: string | null;
   topId: number | null; topName: string; topColour: string; topIcon: string | null;
+  /** The top-level category's role, if the app relies on it (see db.ts v25–v27). */
+  topRole: string | null;
   /** 1 when the top-level category is fixed. */
   fixed: number;
 }
@@ -215,7 +217,7 @@ export function spendingRows(db: DB, span: Span): SpendingRow[] {
   return db.prepare(
     `SELECT t.id, t.date, t.period, t.description, IFNULL(NULLIF(t.merchant, ''), t.description) AS merchant, -p.amount AS amount,
             c.id AS catId, c.name AS catName, top.id AS topId, IFNULL(top.name, 'Uncategorised') AS topName,
-            IFNULL(top.colour, '#94a3b8') AS topColour, top.icon AS topIcon, IFNULL(top.is_fixed, 0) AS fixed
+            IFNULL(top.colour, '#94a3b8') AS topColour, top.icon AS topIcon, top.role AS topRole, IFNULL(top.is_fixed, 0) AS fixed
      FROM postings p JOIN transactions t ON t.id = p.transaction_id ${TOP_JOIN}
      WHERE t.kind = 'expense' AND ${w.sql}`,
   ).all(...w.params) as unknown as SpendingRow[];

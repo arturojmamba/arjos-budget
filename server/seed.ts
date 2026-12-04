@@ -64,6 +64,8 @@ export function seed(db: DB) {
     );
     db.prepare("UPDATE categories SET role = 'interest' WHERE name = 'Interest & Fees' AND kind = 'expense'").run();
     db.prepare("UPDATE categories SET role = 'bonus' WHERE name = 'Bonuses' AND kind = 'income'").run();
+    db.prepare("UPDATE categories SET role = 'subscriptions' WHERE name = 'Subscriptions' AND kind = 'expense'").run();
+    db.prepare("UPDATE categories SET role = 'savings_interest' WHERE name = 'Interest' AND kind = 'income'").run();
     const insAcc = db.prepare(
       'INSERT INTO accounts(name, type, institution, colour, anchor_balance, anchor_date, sort_order) VALUES (?, ?, ?, ?, 0, ?, ?)',
     );
