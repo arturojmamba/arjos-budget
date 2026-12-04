@@ -7,7 +7,7 @@ import { figures } from '../server/monthfigures.ts';
 
 /** A month's income and spending, from the month-figures module. */
 const monthTotals = (db: Parameters<typeof figures>[0], m: string) => { const f = figures(db, m); return { income: f.income, spending: f.spending }; };
-import { setValuation, parseSummary, syncTrading212, investmentHistory } from '../server/investments.ts';
+import { setValuation, parseSummary, investmentHistory } from '../server/investments.ts';
 import { taxYear } from '../server/dates.ts';
 import { todayIso, addDays } from '../server/dates.ts';
 import { previewImport } from '../server/importers/import.ts';
@@ -69,31 +69,6 @@ test('Trading 212 summary parsing', () => {
   }
   assert.deepEqual(parseSummary({ currency: 'EUR', totalValue: 1 }), { error: 'This Trading 212 account is in EUR; only GBP is supported.' });
   assert.ok('value' in parseSummary({ totalValue: 100.1 }));
-});
-
-test('Trading 212 sync stores a valuation and reports errors without leaking the key', async () => {
-  const { db, isa, bal } = setup();
-  const config = { key: 'KEY123', secret: 'SECRET456', baseUrl: 'https://live.trading212.com/api/v0' };
-  let seen: any = null;
-  const ok = async (url: string, init: any) => {
-    seen = { url, auth: init.headers.Authorization };
-    return { ok: true, status: 200, json: async () => ({ currency: 'GBP', cash: { availableToTrade: 0, inPies: 0, reservedForOrders: 0 }, investments: { currentValue: 1234.56 }, totalValue: 1234.56 }) };
-  };
-  await syncTrading212(db, isa, config, ok);
-  assert.equal(seen.url, 'https://live.trading212.com/api/v0/equity/account/summary');
-  assert.equal(seen.auth, 'Basic ' + Buffer.from('KEY123:SECRET456').toString('base64'));
-  assert.equal(bal(isa).balance, 123456);
-  assert.equal(investmentHistory(db, isa)[0].source, 'trading212');
-  assert.ok(bal(isa).lastSyncedAt);
-
-  await assert.rejects(syncTrading212(db, isa, config, ok), /moment ago/, 'rate limited locally');
-
-  const { db: db2, isa: isa2 } = setup();
-  const denied = async () => ({ ok: false, status: 401, json: async () => ({}) });
-  await assert.rejects(syncTrading212(db2, isa2, config, denied), (e: Error) => /rejected the API key/.test(e.message) && !e.message.includes('KEY123') && !e.message.includes('SECRET456'));
-  const err = (db2.prepare('SELECT sync_error FROM accounts WHERE id = ?').get(isa2) as any).sync_error;
-  assert.match(err, /rejected/);
-  await assert.rejects(syncTrading212(db2, isa2, null), /\.env/);
 });
 
 test('payments to Trading 212 are suggested as ISA transfers on import', () => {

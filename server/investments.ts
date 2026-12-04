@@ -7,7 +7,7 @@
  *   growth, which is never counted as income or spending.
  * - Valuations come from Trading 212 (read-only API) or are typed in.
  */
-import { type DB, tx } from './db.ts';
+import { type DB } from './db.ts';
 import { ValidationError, assertPence, parseMoney } from './money.ts';
 import { isIsoDate, todayIso } from './dates.ts';
 import { contributions } from './contributions.ts';
@@ -59,62 +59,7 @@ export function trading212Config(env = process.env): T212Config | null {
   return { key, secret, baseUrl };
 }
 
-type Fetch = (url: string, init: { headers: Record<string, string>; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<any> }>;
-
-const lastCall = new WeakMap<DB, Map<number, number>>();
-
-/**
- * Fetch the account summary and store today's valuation.
- * Only GET /equity/account/summary is ever called. Keys are never logged or returned.
- */
-export async function syncTrading212(db: DB, accountId: number, config: T212Config | null, fetchImpl: Fetch = fetch as unknown as Fetch) {
-  const acc = db.prepare('SELECT * FROM accounts WHERE id = ?').get(accountId) as any;
-  if (!acc || acc.type !== 'investment') throw new ValidationError('Not an investment account');
-  if (!config) {
-    const msg = 'Add T212_API_KEY and T212_API_SECRET to the .env file, then restart the app.';
-    db.prepare('UPDATE accounts SET sync_error = ? WHERE id = ?').run(msg, accountId);
-    throw new ValidationError(msg);
-  }
-  // Trading 212 allows one summary request every 5 seconds.
-  const now = Date.now();
-  if (!lastCall.has(db)) lastCall.set(db, new Map());
-  const calls = lastCall.get(db)!;
-  if (now - (calls.get(accountId) ?? 0) < 6000) throw new ValidationError('Synced a moment ago. Try again in a few seconds.');
-  calls.set(accountId, now);
-
-  let body: any;
-  try {
-    const auth = Buffer.from(`${config.key}:${config.secret}`).toString('base64');
-    const res = await fetchImpl(`${config.baseUrl}/equity/account/summary`, {
-      headers: { Authorization: `Basic ${auth}`, Accept: 'application/json' },
-      signal: AbortSignal.timeout(15000),
-    });
-    if (res.status === 401 || res.status === 403) {
-      throw new Error('Trading 212 rejected the API key. Check it was created on the ISA account with the “Account data” permission, and that T212_API_KEY and T212_API_SECRET are both set.');
-    }
-    if (res.status === 429) throw new Error('Trading 212 is rate-limiting requests. It will retry at the next sync.');
-    if (!res.ok) throw new Error(`Trading 212 returned an error (${res.status}).`);
-    body = await res.json();
-  } catch (e: any) {
-    const msg = e?.name === 'TimeoutError' || e?.name === 'AbortError' ? 'Trading 212 did not respond in time.'
-      : e instanceof Error && e.message.startsWith('Trading 212') ? e.message
-      : 'Could not reach Trading 212. Check your internet connection.';
-    db.prepare('UPDATE accounts SET sync_error = ? WHERE id = ?').run(msg, accountId);
-    throw new ValidationError(msg);
-  }
-
-  const parsed = parseSummary(body);
-  if ('error' in parsed) {
-    db.prepare('UPDATE accounts SET sync_error = ? WHERE id = ?').run(parsed.error, accountId);
-    throw new ValidationError(parsed.error);
-  }
-  tx(db, () => {
-    setValuation(db, accountId, todayIso(), parsed.value, 'trading212', parsed.details);
-    db.prepare("UPDATE accounts SET last_synced_at = datetime('now'), sync_error = NULL WHERE id = ?").run(accountId);
-  });
-  return parsed;
-}
-
+/** Reads Trading 212's account summary into a valuation. The full sync (t212.ts) uses it. */
 export function parseSummary(body: any): { value: number; details: Record<string, number | string | null> } | { error: string } {
   if (!body || typeof body !== 'object') return { error: 'Trading 212 sent an unexpected response.' };
   if (body.currency && body.currency !== 'GBP') return { error: `This Trading 212 account is in ${body.currency}; only GBP is supported.` };

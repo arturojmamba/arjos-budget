@@ -1,6 +1,6 @@
 # ISA Paid in from one place, and the old Trading 212 sync deleted
 
-Status: agreed, 2026-12-04. Step 1 done.
+Status: done, 2026-12-04.
 
 ## Why
 
@@ -33,5 +33,6 @@ Status: agreed, 2026-12-04. Step 1 done.
    - Test: in one tax year, £5,000 by bank transfer, a £1,000 Trading 212 card deposit, £2,000 taken out and put back, and a £3,000 transfer in from another ISA. The year review and Investing both show £6,000 used of £20,000.
    - (Done: `isaStatus(db, today, inYear)`; `taxYear` in `server/dates.ts`; tests in `tests/contributions.test.ts`, with one more for a closed ISA in a past year. On the demo data 2025/26 went from £1,000 to £3,200, because the bank statements start in January 2026 but Trading 212's record has every deposit from May 2025. 2026/27 was unchanged at £2,500, and the calendar view no longer shows an ISA figure.)
 2. **Delete the old sync.** `syncTrading212` and its tests go; the `parseSummary` tests stay. The suite passes and nothing else changes.
+   - (Done: about 50 lines gone from `server/investments.ts` and one test from `tests/investments.test.ts`. The full sync's own tests in `tests/t212.test.ts` already cover what that test did for the old one: the auth header, a rejected key, and the key never appearing in errors or status.)
 
 Each step is its own commit, with its own tests.
