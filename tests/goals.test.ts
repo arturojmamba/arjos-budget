@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { testDb } from './fixtures.ts';
 import { createTransaction, simpleToPostings } from '../server/ledger.ts';
 import { updateAccount } from '../server/admin.ts';
-import { listGoals, createGoal, updateGoal, moveMoney, deleteGoal, archiveGoal } from '../server/goals.ts';
+import { listGoals, createGoal, updateGoal, moveMoney, deleteGoal, archiveGoal, recordReached } from '../server/goals.ts';
 
 function setup() {
   const db = testDb();
@@ -147,4 +147,26 @@ test('money with a job: Goals and Can I afford it? share each account out the sa
     assert.deepEqual({ emergency: a.emergency, goals: a.goals }, job(id));
   }
   assert.ok(car);
+});
+
+test("reading goals never writes; the date a goal's reached is recorded by the check", () => {
+  const { db, acc, move } = setup();
+  const northbank = acc('Northbank Current'), harbour = acc('Harbour Savings');
+  const id = createGoal(db, { name: 'Bike', accountId: harbour, target: 50000 }, '2026-05-01');
+  const stored = () => (db.prepare('SELECT completed_at FROM goals WHERE id = ?').get(id) as { completed_at: string | null }).completed_at;
+  // A transaction takes it past its target: the list shows it reached today, but writes nothing.
+  move('2026-06-10', 60000, northbank, harbour);
+  const before = db.prepare('SELECT * FROM goals').all();
+  assert.equal(listGoals(db, '2026-06-12').goals.find((g) => g.id === id)!.completedAt, '2026-06-12');
+  assert.deepEqual(db.prepare('SELECT * FROM goals').all(), before, 'listing goals changes nothing');
+  assert.equal(stored(), null);
+  // The check records it; later lists show that date.
+  assert.equal(recordReached(db, '2026-06-12'), 1);
+  assert.equal(stored(), '2026-06-12');
+  assert.equal(listGoals(db, '2026-06-30').goals.find((g) => g.id === id)!.completedAt, '2026-06-12');
+  assert.equal(recordReached(db, '2026-06-30'), 0, 'nothing new');
+  // Spending it takes it back below its target: the next check clears the date.
+  move('2026-07-01', 30000, harbour, northbank);
+  assert.equal(recordReached(db, '2026-07-02'), 1);
+  assert.equal(stored(), null);
 });

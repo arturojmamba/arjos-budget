@@ -137,8 +137,6 @@ export function listGoals(db: DB, today = todayIso(), opts: { includeArchived?: 
     if (g.target != null) {
       status = done ? 'done' : g.deadline && neededPerMonth != null ? (rate >= neededPerMonth * 0.95 ? 'on_track' : 'behind') : 'on_track';
     }
-    if (done && !g.completed_at) db.prepare("UPDATE goals SET completed_at = date('now') WHERE id = ?").run(g.id);
-    if (!done && g.completed_at) db.prepare('UPDATE goals SET completed_at = NULL WHERE id = ?').run(g.id);
 
     // Investments followed in full: split into what you paid in and growth.
     const isInvestment = acc?.type === 'investment';
@@ -191,6 +189,24 @@ export function listGoals(db: DB, today = todayIso(), opts: { includeArchived?: 
       count: live.length,
     },
   };
+}
+
+/**
+ * Record the date each goal was reached (the year review lists them), and clear it if a goal has dropped
+ * back below its target. Reading goals never writes: this runs at start, when the day changes, and after
+ * a goal changes or money is set aside. A goal reached since the last check shows as reached today.
+ * Returns how many goals changed.
+ */
+export function recordReached(db: DB, today = todayIso()): number {
+  let changed = 0;
+  const stored = new Map((db.prepare('SELECT id, completed_at FROM goals').all() as { id: number; completed_at: string | null }[]).map((r) => [r.id, r.completed_at]));
+  const set = db.prepare('UPDATE goals SET completed_at = ? WHERE id = ?');
+  for (const g of listGoals(db, today).goals) {
+    const was = stored.get(g.id) ?? null;
+    if (g.completedAt && !was) { set.run(today, g.id); changed++; }
+    if (!g.completedAt && was) { set.run(null, g.id); changed++; }
+  }
+  return changed;
 }
 
 /**
@@ -254,6 +270,7 @@ export function createGoal(db: DB, i: GoalInput, today = todayIso()): number {
     ).run(i.name.trim(), i.icon ?? '🎯', colour, i.accountId, mode, i.target ?? null, i.deadline || null,
       i.monthlyPercent != null ? null : i.monthlyTarget ?? null, i.monthlyPercent ?? null, i.isEmergency ? 1 : 0, i.notes?.trim() || null, order).lastInsertRowid);
     if (mode === 'share' && i.startWith) moveMoney(db, id, { amount: i.startWith, date: today, note: 'Starting amount', opening: true });
+    recordReached(db, today);
     return id;
   });
 }
@@ -282,6 +299,7 @@ export function updateGoal(db: DB, id: number, i: GoalInput) {
          is_emergency = ?, notes = ? WHERE id = ?`,
     ).run(i.name.trim(), i.icon !== undefined ? i.icon : g.icon, i.colour ?? g.colour, i.accountId, mode, i.target ?? null, i.deadline || null,
       i.monthlyPercent != null ? null : i.monthlyTarget ?? null, i.monthlyPercent ?? null, i.isEmergency ? 1 : 0, i.notes?.trim() || null, id);
+    recordReached(db);
   });
 }
 
@@ -292,6 +310,7 @@ export function archiveGoal(db: DB, id: number, archived: boolean) {
     throw new ValidationError('Another goal now uses the rest of this account. Change that one first.');
   }
   db.prepare('UPDATE goals SET archived = ? WHERE id = ?').run(archived ? 1 : 0, id);
+  recordReached(db);
 }
 
 /** Delete a goal. Money set aside for it goes back to the rest of the account; no real money moves. */
@@ -333,6 +352,7 @@ export function moveMoney(db: DB, goalId: number, m: { amount: number; date?: st
     }
     db.prepare('INSERT INTO goal_moves (goal_id, date, amount, note, opening) VALUES (?, ?, ?, ?, ?)').run(g.id, date, amount, m.note?.trim() || null, m.opening ? 1 : 0);
   });
+  recordReached(db);
 }
 
 export function goalMoves(db: DB, goalId: number) {

@@ -1,6 +1,6 @@
 # Goals own money with a job, and count what's added by the Saved rule
 
-Status: agreed, 2026-12-04. Steps 1 and 2 done.
+Status: done, 2026-12-04.
 
 ## Why
 
@@ -40,5 +40,6 @@ Status: agreed, 2026-12-04. Steps 1 and 2 done.
    - It runs at start and with the daily bill match, and after goal changes and money moves.
    - `listGoals` stops writing.
    - Tests: listing goals changes nothing in the database; a goal reached by a transaction is recorded at the next check, and shows as reached today before then.
+   - (Done: `recordReached` in `server/goals.ts`, run from `start.ts` with the daily bill match and at the end of `createGoal`, `updateGoal`, `archiveGoal` and `moveMoney`. On the demo data nothing changed; with the stored date cleared, starting the app recorded New laptop as reached that day.)
 
 Each step is its own commit, with its own tests.
