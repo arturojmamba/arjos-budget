@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.18",
+    "date": "2026-12-04",
+    "changes": [
+      "Bills and income: a debt repayment's history lists every repayment on the debt, the same ones Accounts shows, including ones made before you added it to Bills, after you archived it, or for a different amount"
+    ]
+  },
+  {
     "version": "1.21.17",
     "date": "2026-12-04",
     "changes": [
