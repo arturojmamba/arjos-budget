@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.17",
+    "date": "2026-12-04",
+    "changes": [
+      "Reports: the tax-year review's ISA paid in is the allowance used, the same figure as Investing: Trading 212 deposits count, money transferred in from another ISA and money put back into a flexible ISA don't, and ISAs you've since closed still count in their year",
+      "Reports: the calendar-year review no longer shows an ISA figure, since the allowance runs 6 April to 5 April"
+    ]
+  },
+  {
     "version": "1.21.16",
     "date": "2026-12-04",
     "changes": [
