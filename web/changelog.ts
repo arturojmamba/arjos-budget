@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.19",
+    "date": "2026-12-04",
+    "changes": [
+      "Bills and income: an income's history lists every payment into its account that matches its name, including pay from before you added it, not only the paydays it was linked to"
+    ]
+  },
+  {
     "version": "1.21.18",
     "date": "2026-12-04",
     "changes": [
