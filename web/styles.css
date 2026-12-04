@@ -1087,33 +1087,31 @@ kbd { font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding
 /* Investing */
 .inv-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .inv-title { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
-.pie-table { width: 100%; border-collapse: collapse; font-size: 13.5px; table-layout: fixed; }
-.pie-table th { text-align: left; font-size: 12px; font-weight: 600; color: var(--text-3); padding: 4px 6px; }
-.pie-table th:first-child { width: 52%; }
-.pie-table td { padding: 7px 6px; border-top: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pie-table tbody tr { cursor: pointer; }
-.pie-table tbody tr:hover td { background: var(--surface-2); }
-.pie-table .num, .hold-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .table-wrap { overflow-x: auto; }
-.hold-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.hold-table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+.hold-table th:nth-child(2) { width: 112px; }
+.hold-table th:nth-child(3) { width: 104px; }
+.hold-table th:nth-child(4) { width: 128px; }
+.hold-name .stack > .muted.small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 960px) { .hold-table th:nth-child(4), .hold-table td:nth-child(4) { display: none; } }
 .hold-table th { text-align: left; font-size: 12px; font-weight: 600; color: var(--text-2); padding: 4px 12px 8px; white-space: nowrap; }
 .hold-table td { padding: 10px 12px; border-top: 1px solid var(--border); white-space: nowrap; }
 .hold-table th:first-child, .hold-table td:first-child { padding-left: 20px; }
 .hold-table th:last-child, .hold-table td:last-child { padding-right: 20px; }
 .hold-table tbody tr { cursor: pointer; }
 .hold-table tbody tr:hover td, .hold-table tbody tr:focus-visible td { background: var(--surface-2); outline: none; }
-.hold-name { display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 360px; }
+.hold-name { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ticker-badge { flex: 0 0 auto; min-width: 46px; height: 30px; padding: 0 6px; border-radius: 8px; display: inline-grid; place-items: center; background: var(--accent-soft); color: var(--text); font-size: 11px; font-weight: 700; letter-spacing: 0.02em; }
 .ticker-badge.sm { min-width: 40px; height: 22px; font-size: 11px; border-radius: 6px; vertical-align: middle; }
 .hold-foot { padding: 10px 20px 14px; margin: 0; }
+.hold-table tr.hold-group td { background: var(--surface-2); padding-top: 8px; padding-bottom: 8px; cursor: default; white-space: normal; }
+.hold-table tbody tr.hold-group:hover td { background: var(--surface-2); }
 .inv-note { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13.5px; color: var(--text-2); }
 .inv-share { display: inline-block; width: 72px; margin: 0 8px 0 0; vertical-align: middle; }
 .pie-rows td .muted.small { display: block; margin-top: 2px; white-space: normal; }
 .pie-rows tr.sub-row td:first-child { padding-left: 42px; }
 .pie-rows tr.sub-row td { background: var(--surface-2); }
-.pie-detail > td { background: var(--surface-2); padding: 6px 20px 12px 42px !important; }
-.pie-detail .pie-table { margin-bottom: 6px; }
 .isa-sources { display: flex; flex-direction: column; gap: 8px; }
 .isa-sources p { margin: 0; }
 .activity { list-style: none; margin: 0; padding: 0; }
@@ -1128,7 +1126,6 @@ kbd { font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding
 .sub-head { margin: 4px 0 8px; font-size: 14px; }
 @media (max-width: 640px) {
   .hide-sm { display: none; }
-  .hold-name { max-width: 190px; }
   .hold-table th:first-child, .hold-table td:first-child { padding-left: 14px; }
   .hold-table th:last-child, .hold-table td:last-child { padding-right: 14px; }
 }
@@ -1136,13 +1133,10 @@ kbd { font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding
 @media (max-width: 640px) {
   .investing .card-head { flex-wrap: wrap; row-gap: 8px; }
   .investing .card-head .segmented { max-width: 100%; overflow-x: auto; }
-  .hold-name { max-width: 150px; gap: 8px; }
+  .hold-name { gap: 8px; }
   .hold-name .ticker-badge { display: none; }
   .hold-name .muted.small .tag { display: none; }
   .hold-table td, .hold-table th { padding-left: 8px; padding-right: 8px; }
-  .pie-table th:first-child { width: 36%; }
-  .pie-table { font-size: 13px; }
-  .pie-table .ticker-badge { display: none; }
 }
 @media (max-width: 640px) {
   .pref-row { flex-wrap: wrap; row-gap: 8px; }
@@ -1716,10 +1710,6 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
   .stats > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 /* Pie holdings: numbers never get "…"; the holding name gives way instead (full name on hover). */
-.pie-table th:first-child { width: auto; }
-.pie-table th:nth-child(2), .pie-table th:nth-child(3) { width: 60px; }
-.pie-table th:nth-child(4) { width: 92px; }
-.pie-table td.num { overflow: visible; text-overflow: clip; }
 /* Categories: the short Income list stays in view beside the long Spending list. */
 .grid-2-cards > .cat-side { align-self: start; }
 @media (min-width: 1101px) { .grid-2-cards > .cat-side { position: sticky; top: 18px; } }

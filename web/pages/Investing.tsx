@@ -116,16 +116,14 @@ function TradingAccount({ accountId, onSynced }: { accountId: number; onSynced: 
   usePageAdd(syncingNow ? 'Syncing…' : 'Sync now', () => t212.sync(), { icon: 'refresh', disabled: syncingNow || !meta.trading212.configured });
   const { params } = useRoute();
   const raw = params.get('view');
-  const tab: 'holdings' | 'returns' | 'isa' = raw === 'isa' ? 'isa' : raw === 'returns' || raw === 'performance' ? 'returns' : 'holdings';
+  const tab: 'holdings' | 'returns' | 'activity' | 'isa' = raw === 'isa' ? 'isa' : raw === 'activity' ? 'activity' : raw === 'returns' || raw === 'performance' ? 'returns' : 'holdings';
 
   if (!data) return <div className="skeleton" style={{ height: 120 }} />;
   if (!data.account) return null;
   const s = data.summary;
   const syncing = !!t212.status?.running;
   const upPct = s.netDeposited > 0 ? s.gainOnDeposits / s.netDeposited : null;
-  const notes: string[] = [];
-  if (s.cash.free != null && s.cash.free >= 2500) notes.push(`${money(s.cash.free)} is waiting to be invested.`);
-  if (data.pending.length) notes.push(`${data.pending.length} order${data.pending.length === 1 ? ' is' : 's are'} waiting to fill.`);
+  const waiting = s.cash.free != null && s.cash.free >= 2500 ? s.cash.free : 0;
 
   return (
     <>
@@ -140,19 +138,31 @@ function TradingAccount({ accountId, onSynced }: { accountId: number; onSynced: 
       </div>
 
       <div className="stats">
-        <Stat label="Value" value={<Money value={s.value} />} sub={s.cash.total ? `including ${money(s.cash.total)} cash` : 'all invested'} />
+        <Stat label="Value" value={<Money value={s.value} />}
+          sub={waiting ? `${money(waiting)} of it not invested yet` : s.cash.total ? `including ${money(s.cash.total)} cash` : 'all invested'} />
         <Stat label="Money put in" value={<Money value={s.netDeposited} />}
           sub={s.withdrawn ? `${money(s.deposited)} in, ${money(s.withdrawn)} taken out` : `from ${s.contributionSource === 'trading212' ? 'Trading 212' : 'your bank transfers'}`} />
         <Stat label="Up or down" value={<Money value={s.gainOnDeposits} sign />} tone={s.gainOnDeposits >= 0 ? 'good' : 'bad'}
           sub={upPct != null ? `${signedPct(upPct)} on what you put in` : 'value against money put in'} />
       </div>
-      {notes.length > 0 && <p className="inv-note"><Icon name="info" size={14} /> {notes.join(' ')}</p>}
+      {data.pending.length > 0 && <p className="inv-note"><Icon name="info" size={14} /> {data.pending.length} order{data.pending.length === 1 ? ' is' : 's are'} waiting to fill.</p>}
 
       <div className="row gap">
         <Segmented value={tab} onChange={(v) => setParams('/investing', { account: params.get('account'), view: v === 'holdings' ? null : v })}
-          options={[{ value: 'holdings', label: 'Holdings' }, { value: 'returns', label: 'Returns' }, { value: 'isa', label: 'ISA allowance' }]} />
+          options={[{ value: 'holdings', label: 'Holdings' }, { value: 'returns', label: 'Returns' }, { value: 'activity', label: 'Activity' }, { value: 'isa', label: 'ISA allowance' }]} />
       </div>
-      {tab === 'returns' && <Returns onOpen={setOpen} />}
+      {tab === 'returns' && <Returns onOpen={setOpen} simple={upPct} />}
+      {tab === 'activity' && (
+        <Card title="Activity" pad={false}>
+          <PagedActivity items={data.activity} render={(a, i) => (
+            <li key={i}>
+              <span className={`act-icon act-${a.kind}`}><Icon name={ACT_ICON[a.kind] ?? 'transfer'} size={15} /></span>
+              <div className="grow"><span>{a.title}</span><span className="muted small">{shortDate(a.date)}{a.detail ? ` · ${a.detail}` : ''}</span></div>
+              {a.amount != null && <span className={a.kind === 'deposit' || a.kind === 'dividend' || a.kind === 'interest' ? 'tone-good' : ''}>{money(Math.abs(a.amount))}</span>}
+            </li>
+          )} />
+        </Card>
+      )}
       {tab === 'isa' && <IsaAllowance />}
       {tab === 'holdings' && (data.holdings.length === 0 ? (
         <Card><Empty icon="trending-up" title="No holdings yet">{data.account.synced ? 'Sync with Trading 212 to pull in your holdings.' : 'This account isn’t synced with Trading 212. Turn syncing on under Accounts to see holdings.'}</Empty></Card>
@@ -166,17 +176,7 @@ function TradingAccount({ accountId, onSynced }: { accountId: number; onSynced: 
               </>
             ) : <p className="muted">Coil saves the value once a day when it syncs, so this chart fills in over the coming days.</p>}
           </Card>
-          <HoldingsTable holdings={data.holdings} onOpen={setOpen} />
-          {data.pies.length > 0 && <PiesCard pies={data.pies} onOpen={setOpen} />}
-          <Card title="Recent activity" pad={false}>
-            <PagedActivity items={data.activity} render={(a, i) => (
-              <li key={i}>
-                <span className={`act-icon act-${a.kind}`}><Icon name={ACT_ICON[a.kind] ?? 'transfer'} size={15} /></span>
-                <div className="grow"><span>{a.title}</span><span className="muted small">{shortDate(a.date)}{a.detail ? ` · ${a.detail}` : ''}</span></div>
-                {a.amount != null && <span className={a.kind === 'deposit' || a.kind === 'dividend' || a.kind === 'interest' ? 'tone-good' : ''}>{money(Math.abs(a.amount))}</span>}
-              </li>
-            )} />
-          </Card>
+          <HoldingsTable holdings={data.holdings} pies={data.pies} onOpen={setOpen} />
         </>
       ))}
       {open && <HoldingModal ticker={open} onClose={() => setOpen(null)} />}
@@ -186,88 +186,83 @@ function TradingAccount({ accountId, onSynced }: { accountId: number; onSynced: 
 
 const ACT_ICON: Record<string, string> = { buy: 'plus', autoinvest: 'repeat', sell: 'cash', deposit: 'download', withdrawal: 'upload', interest: 'percentage', dividend: 'gift', fee: 'alert', transfer: 'transfer' };
 
-/** Biggest first: what it is, what it's worth, how it's done, and its share. Click for shares, prices and orders. */
-function HoldingsTable({ holdings, onOpen }: { holdings: Holding[]; onOpen: (t: string) => void }) {
-  const sorted = useMemo(() => [...holdings].sort((a, b) => (b.value ?? 0) - (a.value ?? 0)), [holdings]);
-  const { rows, pager } = usePaged(sorted, 10, String(sorted.length));
+interface PieGroup { pie: Pie | null; count: number }
+interface HoldingRow { h: Holding; group: PieGroup; first: boolean; drift: number | null }
+
+/**
+ * What you own, biggest first, under the pie each is in (with the pie's value, return and goal), then
+ * anything not in a pie. Ten holdings a page; a page that starts inside a pie repeats its heading.
+ * Click a holding for its shares, prices and orders.
+ */
+function HoldingsTable({ holdings, pies, onOpen }: { holdings: Holding[]; pies: Pie[]; onOpen: (t: string) => void }) {
+  const ordered = useMemo(() => {
+    const byValue = (a: Holding, b: Holding) => (b.value ?? 0) - (a.value ?? 0);
+    const out: HoldingRow[] = [];
+    const placed = new Set<string>();
+    for (const pie of [...pies].sort((a, b) => (b.value ?? 0) - (a.value ?? 0))) {
+      const own = holdings.filter((h) => h.pies[0]?.id === pie.id).sort(byValue);
+      const group = { pie, count: own.length };
+      own.forEach((h, i) => { placed.add(h.ticker); out.push({ h, group, first: i === 0, drift: pie.holdings.find((x) => x.ticker === h.ticker)?.drift ?? null }); });
+    }
+    const rest = holdings.filter((h) => !placed.has(h.ticker)).sort(byValue);
+    const group = { pie: null, count: rest.length };
+    rest.forEach((h, i) => out.push({ h, group, first: i === 0, drift: null }));
+    return out;
+  }, [holdings, pies]);
+  const { rows, pager } = usePaged(ordered, 10, String(ordered.length));
+  const grouped = ordered.some((r) => r.group.pie);
   return (
-    <Card title="Holdings" pad={false} action={<span className="muted small">Click one for its shares, prices and orders</span>}>
+    <Card title="Holdings" pad={false}>
       <div className="table-wrap">
         <table className="hold-table">
-          <thead><tr><th>Holding</th><th className="num">Value</th><th className="num">Return</th><th className="hide-sm">Share</th></tr></thead>
+          <thead><tr><th>Holding</th><th className="num">Value</th><th className="num" title="In pounds, including currency moves">Return</th><th className="hide-sm">Share</th></tr></thead>
           <tbody>
-            {rows.map((h) => (
-              <tr key={h.ticker} {...clickableRow(() => onOpen(h.ticker), `Open ${h.name}`)}>
-                <td>
-                  <div className="hold-name">
-                    <span className="ticker-badge">{h.symbol.slice(0, 5)}</span>
-                    <div className="stack" style={{ gap: 1, minWidth: 0 }}>
-                      <strong className="ellipsis" title={h.name}>{h.name}</strong>
-                      <span className="muted small">{h.pies.length ? h.pies.map((p) => p.name).join(', ') : h.type}{h.free && ' · free shares'}</span>
+            {rows.map((r, i) => (
+              <React.Fragment key={r.h.ticker}>
+                {grouped && (r.first || i === 0) && <PieHeading group={r.group} continued={!r.first} />}
+                <tr {...clickableRow(() => onOpen(r.h.ticker), `Open ${r.h.name}`)}>
+                  <td>
+                    <div className="hold-name">
+                      <span className="ticker-badge">{r.h.symbol.slice(0, 5)}</span>
+                      <div className="stack" style={{ gap: 1, minWidth: 0 }}>
+                        <strong className="ellipsis" title={r.h.name}>{r.h.name}</strong>
+                        <span className="muted small">
+                          {r.drift != null && Math.abs(r.drift) >= 0.02
+                            ? <span className="tone-warn" title="More than 2 points from its target in the pie. Trading 212 rebalances when you invest or tap Rebalance.">{pct(Math.abs(r.drift), 0)} {r.drift > 0 ? 'over' : 'under'} target</span>
+                            : r.h.type}
+                          {r.h.free && ' · free shares'}{r.h.pies.length > 1 && ` · also in ${r.h.pies.slice(1).map((p) => p.name).join(', ')}`}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                </td>
-                <td className="num"><strong>{h.value != null ? money(h.value) : '–'}</strong></td>
-                <td className={`num ${tone(h.pl)}`}>{h.pl != null ? money(h.pl, { sign: true }) : '–'}<div className="small">{h.free ? 'free' : signedPct(h.plPct)}</div></td>
-                <td className="hide-sm"><span className="share-line inv-share"><span style={{ width: `${Math.max(1, Math.round((h.weight ?? 0) * 100))}%`, background: 'var(--nw-investments)' }} /></span><span className="muted small">{pct(h.weight ?? 0, (h.weight ?? 0) < 0.1 ? 1 : 0)}</span></td>
-              </tr>
+                  </td>
+                  <td className="num"><strong>{r.h.value != null ? money(r.h.value) : '–'}</strong></td>
+                  <td className={`num ${tone(r.h.pl)}`}>{r.h.pl != null ? money(r.h.pl, { sign: true }) : '–'}<div className="small">{r.h.free ? 'free' : signedPct(r.h.plPct)}</div></td>
+                  <td className="hide-sm"><span className="share-line inv-share"><span style={{ width: `${Math.max(1, Math.round((r.h.weight ?? 0) * 100))}%`, background: 'var(--nw-investments)' }} /></span><span className="muted small">{pct(r.h.weight ?? 0, (r.h.weight ?? 0) < 0.1 ? 1 : 0)}</span></td>
+                </tr>
+              </React.Fragment>
             ))}
           </tbody>
         </table>
       </div>
       {pager}
-      <p className="muted small hold-foot">Returns are in pounds and include currency moves.</p>
     </Card>
   );
 }
 
-/** One row per pie; open one to see each holding against its target. */
-function PiesCard({ pies, onOpen }: { pies: Pie[]; onOpen: (t: string) => void }) {
-  const [shown, setShown] = useState<string | null>(null);
+/** A pie's heading row in Holdings: its name, how many holdings, cash waiting, goal, value and return. */
+function PieHeading({ group, continued }: { group: PieGroup; continued: boolean }) {
+  const p = group.pie;
+  const name = p?.name ?? 'Not in a pie';
+  if (continued || !p) return <tr className="hold-group"><td colSpan={4}><strong>{name}</strong><span className="muted small">{continued ? ' continued' : ` · ${group.count} holding${group.count === 1 ? '' : 's'}`}</span></td></tr>;
+  const bits = [`${group.count} holding${group.count === 1 ? '' : 's'}`, p.cash && p.cash >= 100 ? `${money(p.cash)} cash waiting` : null,
+    p.goal ? `${pct(p.goalPct ?? 0)} of its ${money(p.goal, { whole: true })} goal` : null].filter(Boolean);
   return (
-    <Card title="Pies" pad={false}>
-      <div className="table-wrap">
-        <table className="report-table pie-rows">
-          <thead><tr><th>Pie</th><th className="num">Value</th><th className="num">Return</th><th className="hide-sm">Goal</th></tr></thead>
-          <tbody>
-            {pies.map((p) => {
-              const off = p.holdings.filter((h) => h.drift != null && Math.abs(h.drift) >= 0.02).length;
-              const isOpen = shown === p.id;
-              return (
-                <React.Fragment key={p.id}>
-                  <tr className="clickable" aria-expanded={isOpen} {...clickableRow(() => setShown(isOpen ? null : p.id), `${isOpen ? 'Close' : 'Open'} ${p.name}`)}>
-                    <td><span className="row gap nowrap"><Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={14} /><strong>{p.name}</strong></span>
-                      <span className="muted small">{p.holdings.length} holding{p.holdings.length === 1 ? '' : 's'}{off ? ` · ${off} off target` : ''}{p.cash && p.cash >= 100 ? ` · ${money(p.cash)} cash waiting` : ''}</span></td>
-                    <td className="num"><strong>{money(p.value ?? 0)}</strong></td>
-                    <td className={`num ${tone(p.result)}`}>{money(p.result ?? 0, { sign: true })}<div className="small">{signedPct(p.resultPct)}</div></td>
-                    <td className="hide-sm">{p.goal ? <><span className="share-line inv-share"><span style={{ width: `${Math.min(100, Math.round((p.goalPct ?? 0) * 100))}%`, background: 'var(--accent)' }} /></span><span className="muted small">{pct(p.goalPct ?? 0)} of {money(p.goal, { whole: true })}</span></> : <span className="muted small">No goal</span>}</td>
-                  </tr>
-                  {isOpen && (
-                    <tr className="pie-detail"><td colSpan={4}>
-                      {p.holdings.length === 0 ? <p className="muted small">Sync again to see what's in this pie.</p> : (
-                        <table className="pie-table">
-                          <thead><tr><th>Holding</th><th className="num">Target</th><th className="num">Now</th></tr></thead>
-                          <tbody>
-                            {p.holdings.map((h) => (
-                              <tr key={h.ticker} {...clickableRow(() => onOpen(h.ticker), `Open ${h.name}`)}>
-                                <td title={h.name}><span className="ticker-badge sm">{h.symbol.slice(0, 5)}</span> <span className="ellipsis">{h.name}</span></td>
-                                <td className="num muted">{h.target != null ? pct(h.target) : '–'}</td>
-                                <td className="num">{h.current != null ? pct(h.current) : '–'}{h.drift != null && Math.abs(h.drift) >= 0.02 && <span className="tone-warn small"> {h.drift > 0 ? 'over' : 'under'}</span>}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      )}
-                      {off > 0 && <p className="muted small">Over or under means more than 2 points from its target. Trading 212 rebalances when you invest or tap Rebalance.</p>}
-                    </td></tr>
-                  )}
-                </React.Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </Card>
+    <tr className="hold-group">
+      <td><strong>{name}</strong><span className="muted small"> · {bits.join(' · ')}</span></td>
+      <td className="num"><strong>{money(p.value ?? 0)}</strong></td>
+      <td className={`num ${tone(p.result)}`}>{money(p.result ?? 0, { sign: true })}<div className="small">{signedPct(p.resultPct)}</div></td>
+      <td className="hide-sm" />
+    </tr>
   );
 }
 
@@ -350,7 +345,8 @@ interface Perf {
   pies: { name: string; total: number; value: number; bought: number; count: number; pct: number | null }[];
 }
 
-function Returns({ onOpen }: { onOpen: (t: string) => void }) {
+/** `simple`: the header's up-or-down as a share of money put in, which this tab's figure is set beside. */
+function Returns({ onOpen, simple }: { onOpen: (t: string) => void; simple: number | null }) {
   const { data } = useData<Perf>(() => api.get('/api/investing/performance'), []);
   const [shown, setShown] = useState<string | null>(null);
   if (!data) return <div className="loading" />;
@@ -365,10 +361,12 @@ function Returns({ onOpen }: { onOpen: (t: string) => void }) {
   return (
     <div className="stack">
       <p className="report-lede">
-        {data.periodReturn != null ? <>Your investments are <strong className={data.periodReturn >= 0 ? 'tone-good' : 'tone-bad'}>{data.periodReturn >= 0 ? 'up' : 'down'} {pct(Math.abs(data.periodReturn), 1)}</strong> since {shortDate(data.since)} ({months} month{months === 1 ? '' : 's'})</> : <>Since {shortDate(data.since)}</>}
-        {data.annual != null && <>, about <strong>{signedPct(data.annual)} a year</strong>{data.annualReliable ? '' : ' (rough, as it’s under a year)'}</>}.
-        {' '}This counts how long each pound has been invested, so money added recently doesn't skew it.
-        {data.costs.fees > 0 && <> Fees and stamp duty came to {money(data.costs.fees)}{data.costs.pctOfBought != null ? `, ${pct(data.costs.pctOfBought, 2)} of what you bought` : ''}.</>}
+        {data.periodReturn != null ? <>
+          <strong className={data.periodReturn >= 0 ? 'tone-good' : 'tone-bad'}>{data.periodReturn >= 0 ? 'Up' : 'Down'} {pct(Math.abs(data.periodReturn), 1)}</strong> over {months} month{months === 1 ? '' : 's'}
+          {data.annual != null && data.annualReliable && <>, about <strong>{signedPct(data.annual)} a year</strong></>}, counting how long each pound has been invested
+          {simple != null && <> (the {signedPct(simple)} above is against everything you've put in, however recently)</>}.
+        </> : <>Since {shortDate(data.since)}.</>}
+        {data.costs.fees > 0 && <> Fees and stamp duty: {money(data.costs.fees)}.</>}
       </p>
       <Card title="Where it came from">
         <ul className="perf-parts">
@@ -382,10 +380,10 @@ function Returns({ onOpen }: { onOpen: (t: string) => void }) {
         </ul>
         {data.costs.fxOnHoldings !== 0 && <p className="muted small">Currency moves are {money(data.costs.fxOnHoldings, { sign: true })} of your overseas shares' return.</p>}
       </Card>
-      <Card title="What made the return" pad={false} action={<span className="muted small">Open a pie to see its holdings</span>}>
+      <Card title="What made the return" pad={false}>
         <div className="table-wrap">
           <table className="report-table pie-rows">
-            <thead><tr><th>Pie</th><th className="hide-sm">Return</th><th className="num">£</th><th className="num">%</th></tr></thead>
+            <thead><tr><th>Pie</th><th className="hide-sm">Return</th><th className="num" title="Made or lost: on what you still own, on sales, and dividends">£</th><th className="num" title="Against what you paid">%</th></tr></thead>
             <tbody>
               {pies.map((p) => {
                 const isOpen = shown === p.name;
@@ -413,7 +411,6 @@ function Returns({ onOpen }: { onOpen: (t: string) => void }) {
             </tbody>
           </table>
         </div>
-        <p className="muted small hold-foot">Return is what each has made or lost: on what you still own, on sales, and dividends. % is against what you paid.</p>
       </Card>
     </div>
   );
@@ -484,15 +481,17 @@ function IsaAllowance() {
 function Deposits({ m, setEarlier }: { m: NonNullable<Isa['matching']>; setEarlier: (reference: string, on: boolean) => void }) {
   const { rows, pager } = usePaged(m.matched, 8, String(m.matched.length));
   const unmatched = m.t212Only.length + m.bankOnly.length;
+  const [all, setAll] = useState(false);
   return (
-    <Card title="Deposits this tax year" pad={false} action={<span className="muted small">{m.matched.length} matched to your bank</span>}>
+    <Card title="Deposits this tax year" pad={false}
+      action={m.matched.length > 0 ? <button className="link-btn small" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Hide' : `Show all ${m.matched.length}`}</button> : undefined}>
       <div className="pad isa-sources">
         <p className="small">
           From {m.bySource.map((s, i) => <React.Fragment key={s.account}>{i > 0 && (i === m.bySource.length - 1 ? ' and ' : ', ')}<strong>{s.account}</strong> {money(s.amount)}{s.savings && ' (moved from savings, not newly saved)'}</React.Fragment>)}.
         </p>
-        {unmatched === 0 ? <p className="small tone-good"><Icon name="check" size={14} /> Every deposit matches a bank transfer.</p> : (
+        {unmatched === 0 ? <p className="small tone-good"><Icon name="check" size={14} /> All {m.matched.length} deposits match a bank transfer.</p> : (
           <div className="sub-list">
-            <span className="muted small">Only on one side</span>
+            <span className="muted small">{m.matched.length} match a bank transfer. Only on one side:</span>
             {m.t212Only.map((x, i) => (
               <div key={`t${i}`} className="row small gap wrap"><span className="nowrap">{shortDate(x.date)}</span><span className="grow muted">Trading 212 only: {x.note}</span><strong>{money(x.amount, { sign: true })}</strong>
                 {x.type === 'TRANSFER' && x.amount > 0 && (
@@ -506,7 +505,7 @@ function Deposits({ m, setEarlier }: { m: NonNullable<Isa['matching']>; setEarli
           </div>
         )}
       </div>
-      {m.matched.length > 0 && <>
+      {all && m.matched.length > 0 && <>
         <div className="table-wrap">
           <table className="report-table">
             <thead><tr><th>Date</th><th>From</th><th className="num">Amount</th></tr></thead>
