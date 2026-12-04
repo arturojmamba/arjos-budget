@@ -3,6 +3,15 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.24",
+    "date": "2026-12-04",
+    "changes": [
+      "Bills and income: a bill's or subscription's History shows its earlier payments too, including ones from before you added it, found the same way bills are matched (its name, at about its usual amount)",
+      "Bills and income: an income's History leaves out small payments from the same name that aren't pay, as matching does",
+      "Bills and income: History says which payments it lists"
+    ]
+  },
+  {
     "version": "1.21.23",
     "date": "2026-12-04",
     "changes": [
