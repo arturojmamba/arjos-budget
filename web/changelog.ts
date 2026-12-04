@@ -3,6 +3,16 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.14",
+    "date": "2026-12-04",
+    "changes": [
+      "Budgets and Goals: take-home pay counts every regular income in Bills and income, so a second job or side income raises % budgets and goals (it used to be left out next to a salary)",
+      "Payday and take-home pay follow a pay rise entered in Bills and income from its date",
+      "Bonuses can be renamed, and categories under it count as bonuses everywhere: never part of take-home, and shown as extra in Plan",
+      "Income landing in the last few days of a month counts towards the same month in Bills and income as on its transaction"
+    ]
+  },
+  {
     "version": "1.21.13",
     "date": "2026-12-04",
     "changes": [
