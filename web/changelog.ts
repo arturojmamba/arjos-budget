@@ -3,6 +3,15 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.13",
+    "date": "2026-12-04",
+    "changes": [
+      "Debts: interest is worked out from the APR the way lenders state it (24.9% APR is 1.87% a month, not 2.08%), so interest next month and payoff figures come down a little and match Can I afford it?",
+      "Can I afford it?: with no statement day set, a card purchase goes on the payment for the statement it's assumed to land on (25 days before the due date), as in the card's forecast",
+      "Debts and Can I afford it? agree on a card's statement dates and on a payment up to 3 days late still counting for its statement"
+    ]
+  },
+  {
     "version": "1.21.12",
     "date": "2026-12-04",
     "changes": [
