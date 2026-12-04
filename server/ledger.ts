@@ -1,5 +1,5 @@
 import { type DB, tx, getSetting } from './db.ts';
-import { landsLate, yourPay, isYourPay } from './paycycle.ts';
+import { incomeMonth } from './paycycle.ts';
 import { assertPence, ValidationError, type Pence } from './money.ts';
 import { isIsoDate, monthOf, addMonths, daysInMonth } from './dates.ts';
 import { releasePaybacks, syncPaybacks, paybackFiling } from './owed.ts';
@@ -154,16 +154,8 @@ function validate(db: DB, input: TransactionInput) {
  */
 export function resolvePeriod(db: DB, input: TransactionInput): string {
   if (input.period) return input.period;
-  const month = monthOf(input.date);
-  if (input.kind !== 'income' || !landsLate(db, input.date)) return month;
-  const pay = yourPay(db);
-  const rolls = input.postings.some((p) => {
-    if (p.categoryId == null || p.amount <= 0) return false;
-    if (isYourPay(db, { categoryId: p.categoryId }, pay)) return true;
-    const c = db.prepare('SELECT roll_forward FROM categories WHERE id = ?').get(p.categoryId) as { roll_forward: number } | undefined;
-    return c?.roll_forward === 1;
-  });
-  return rolls ? addMonths(month, 1) : month;
+  if (input.kind !== 'income') return monthOf(input.date);
+  return incomeMonth(db, input.date, { categoryIds: input.postings.filter((p) => p.amount > 0).map((p) => p.categoryId) });
 }
 
 export function normaliseMerchant(description: string): string {

@@ -23,8 +23,16 @@ _Avoid_: ISA transfer (too broad), carried-in subscriptions
 ## Pay
 
 **Your pay**:
-The person's biggest active monthly income in Bills and income. Paydays, the pay cycle and the funded month all follow it.
+The person's biggest active monthly income in Bills and income, by its expected amount (a pay change counts from its date). Paydays, the pay cycle and the funded month all follow it.
 _Avoid_: Salary (fine in conversation, but not every pay is a salary), income (too broad: bonuses and interest are income too)
+
+**Take-home**:
+Every regular income the person has, as a monthly amount (bonuses and one-offs left out), or their own figure if they set one. With two jobs it's both; Your pay is only the bigger. Budget % limits, the 50/30/20 guide and goals' % amounts use it.
+_Avoid_: Your pay (that's one income), salary, net pay
+
+**Bonus**:
+Income in the Bonuses category or one under it (found by its role, so renaming it is fine). It's never part of Take-home, and Plan shows it as extra.
+_Avoid_: Extra (that's Plan's word for anything above what's expected)
 
 **Payday**:
 The date your pay lands: the last working day of the month (bank holidays included) or a fixed day of the month.

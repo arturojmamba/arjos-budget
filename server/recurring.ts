@@ -8,9 +8,9 @@
  */
 import { interestCategoryId } from './monthfigures.ts';
 import { type DB, tx, getSetting, setSetting } from './db.ts';
-import { landsLate, isYourPay } from './paycycle.ts';
+import { incomeMonth } from './paycycle.ts';
 import { ValidationError, assertPence } from './money.ts';
-import { addDays, addMonths, daysBetween, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
+import { addDays, addMonths, daysBetween, daysInMonth, isIsoDate, monthOf, onDay, todayIso } from './dates.ts';
 import { lastWorkingDay } from './calendar.ts';
 import { createTransaction, deleteTransaction, normaliseMerchant, simpleToPostings, isLiability } from './ledger.ts';
 import { listShares, shareCycles } from './shares.ts';
@@ -74,9 +74,7 @@ export function dueDates(r: Pick<RecurringRow, 'frequency' | 'start_date' | 'sch
   let k = Math.max(0, Math.floor(monthsFrom / step) - 1);
   for (;;) {
     const m = addMonths(startMonth, k * step);
-    const d = r.schedule === 'last_working_day'
-      ? lastWorkingDay(m)
-      : `${m}-${String(Math.min(startDay, daysInMonth(m))).padStart(2, '0')}`;
+    const d = dateInMonth(r, m);
     if (d > end) break;
     // "Last working day" starts in the start date's month, even if that day is earlier than the date picked.
     const started = r.schedule === 'last_working_day' ? monthOf(d) >= startMonth : d >= r.start_date;
@@ -84,6 +82,11 @@ export function dueDates(r: Pick<RecurringRow, 'frequency' | 'start_date' | 'sch
     k++;
   }
   return out;
+}
+
+/** A monthly-style item's date in a month: its day of the month (short months use their last day), or the last working day. */
+export function dateInMonth(r: Pick<RecurringRow, 'start_date' | 'schedule'>, month: string): string {
+  return r.schedule === 'last_working_day' ? lastWorkingDay(month) : onDay(month, Number(r.start_date.slice(8, 10)));
 }
 
 function monthDiff(a: string, b: string): number {
@@ -103,14 +106,9 @@ export function monthlyEquivalent(amount: number, frequency: Frequency): number 
   return Math.round((amount * perYear) / 12);
 }
 
-/** Month an expected income counts towards: your pay, or income whose category is marked, funds next month when it lands late. */
+/** Month a payment counts towards: its due month, or for income the month the pay module says (see incomeMonth). */
 function incomePeriod(db: DB, r: RecurringRow, due: string): string {
-  const month = monthOf(due);
-  if (r.type !== 'income' || !landsLate(db, due)) return month;
-  if (isYourPay(db, { recurringId: r.id })) return addMonths(month, 1);
-  if (!r.category_id) return month;
-  const cat = db.prepare('SELECT roll_forward FROM categories WHERE id = ?').get(r.category_id) as { roll_forward: number } | undefined;
-  return cat?.roll_forward ? addMonths(month, 1) : month;
+  return r.type === 'income' ? incomeMonth(db, due, { recurringId: r.id, categoryIds: [r.category_id] }) : monthOf(due);
 }
 
 // ---------------------------------------------------------------------------

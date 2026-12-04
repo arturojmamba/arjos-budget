@@ -12,21 +12,26 @@
 import { type DB, getSetting } from './db.ts';
 import { addMonths, daysBetween, daysInMonth, monthOf, todayIso } from './dates.ts';
 import { lastWorkingDay } from './calendar.ts';
+import { dateInMonth, expectedOn } from './recurring.ts';
 
-export interface YourPay { id: number; name: string; amount: number; schedule: string; start_date: string; account_id: number; category_id: number | null }
+export interface YourPay { id: number; name: string; amount: number; schedule: 'fixed' | 'last_working_day'; start_date: string; account_id: number; category_id: number | null }
 
-/** Your pay: the biggest active monthly income item, if you've set one up. */
-export function yourPay(db: DB): YourPay | null {
-  return (db.prepare(
-    "SELECT id, name, amount, schedule, start_date, account_id, category_id FROM recurring WHERE type = 'income' AND active = 1 AND frequency = 'monthly' ORDER BY amount DESC, id LIMIT 1",
-  ).get() as YourPay | undefined) ?? null;
+/** Your pay: the biggest active monthly income item by its expected amount on `today` (its `amount`), if you've set one up. */
+export function yourPay(db: DB, today = todayIso()): YourPay | null {
+  const rows = db.prepare(
+    "SELECT id, name, amount, schedule, start_date, account_id, category_id FROM recurring WHERE type = 'income' AND active = 1 AND frequency = 'monthly' ORDER BY id",
+  ).all() as unknown as YourPay[];
+  let best: YourPay | null = null;
+  for (const r of rows) {
+    const amount = expectedOn(db, r, today);
+    if (!best || amount > best.amount) best = { ...r, amount };
+  }
+  return best;
 }
 
-/** The payday in a month (YYYY-MM). */
+/** The payday in a month (YYYY-MM): your pay's date that month, by Bills' own rule (the last working day if you have no pay set up). */
 export function paydayIn(month: string, pay: YourPay | null): string {
-  if (!pay || pay.schedule === 'last_working_day') return lastWorkingDay(month);
-  const day = Math.min(Number(pay.start_date.slice(8, 10)), daysInMonth(month));
-  return `${month}-${String(day).padStart(2, '0')}`;
+  return pay ? dateInMonth(pay, month) : lastWorkingDay(month);
 }
 
 /** The latest payday on or before a date. */
@@ -45,6 +50,20 @@ export function landsLate(db: DB, date: string): boolean {
 /** The month a payday (or any pay landing on this date) funds. */
 export function fundedMonth(db: DB, date: string): string {
   return landsLate(db, date) ? addMonths(monthOf(date), 1) : monthOf(date);
+}
+
+/**
+ * The month income landing on `date` counts towards. Income in the last few days of a month funds the next month
+ * when it's your pay (its Bills item, or your pay's category) or its category is marked "counts next month if paid
+ * late"; otherwise it counts in the month it lands. Transactions and Bills' expected income both use this.
+ */
+export function incomeMonth(db: DB, date: string, by: { recurringId?: number | null; categoryIds?: (number | null | undefined)[] }, pay = yourPay(db)): string {
+  const month = monthOf(date);
+  if (!landsLate(db, date)) return month;
+  const cats = (by.categoryIds ?? []).filter((c): c is number => c != null);
+  if (pay && (by.recurringId === pay.id || (pay.category_id != null && cats.includes(pay.category_id)))) return addMonths(month, 1);
+  const marked = db.prepare('SELECT 1 FROM categories WHERE id = ? AND roll_forward = 1');
+  return cats.some((id) => marked.get(id)) ? addMonths(month, 1) : month;
 }
 
 /** Is this income your pay? (Your pay always follows the late-in-the-month rule, whatever its category says.) */
@@ -72,7 +91,7 @@ export interface PayCycle {
 
 /** The pay cycle containing a date. */
 export function payCycle(db: DB, today = todayIso()): PayCycle {
-  const pay = yourPay(db);
+  const pay = yourPay(db, today);
   if (!pay) {
     const month = monthOf(today);
     const start = `${month}-01`;
@@ -87,7 +106,7 @@ export function payCycle(db: DB, today = todayIso()): PayCycle {
 
 /** The cycle that starts on the payday in a given date's month (the Payday page; without pay set up, the last working day stands in). */
 export function cycleFrom(db: DB, payday: string, today = todayIso()): PayCycle {
-  const pay = yourPay(db);
+  const pay = yourPay(db, today);
   const start = paydayIn(monthOf(payday), pay);
   const end = paydayIn(addMonths(monthOf(start), 1), pay);
   const previous = paydayIn(addMonths(monthOf(start), -1), pay);

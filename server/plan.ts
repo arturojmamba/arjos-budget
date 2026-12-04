@@ -21,7 +21,6 @@ const SAV = SAVINGS_TYPES.map((t) => `'${t}'`).join(',');
 import { isLiability } from './ledger.ts';
 import { listGoals } from './goals.ts';
 import { listBudgets } from './budgets.ts';
-import { yourPay, paydayIn, fundedMonth } from './paycycle.ts';
 
 export type SeriesKey = 'bills' | 'savings' | 'debts' | 'spending' | 'income';
 

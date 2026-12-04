@@ -14,7 +14,7 @@ import { type DB, tx } from './db.ts';
 import { ValidationError, assertPence, perMonth } from './money.ts';
 import { addDays, addMonths, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
 import { yourPay, paydayIn, paydayOnOrBefore, payCycle, cycleFrom, fundedMonth } from './paycycle.ts';
-import { listRecurring } from './recurring.ts';
+import { expectedOn, listRecurring } from './recurring.ts';
 import { plan as planFor, movedInto, savedInto } from './plan.ts';
 import { listBudgets } from './budgets.ts';
 import { listGoals } from './goals.ts';
@@ -43,7 +43,7 @@ export function setCheck(db: DB, cycle: string, key: string, done: boolean) {
 
 
 export function payday(db: DB, cycleIn?: string | null, today = todayIso()) {
-  const s = yourPay(db);
+  const s = yourPay(db, today);
   // Any date in a month means that month's payday.
   const pc = cycleIn && isIsoDate(cycleIn) ? cycleFrom(db, cycleIn, today) : s ? payCycle(db, today) : cycleFrom(db, paydayOnOrBefore(db, today, null), today);
   const cycle = pc.start;
@@ -54,7 +54,7 @@ export function payday(db: DB, cycleIn?: string | null, today = todayIso()) {
   const done = checks(db, cycle);
 
   // 1. Pay
-  const expected = s?.amount ?? null;
+  const expected = s ? expectedOn(db, s, cycle) : null;
   const recorded = s ? db.prepare(
     `SELECT rp.amount, rp.paid_date AS date, t.description FROM recurring_payments rp LEFT JOIN transactions t ON t.id = rp.transaction_id
      WHERE rp.recurring_id = ? AND rp.status = 'paid' AND rp.due_date BETWEEN ? AND ?`,

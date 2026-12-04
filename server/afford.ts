@@ -585,7 +585,7 @@ export function loadContext(db: DB, today = todayIso(), months = 60): Context {
             IFNULL((SELECT SUM(s.amount) FROM recurring_shares s WHERE s.recurring_id = r.id), 0) AS shared
      FROM recurring r JOIN accounts a ON a.id = r.account_id LEFT JOIN accounts ta ON ta.id = r.transfer_account_id`,
   ).all() as { id: number; type: string; account_id: number; transfer_account_id: number | null; transfer_type: string | null; account_type: string; shared: number }[]).map((r) => [r.id, r]));
-  const pay = yourPay(db);
+  const pay = yourPay(db, today);
   const events: CashEvent[] = [];
   const cardIds = new Set(accounts.filter((a) => a.type === 'credit_card').map((a) => a.id));
   const cardRepayments = new Map<number, { date: string; amount: number }[]>();
