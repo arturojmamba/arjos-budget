@@ -158,14 +158,16 @@ export function listGoals(db: DB, today = todayIso(), opts: { includeArchived?: 
     };
   });
 
-  // Each account that holds goals: how its balance is shared out.
+  // Each account that holds goals: how its balance is shared out, and how much of it has a job.
   const accountsWithGoals = [...new Set(active.map((r) => r.account_id))].map((id) => {
     const a = accById.get(id)!;
-    const shares = views.filter((v) => !v.archived && v.account?.id === id && v.mode === 'share').reduce((s, v) => s + v.saved, 0);
+    const here = views.filter((v) => !v.archived && v.account?.id === id);
+    const shares = here.filter((v) => v.mode === 'share').reduce((s, v) => s + v.saved, 0);
     const hasRest = active.some((r) => r.account_id === id && r.mode === 'rest');
     return {
       id, name: a.name, type: a.type, colour: a.colour, balance: a.balance, setAside: shares,
       unassigned: hasRest ? 0 : a.balance - shares, overAssigned: Math.max(0, shares - a.balance), hasRest,
+      withAJob: moneyWithAJob(a.balance, here),
     };
   });
 
@@ -189,6 +191,25 @@ export function listGoals(db: DB, today = todayIso(), opts: { includeArchived?: 
       count: live.length,
     },
   };
+}
+
+/**
+ * Money with a job in one account (GLOSSARY.md): the emergency fund and other goals' money. A goal that takes
+ * the rest of the account takes all of it after the set-aside goals; finished goals count until the money's
+ * spent; and it's never more than the balance (scaled down when set-asides outrun it).
+ */
+function moneyWithAJob(balance: number, goals: { mode: GoalMode; isEmergency: boolean; saved: number }[]): { emergency: number; goals: number } {
+  const shares = goals.filter((g) => g.mode === 'share');
+  const rest = goals.find((g) => g.mode === 'rest');
+  let emergency = 0, other = 0;
+  if (rest) {
+    const left = Math.max(0, balance - shares.reduce((s, g) => s + g.saved, 0));
+    if (rest.isEmergency) emergency = left; else other = left;
+  }
+  for (const g of shares) (g.isEmergency ? (emergency += Math.max(0, g.saved)) : (other += Math.max(0, g.saved)));
+  const cap = Math.max(0, balance);
+  const scale = emergency + other > cap && emergency + other > 0 ? cap / (emergency + other) : 1;
+  return { emergency: Math.round(emergency * scale), goals: Math.round(other * scale) };
 }
 
 // ---------------------------------------------------------------------------

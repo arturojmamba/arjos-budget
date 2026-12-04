@@ -58,7 +58,7 @@ test('splitting an account: money set aside for goals, the rest goes to the main
   assert.equal(goal('Car').saved, 10000);
   assert.equal(goal('House deposit').saved, 65000);
   const list = listGoals(db, '2026-06-20');
-  assert.deepEqual(list.accounts.find((a) => a.id === harbour), { id: harbour, name: 'Harbour Savings', type: 'savings', colour: list.accounts[0].colour, balance: 400000, setAside: 75000, unassigned: 0, overAssigned: 0, hasRest: true });
+  assert.deepEqual(list.accounts.find((a) => a.id === harbour), { id: harbour, name: 'Harbour Savings', type: 'savings', colour: list.accounts[0].colour, balance: 400000, setAside: 75000, unassigned: 0, overAssigned: 0, hasRest: true, withAJob: { emergency: 0, goals: 400000 } });
   // Deleting a goal puts its money back with the rest.
   deleteGoal(db, house);
   assert.equal(goal('Emergency fund').saved, 390000);
@@ -121,4 +121,30 @@ test('added uses the Saved rule: moving between savings accounts adds nothing, a
   // Can I afford it? keeps back what's left of each this month: £100 and £400.
   const left = loadContext(db, today, 1).events.filter((e: any) => e.kind === 'saving' && e.period === '2026-06').map((e: any) => [e.label, e.amount]);
   assert.deepEqual(left, [['Rainy day (goal)', -10000], ['House (goal)', -40000]]);
+});
+
+test('money with a job: Goals and Can I afford it? share each account out the same way', async () => {
+  const { db, acc, move } = setup();
+  const { loadContext } = await import('../server/afford.ts');
+  const northbank = acc('Northbank Current'), harbour = acc('Harbour Savings');
+  const pot = Number(db.prepare("INSERT INTO accounts (name, type, institution, colour, anchor_balance, anchor_date) VALUES ('Holiday pot', 'pot', 'Lark', '#db2777', 0, '2025-12-31')").run().lastInsertRowid);
+  // Harbour: £4,000 — the emergency fund takes the rest after £500 set aside for a car.
+  move('2026-05-01', 400000, northbank, harbour);
+  createGoal(db, { name: 'Emergency fund', accountId: harbour, isEmergency: true });
+  const car = createGoal(db, { name: 'Car', accountId: harbour, startWith: 50000 }, '2026-05-02');
+  // The pot: £300 set aside for a trip, then £200 spent from it, so the set-aside is more than the balance.
+  move('2026-05-01', 30000, northbank, pot);
+  createGoal(db, { name: 'Trip', accountId: pot, mode: 'share', startWith: 30000 } as any, '2026-05-02');
+  move('2026-06-01', 20000, pot, northbank);
+  const today = '2026-06-20';
+  const goals = listGoals(db, today);
+  const job = (id: number) => goals.accounts.find((a: any) => a.id === id)!.withAJob;
+  assert.deepEqual(job(harbour), { emergency: 350000, goals: 50000 });
+  assert.deepEqual(job(pot), { emergency: 0, goals: 10000 }, 'never more than the balance');
+  const ctx = loadContext(db, today, 1);
+  for (const id of [harbour, pot]) {
+    const a = ctx.accounts.find((x: any) => x.id === id)!;
+    assert.deepEqual({ emergency: a.emergency, goals: a.goals }, job(id));
+  }
+  assert.ok(car);
 });

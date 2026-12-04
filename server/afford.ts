@@ -548,19 +548,8 @@ export function loadContext(db: DB, today = todayIso(), months = 60): Context {
   const withMoney = ((goalData.goals ?? []) as any[]).filter((g) => !g.archived);
   const goals = withMoney.filter((g) => !g.completedAt);
 
-  // Money with a job in each account: a goal that takes the rest of the account takes all of it.
-  const jobs = new Map<number, { emergency: number; goals: number }>();
-  for (const a of accounts) {
-    const here = withMoney.filter((g) => g.account?.id === a.id);
-    if (!here.length) continue;
-    const rest = here.find((g) => g.mode === 'rest');
-    let emergency = 0, other = 0;
-    if (rest) (rest.isEmergency ? (emergency = Math.max(0, a.balance - here.filter((g) => g !== rest && g.mode === 'share').reduce((s, g) => s + g.saved, 0))) : (other = Math.max(0, a.balance - here.filter((g) => g !== rest && g.mode === 'share').reduce((s, g) => s + g.saved, 0))));
-    for (const g of here.filter((x) => x.mode === 'share')) (g.isEmergency ? (emergency += Math.max(0, g.saved)) : (other += Math.max(0, g.saved)));
-    // Never protect more than is in the account.
-    const scale = emergency + other > Math.max(0, a.balance) && emergency + other > 0 ? Math.max(0, a.balance) / (emergency + other) : 1;
-    jobs.set(a.id, { emergency: Math.round(emergency * scale), goals: Math.round(other * scale) });
-  }
+  // Money with a job in each account (the emergency fund and other goals), as Goals shares it out.
+  const jobs = new Map<number, { emergency: number; goals: number }>(((goalData.accounts ?? []) as any[]).map((a) => [a.id, a.withAJob]));
   const ctxAccounts: ContextAccount[] = accounts
     .filter((a) => !a.isLiability)
     .map((a) => {

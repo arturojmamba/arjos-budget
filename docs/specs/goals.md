@@ -1,6 +1,6 @@
 # Goals own money with a job, and count what's added by the Saved rule
 
-Status: agreed, 2026-12-04. Step 1 done.
+Status: agreed, 2026-12-04. Steps 1 and 2 done.
 
 ## Why
 
@@ -34,6 +34,7 @@ Status: agreed, 2026-12-04. Step 1 done.
    - `listGoals` returns each account's emergency and other goal money.
    - `loadContext` in `server/afford.ts` reads it.
    - Test: an account with a rest emergency goal and a set-aside goal, and one where the set-aside is more than the balance, give the same split on Goals and in Can I afford it?.
+   - (Done: `moneyWithAJob` in `server/goals.ts`; each of `listGoals`' accounts carries `withAJob`, and `loadContext` reads it. On the demo data Can I afford it?'s accounts and spare savings were unchanged.)
 3. **The reached date by a check.**
    - `recordReached(db, today)` writes `completed_at`.
    - It runs at start and with the daily bill match, and after goal changes and money moves.
