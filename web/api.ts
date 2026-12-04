@@ -8,6 +8,8 @@ export interface Account {
 export interface Category {
   id: number; name: string; kind: 'expense' | 'income'; parentId: number | null; colour: string; icon: string | null;
   isFixed: boolean; rollForward: boolean; archived: boolean; sortOrder: number; transactionCount: number;
+  /** A category the app relies on: 'interest' (Interest & Fees) or 'bonus' (Bonuses). */
+  role: 'interest' | 'bonus' | null;
 }
 export interface Posting {
   id: number; accountId: number; accountName: string; accountColour: string; accountIsLiability: boolean; accountType: string; amount: number;

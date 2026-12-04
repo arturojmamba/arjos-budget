@@ -154,7 +154,7 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
           </Field>
           {type === 'income' && frequency !== 'once' && (
             <p className="hint-box"><Icon name="info" size={16} />
-              <span>Bonuses are handled automatically. If a bonus comes in the same payment as your salary, it's matched as that month's pay and shown as extra, and your usual salary stays the same. If it's paid separately, categorise it as <strong>Bonuses</strong>. To plan for one, add it as a one-off.</span></p>
+              <span>Bonuses are handled automatically. If a bonus comes in the same payment as your salary, it's matched as that month's pay and shown as extra, and your usual salary stays the same. If it's paid separately, categorise it as <strong>{categories.find((c) => c.role === 'bonus')?.name ?? 'Bonuses'}</strong>. To plan for one, add it as a one-off.</span></p>
           )}
           {shareable && frequency !== 'once' && (
             <SharedWith shares={shares} setShares={setShares} total={parseAmount(amount) ?? 0} />

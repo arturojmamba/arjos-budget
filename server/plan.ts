@@ -138,7 +138,7 @@ export function plan(db: DB, month: string, today = todayIso()) {
   const bonusUnplanned = (db.prepare(
     `SELECT IFNULL(SUM(p.amount), 0) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id
      JOIN categories c ON c.id = p.category_id LEFT JOIN categories top ON top.id = IFNULL(c.parent_id, c.id)
-     WHERE t.kind = 'income' AND t.period = ? AND top.name = 'Bonuses'
+     WHERE t.kind = 'income' AND t.period = ? AND top.role = 'bonus'
        AND NOT ${paidAPayment()}`,
   ).get(month) as { n: number }).n;
 

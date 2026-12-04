@@ -122,7 +122,7 @@ export function Bills() {
           <Card key={g.key} title={g.title} pad={false} action={
             g.type === 'income'
               ? <span className="row gap"><span className="muted small">{money(total)} a month regular pay</span>
-                  <button className="btn btn-sm" onClick={() => setEditing({ draft: { type: 'income', oneOff: true, name: 'Bonus', categoryId: categories.find((c) => c.name === 'Bonuses')?.id ?? null } })}><Icon name="plus" size={14} /> Expected bonus</button></span>
+                  <button className="btn btn-sm" onClick={() => setEditing({ draft: { type: 'income', oneOff: true, name: 'Bonus', categoryId: categories.find((c) => c.role === 'bonus')?.id ?? null } })}><Icon name="plus" size={14} /> Expected bonus</button></span>
               : g.type === 'subscription' && list.some((i) => i.active)
                 ? <span className="row gap"><span className="muted small">{money(total)} a month{anyShared ? ' (your share)' : ''}</span>
                     <button className="btn btn-sm" onClick={() => setReviewing(true)}>Review</button></span>

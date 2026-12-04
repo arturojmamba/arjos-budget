@@ -5,6 +5,12 @@ import { createRecurring, occurrences } from '../server/recurring.ts';
 import { createTransaction } from '../server/ledger.ts';
 import { payCycle, yourPay } from '../server/paycycle.ts';
 import { payday } from '../server/payday.ts';
+import { plan } from '../server/plan.ts';
+import { takeHome } from '../server/budgets.ts';
+import { openDb } from '../server/db.ts';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 /** Your pay, its paydays and which month income counts towards, from one pay module (docs/specs/your-pay.md). */
 
@@ -49,4 +55,31 @@ test('income landing late counts towards the same month in Bills and on its tran
   // Gifts (unmarked, not your pay's category) count where they land.
   const gift = createTransaction(db, { date: '2026-11-28', description: 'GIFT', kind: 'income', postings: [{ accountId: current, amount: 5000, categoryId: cat('Gifts') }] });
   assert.equal((db.prepare('SELECT period FROM transactions WHERE id = ?').get(gift) as { period: string }).period, '2026-11');
+});
+
+test('a bonus is found by role: renamed, or in a category under it, it is still a bonus', () => {
+  const { db, current, cat } = world();
+  const bonuses = cat('Bonuses');
+  db.prepare("UPDATE categories SET name = 'Extras' WHERE id = ?").run(bonuses);
+  const annual = Number(db.prepare("INSERT INTO categories (name, kind, parent_id, colour) VALUES ('Annual', 'income', ?, '#65a30d')").run(bonuses).lastInsertRowid);
+  createRecurring(db, { name: 'Salary', type: 'income', amount: 300000, frequency: 'monthly', startDate: '2026-01-15', accountId: current, categoryId: cat('Salary') });
+  // A quarterly retention bonus, in the subcategory: not regular pay.
+  createRecurring(db, { name: 'Retention', type: 'income', amount: 120000, frequency: 'quarterly', startDate: '2026-01-15', accountId: current, categoryId: annual });
+  assert.equal(takeHome(db, '2026-11-20').amount, 300000);
+  // One paid in mid-month is extra in Plan.
+  createTransaction(db, { date: '2026-11-10', description: 'ANNUAL BONUS', kind: 'income', postings: [{ accountId: current, amount: 50000, categoryId: annual }] });
+  assert.equal(plan(db, '2026-11', '2026-11-20').income.extra, 50000);
+});
+
+test('upgrading gives the Bonuses category its role', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coil-bonus-'));
+  const file = path.join(dir, 'f.db');
+  let db = openDb(file);
+  db.prepare("UPDATE categories SET role = NULL WHERE role = 'bonus'").run();
+  db.exec('PRAGMA user_version = 25');
+  db.close();
+  db = openDb(file);
+  assert.equal((db.prepare("SELECT name FROM categories WHERE role = 'bonus'").get() as { name: string }).name, 'Bonuses');
+  db.close();
+  fs.rmSync(dir, { recursive: true, force: true });
 });

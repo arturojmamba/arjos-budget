@@ -134,6 +134,7 @@ export function listCategories(db: DB): CategoryView[] {
     icon: r.icon,
     isFixed: !!r.is_fixed,
     rollForward: !!r.roll_forward,
+    role: r.role ?? null,
     archived: !!r.archived,
     sortOrder: r.sort_order,
     transactionCount: r.n,

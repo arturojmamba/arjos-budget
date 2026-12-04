@@ -1,6 +1,6 @@
 # Your pay and take-home in one module
 
-Status: agreed, 2026-12-04. Step 1 done.
+Status: agreed, 2026-12-04. Steps 1 and 2 done.
 
 ## Why
 
@@ -54,7 +54,7 @@ There are also four smaller problems:
      - a second income doesn't move paydays;
      - a transaction and its bill payment count towards the same month.
    - (Done: `incomeMonth` in `server/paycycle.ts`; `dateInMonth` in `server/recurring.ts` is the date rule `dueDates` and `paydayIn` share; `tests/your-pay.test.ts`. One behaviour change: a second income sharing your pay's category, when that category isn't marked, now counts towards next month in Bills too when it lands late, as its transaction already did. On the demo data (one salary, no pay changes) nothing changed.)
-2. **Bonuses by role.** Migration v26 gives the Bonuses income category the role `bonus`. Plan's extra, Take-home and Bills' "Expected bonus" button find it by role, and the Bills form's hint stops naming the category. Test: rename Bonuses, add a subcategory, and a bonus in it is still extra in Plan and still left out of Take-home.
+2. **Bonuses by role.** Migration v26 gives the Bonuses income category the role `bonus`. Plan's extra, Take-home and Bills' "Expected bonus" button find it by role, and the Bills form's hint stops naming the category. Test: rename Bonuses, add a subcategory, and a bonus in it is still extra in Plan and still left out of Take-home. (Done: migration v26 and the seed set the role; Plan and Take-home match the top category's role; categories carry `role` to the web. On the demo data nothing changed apart from Bonuses getting its role.)
 3. **Take-home in the pay module.**
    - `takeHome` moves from `budgets.ts` to the pay module, counts every regular income (no longer only categories marked "counts next month") and uses expected amounts.
    - Budgets and Goals import it from there.

@@ -441,9 +441,10 @@ export function takeHome(db: DB, today = todayIso()): TakeHome {
   // Salary-like recurring income (categories marked "paid at the end of the month"), else any recurring income.
   const rec = db.prepare(
     `SELECT r.amount, r.frequency, IFNULL(c.roll_forward, 0) AS salary FROM recurring r LEFT JOIN categories c ON c.id = r.category_id
+     LEFT JOIN categories top ON top.id = IFNULL(c.parent_id, c.id)
      WHERE r.type = 'income' AND r.active = 1
        AND NOT (r.frequency = 'annually' AND IFNULL(r.end_date, '') = r.start_date)  -- one-off bonuses aren't regular pay
-       AND IFNULL(c.name, '') != 'Bonuses'`,
+       AND IFNULL(top.role, '') != 'bonus'`,
   ).all() as { amount: number; frequency: string; salary: number }[];
   const perYear: Record<string, number> = { weekly: 52, fortnightly: 26, four_weekly: 13, monthly: 12, quarterly: 4, annually: 1 };
   const pick = rec.some((r) => r.salary) ? rec.filter((r) => r.salary) : rec;

@@ -598,6 +598,12 @@ export const MIGRATIONS: string[] = [
   UPDATE categories SET role = 'interest'
   WHERE id = (SELECT id FROM categories WHERE name = 'Interest & Fees' AND kind = 'expense' AND parent_id IS NULL ORDER BY id LIMIT 1);
   `,
+  // v26: 'bonus' is Bonuses: it and the categories under it are bonuses, never part of Take-home (see GLOSSARY.md).
+  `
+  UPDATE categories SET role = 'bonus'
+  WHERE id = (SELECT id FROM categories WHERE name = 'Bonuses' AND kind = 'income' AND parent_id IS NULL ORDER BY id LIMIT 1)
+    AND NOT EXISTS (SELECT 1 FROM categories WHERE role = 'bonus');
+  `,
 ];
 
 export function openDb(file: string): DB {
