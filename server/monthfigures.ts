@@ -30,6 +30,26 @@ export const SAVED_SQL = `(SELECT IFNULL(SUM(CASE WHEN a.type IN (${SAV}) THEN p
   * (t.kind = 'transfer' AND EXISTS (SELECT 1 FROM postings p2 JOIN accounts a2 ON a2.id = p2.account_id
        WHERE p2.transaction_id = t.id AND a2.type NOT IN (${SAV})))`;
 
+const SAVED_INTO = `SELECT substr(t.date, 1, 7) AS m, IFNULL(SUM(p.amount), 0) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id
+  WHERE p.account_id = ? AND t.kind = 'transfer' AND t.date BETWEEN ? AND ?
+    AND EXISTS (SELECT 1 FROM postings p2 JOIN accounts a2 ON a2.id = p2.account_id
+                WHERE p2.transaction_id = t.id AND p2.account_id != p.account_id AND a2.type NOT IN (${SAV}))`;
+
+/**
+ * Saved into one account between two dates, the same rule as SAVED_SQL: money moved in from an everyday
+ * account (current, cash, a card) less what goes back out to one. Moving between your own savings and
+ * investment accounts (say Chase to Trading 212) is neither. Negative when more went back than came in.
+ */
+export function savedInto(db: DB, accountId: number, from: string, to: string): number {
+  return (db.prepare(`SELECT IFNULL(SUM(n), 0) AS n FROM (${SAVED_INTO})`).get(accountId, from, to) as { n: number }).n;
+}
+
+/** Saved into one account in each calendar month from `fromMonth` to `toMonth`, keyed by month. */
+export function savedIntoByMonth(db: DB, accountId: number, fromMonth: string, toMonth: string): Map<string, number> {
+  const rows = db.prepare(`${SAVED_INTO} GROUP BY m`).all(accountId, `${fromMonth}-01`, monthEnd(toMonth)) as { m: string; n: number }[];
+  return new Map(rows.map((r) => [r.m, r.n]));
+}
+
 /** Joins `c` (a posting's category) and `top` (its top-level category) for a query on postings `p`. */
 export const TOP_JOIN = 'LEFT JOIN categories c ON c.id = p.category_id LEFT JOIN categories top ON top.id = IFNULL(c.parent_id, c.id)';
 

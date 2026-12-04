@@ -15,9 +15,8 @@
 import { type DB } from './db.ts';
 import { addDays, addMonths, daysInMonth, todayIso } from './dates.ts';
 import { occurrences, monthlyEquivalent, paidAPayment, type Occurrence, type RecurringType, type Frequency } from './recurring.ts';
-import { figures, everydaySpending, SAVINGS_TYPES } from './monthfigures.ts';
+import { figures, everydaySpending, savedInto } from './monthfigures.ts';
 
-const SAV = SAVINGS_TYPES.map((t) => `'${t}'`).join(',');
 import { isLiability } from './ledger.ts';
 import { listGoals } from './goals.ts';
 import { listBudgets } from './budgets.ts';
@@ -39,21 +38,6 @@ export interface PlanItem {
   coveredBy: string | null;
 }
 export interface PlanSeries { planned: number; done: number; remaining: number; items: PlanItem[] }
-
-/**
- * New money saved into an account between two dates: transfers in from everyday accounts (current,
- * cash, cards) less transfers back out to them. Moving between your own savings and investment
- * accounts (say Chase to Trading 212) is neither, the same rule as SAVED_SQL everywhere else.
- */
-export function savedInto(db: DB, accountId: number, from: string, to: string): number {
-  const r = db.prepare(
-    `SELECT IFNULL(SUM(p.amount), 0) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id
-     WHERE p.account_id = ? AND t.kind = 'transfer' AND t.date BETWEEN ? AND ?
-       AND EXISTS (SELECT 1 FROM postings p2 JOIN accounts a2 ON a2.id = p2.account_id
-                   WHERE p2.transaction_id = t.id AND p2.account_id != p.account_id AND a2.type NOT IN (${SAV}))`,
-  ).get(accountId, from, to) as { n: number };
-  return Math.max(0, r.n);
-}
 
 /** Money moved into an account (from any other account) between two dates: for debts and cards, where any source counts. */
 export function movedInto(db: DB, accountId: number, from: string, to: string) {
@@ -119,7 +103,7 @@ export function plan(db: DB, month: string, today = todayIso()) {
   const arrived = new Map<number, number>();
   for (const s of savingItems) {
     if (s.accountId == null) continue;
-    if (!arrived.has(s.accountId)) arrived.set(s.accountId, savedInto(db, s.accountId, win.from, win.to));
+    if (!arrived.has(s.accountId)) arrived.set(s.accountId, Math.max(0, savedInto(db, s.accountId, win.from, win.to)));
     const left = arrived.get(s.accountId)!;
     s.done = Math.min(s.amount, left);
     s.paid = s.done >= s.amount && s.amount > 0;

@@ -15,7 +15,7 @@ function setup() {
   return { db, acc, move, goal };
 }
 
-test('one goal follows the whole account; money added each month is transfers in', () => {
+test('one goal follows the whole account; money added each month is new money saved into it', () => {
   const { db, acc, move, goal } = setup();
   const northbank = acc('Northbank Current'), harbour = acc('Harbour Savings');
   createGoal(db, { name: 'Emergency fund', accountId: harbour, target: 300000, isEmergency: true, monthlyTarget: 50000 });
@@ -100,4 +100,25 @@ test('switching a main goal to set-aside keeps its money; archived goals are hid
   archiveGoal(db, id, true);
   assert.equal(listGoals(db, '2026-06-20').goals.length, 0);
   updateAccount(db, harbour, { balance: 1000 });
+});
+
+test('added uses the Saved rule: moving between savings accounts adds nothing, and Plan and Can I afford it? agree', async () => {
+  const { db, acc, move, goal } = setup();
+  const { plan } = await import('../server/plan.ts');
+  const { loadContext } = await import('../server/afford.ts');
+  const northbank = acc('Northbank Current'), easy = acc('Harbour Savings');
+  const isa = Number(db.prepare("INSERT INTO accounts (name, type, wrapper, institution, colour, anchor_balance, anchor_date) VALUES ('Harbour ISA', 'savings', 'isa', 'Harbour', '#0f766e', 0, '2025-12-31')").run().lastInsertRowid);
+  createGoal(db, { name: 'Rainy day', accountId: easy, monthlyTarget: 60000 });
+  createGoal(db, { name: 'House', accountId: isa, monthlyTarget: 40000 });
+  move('2026-06-02', 50000, northbank, easy);
+  move('2026-06-05', 30000, easy, isa); // a shuffle between savings accounts
+  const today = '2026-06-20';
+  assert.deepEqual([goal('Rainy day', today).thisMonth, goal('Rainy day', today).saved], [50000, 20000]);
+  assert.deepEqual([goal('House', today).thisMonth, goal('House', today).saved], [0, 30000], 'the move shows in its balance, not as added');
+  // Plan: £500 of Rainy day's £600 done; none of House's £400.
+  const items = plan(db, '2026-06', today).savings.items;
+  assert.deepEqual(['Rainy day', 'House'].map((n) => items.find((i: any) => i.name === n)!.done), [50000, 0]);
+  // Can I afford it? keeps back what's left of each this month: £100 and £400.
+  const left = loadContext(db, today, 1).events.filter((e: any) => e.kind === 'saving' && e.period === '2026-06').map((e: any) => [e.label, e.amount]);
+  assert.deepEqual(left, [['Rainy day (goal)', -10000], ['House (goal)', -40000]]);
 });

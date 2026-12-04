@@ -9,11 +9,12 @@
  *     shares. A single goal on an account is usually a "rest" goal, so it simply
  *     follows the account's balance (or market value, for investments).
  *
- * Money added in a month: for a rest goal, transfers into the account (minus
- * withdrawals) less what was set aside for shares; for a share goal, what was
- * set aside. Market growth and interest never count as money added.
+ * Money added in a month (GLOSSARY.md: Added): for a rest goal, what was saved into
+ * the account by the Saved rule (new money from everyday accounts, less any moved back
+ * to them; moves between savings accounts don't count) less what was set aside for
+ * shares; for a share goal, what was set aside. Growth and interest never count.
  */
-import { ESSENTIALS_SQL } from './monthfigures.ts';
+import { ESSENTIALS_SQL, savedIntoByMonth } from './monthfigures.ts';
 import { type DB, tx } from './db.ts';
 import { ValidationError, assertPence } from './money.ts';
 import { addMonths, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
@@ -51,14 +52,6 @@ const GOAL_COLOURS = ['#0ea5e9', '#16a34a', '#8b5cf6', '#f97316', '#ec4899', '#1
 const monthEnd = (m: string) => `${m}-${String(daysInMonth(m)).padStart(2, '0')}`;
 
 /** Net money moved into an account per month (transfers only), keyed by month. */
-function transfersIn(db: DB, accountId: number, from: string, to: string): Map<string, number> {
-  const rows = db.prepare(
-    `SELECT t.period AS m, SUM(p.amount) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id
-     WHERE p.account_id = ? AND t.kind = 'transfer' AND t.period BETWEEN ? AND ? GROUP BY t.period`,
-  ).all(accountId, from, to) as { m: string; n: number }[];
-  return new Map(rows.map((r) => [r.m, r.n]));
-}
-
 /** Money set aside per goal per month, keyed `${goalId}:${month}`, plus all-time totals up to a date. */
 function movesByMonth(db: DB, goalIds: number[], from: string, to: string) {
   const out = new Map<string, number>();
@@ -117,7 +110,7 @@ export function listGoals(db: DB, today = todayIso(), opts: { includeArchived?: 
     const acc = accById.get(g.account_id);
     const balance = acc?.balance ?? 0;
     const siblings = active.filter((o) => o.account_id === g.account_id && o.mode === 'share' && o.id !== g.id);
-    const flows = transfersIn(db, g.account_id, histMonths[0], thisMonth);
+    const flows = savedIntoByMonth(db, g.account_id, histMonths[0], thisMonth);
 
     // Saved (now and at each month end) and money added each month.
     const sharesAt = (m: string) => siblings.reduce((s, o) => s + setAsideBy(db, o.id, monthEnd(m)), 0);

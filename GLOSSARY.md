@@ -104,6 +104,16 @@ _Avoid_: Left over, disposable income, buffer
 What's left of your pay after the Payday plan gives every pound a job: committed money plus budgets.
 _Avoid_: Free to spend (that's after actual spending, not budgets), spare
 
+## Goals
+
+**Added** (to a goal):
+New money saved towards a goal in a month, by the Saved rule: for a goal that takes the rest of its account, money moved in from a current account, cash or a card, less what goes back, less what was set aside for that account's other goals; for a set-aside goal, what was set aside. Moving between savings accounts adds nothing (each goal's saved amount still follows its balance).
+_Avoid_: Contributed, paid in (that's ISA allowance), moved
+
+**Money with a job**:
+The part of an account's balance that belongs to goals: the emergency fund, and other goals' money (finished goals included until it's spent). Never more than the balance. Can I afford it? never counts it as spare.
+_Avoid_: Ring-fenced, reserved, locked
+
 ## Paying you back
 
 **Owed to you**:
