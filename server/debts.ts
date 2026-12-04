@@ -14,7 +14,7 @@ import { ValidationError, assertPence } from './money.ts';
 import { addDays, addMonths, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
 import { isLiability, createOutsideEntry, updateOutsideEntry, makeTransfer, movePosting } from './ledger.ts';
 import { createAccount, updateAccount } from './admin.ts';
-import { createRecurring, dueDates, occurrences } from './recurring.ts';
+import { createRecurring, dueDates, markPayment, occurrences, repaidAs } from './recurring.ts';
 import { listAccounts } from './queries.ts';
 
 export const DEBT_TYPES = ['credit_card', 'pay_in_3', 'personal_loan', 'student_loan', 'bnpl', 'car_finance', 'overdraft', 'personal', 'other'] as const;
@@ -219,11 +219,9 @@ export function syncRepaymentBill(db: DB, debtId: number, before: DebtRow | unde
     if (!lastDone) {
       // Nothing paid yet: just move it.
       db.prepare("UPDATE recurring SET start_date = ?, frequency = ?, schedule = 'fixed' WHERE id = ?").run(start, d.frequency, r.id);
-      db.prepare('DELETE FROM recurring_payments WHERE recurring_id = ?').run(r.id);
     } else {
       // Keep what's been paid on the old schedule; the new one starts from the next payment.
       db.prepare("UPDATE recurring SET end_date = ? WHERE id = ?").run(lastDone, r.id);
-      db.prepare('DELETE FROM recurring_payments WHERE recurring_id = ? AND due_date > ?').run(r.id, lastDone);
       const amt = amount ?? expectedAmountOn(db, r, today) ?? r.amount;
       createRecurring(db, {
         name: r.name, type: 'saving', amount: amt, variable: !!r.variable, frequency: d.frequency, startDate: start,
@@ -430,9 +428,7 @@ export function recordOutsideRepayment(db: DB, debtId: number, i: OutsideRepayme
       const bill = repaymentBill(db, debtId);
       if (!bill) throw new ValidationError('This debt has no repayment in Bills and income to tick off');
       if (!isIsoDate(i.dueDate)) throw new ValidationError('Invalid due date');
-      db.prepare('DELETE FROM recurring_payments WHERE recurring_id = ? AND due_date = ?').run(bill.id, i.dueDate);
-      db.prepare("INSERT INTO recurring_payments (recurring_id, due_date, status, transaction_id, amount, paid_date) VALUES (?, ?, 'paid', ?, ?, ?)")
-        .run(bill.id, i.dueDate, id, i.amount, i.date);
+      markPayment(db, bill.id, i.dueDate, { status: 'paid', transactionId: id, amount: i.amount, paidDate: i.date });
     }
   });
   return id;
@@ -444,7 +440,7 @@ export function updateOutsideRepayment(db: DB, txnId: number, i: Omit<OutsideRep
   checkOutside(db, t.account_id, i);
   tx(db, () => {
     updateOutsideEntry(db, txnId, { date: i.date, description: outsideDescription(i), merchant: OUTSIDE_LABEL[i.method].toLowerCase(), amount: i.amount, method: i.method });
-    db.prepare('UPDATE recurring_payments SET amount = ?, paid_date = ? WHERE transaction_id = ?').run(i.amount, i.date, txnId);
+    repaidAs(db, txnId, i.amount, i.date);
   });
 }
 

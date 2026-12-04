@@ -12,7 +12,7 @@ import { landsLate, isYourPay } from './paycycle.ts';
 import { ValidationError, assertPence } from './money.ts';
 import { addDays, addMonths, daysBetween, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
 import { lastWorkingDay } from './calendar.ts';
-import { createTransaction, normaliseMerchant, simpleToPostings, isLiability } from './ledger.ts';
+import { createTransaction, deleteTransaction, normaliseMerchant, simpleToPostings, isLiability } from './ledger.ts';
 import { listShares, shareCycles } from './shares.ts';
 import { syncBillShares, dropBillShare } from './owed.ts';
 
@@ -195,7 +195,8 @@ export function updateRecurring(db: DB, id: number, i: RecurringInput) {
     // Schedule or matching rules changed: drop automatic matches and match again.
     if (old.start_date !== i.startDate || old.frequency !== i.frequency || old.schedule !== (i.schedule ?? 'fixed') ||
         old.account_id !== i.accountId || (old.match_pattern ?? '') !== (i.matchPattern?.trim() ?? '')) {
-      db.prepare("DELETE FROM recurring_payments WHERE recurring_id = ? AND status = 'paid' AND transaction_id IS NOT NULL").run(id);
+      const matched = db.prepare("SELECT due_date FROM recurring_payments WHERE recurring_id = ? AND status = 'paid' AND transaction_id IS NOT NULL").all(id) as { due_date: string }[];
+      for (const p of matched) writePayment(db, id, p.due_date, { status: 'unpaid' });
     }
   });
   autoMatch(db, id);
@@ -322,14 +323,10 @@ export function autoMatch(db: DB, onlyId?: number) {
             : candidates(db, r, due, true).filter((c) => matchesPattern(r, c) && c.amount === (r0.amount ?? expected))
               .sort((a, b) => Math.abs(daysBetween(due, a.date)) - Math.abs(daysBetween(due, b.date)))[0];
           if (!exact) continue;
-          db.prepare('UPDATE recurring_payments SET transaction_id = ?, amount = ?, paid_date = ? WHERE recurring_id = ? AND due_date = ?')
-            .run(exact.id, exact.amount, exact.date, r.id, due);
-          recordPlanInterest(db, r.id, due, exact.date);
+          writePayment(db, r.id, due, { status: 'paid', transactionId: exact.id, amount: exact.amount, paidDate: exact.date });
           continue;
         }
-        db.prepare("INSERT INTO recurring_payments (recurring_id, due_date, status, transaction_id, amount, paid_date) VALUES (?, ?, 'paid', ?, ?, ?)")
-          .run(r.id, due, best!.id, best!.amount, best!.date);
-        recordPlanInterest(db, r.id, due, best!.date);
+        writePayment(db, r.id, due, { status: 'paid', transactionId: best!.id, amount: best!.amount, paidDate: best!.date });
       }
       syncAmountFromPayments(db, r);
       syncBillShares(db, r.id);
@@ -342,7 +339,7 @@ export function autoMatch(db: DB, onlyId?: number) {
  * (from the agreement's schedule) are recorded as spending on the debt, the way a card statement shows
  * interest. So the debt goes down by exactly the part that repays it, and the interest counts once.
  */
-export function recordPlanInterest(db: DB, recurringId: number, due: string, date: string) {
+function recordPlanInterest(db: DB, recurringId: number, due: string, date: string) {
   const plans = db.prepare(
     "SELECT id, name, debt_account_id, schedule, created_ids FROM purchase_plans WHERE status = 'bought' AND schedule IS NOT NULL AND debt_account_id IS NOT NULL",
   ).all() as { id: number; name: string; debt_account_id: number; schedule: string; created_ids: string | null }[];
@@ -423,13 +420,8 @@ export function setPayment(db: DB, recurringId: number, i: PaymentInput) {
   const r = db.prepare('SELECT * FROM recurring WHERE id = ?').get(recurringId) as RecurringRow | undefined;
   if (!r) throw new ValidationError('Not found');
   if (!isIsoDate(i.dueDate)) throw new ValidationError('Invalid due date');
+  if (i.status !== 'paid') { markPayment(db, recurringId, i.dueDate, { status: i.status }); return; }
   tx(db, () => {
-    db.prepare('DELETE FROM recurring_payments WHERE recurring_id = ? AND due_date = ?').run(recurringId, i.dueDate);
-    if (i.status === 'unpaid') return;
-    if (i.status === 'skipped') {
-      db.prepare("INSERT INTO recurring_payments (recurring_id, due_date, status) VALUES (?, ?, 'skipped')").run(recurringId, i.dueDate);
-      return;
-    }
     let txnId: number | null = null;
     let amount = r.amount;
     let paidDate = i.dueDate;
@@ -437,7 +429,7 @@ export function setPayment(db: DB, recurringId: number, i: PaymentInput) {
       const t = db.prepare('SELECT t.id, t.date, ABS(SUM(p.amount)) AS amount FROM transactions t JOIN postings p ON p.transaction_id = t.id WHERE t.id = ? AND p.account_id = ? GROUP BY t.id')
         .get(i.transactionId, r.account_id) as { id: number; date: string; amount: number } | undefined;
       if (!t) throw new ValidationError('That transaction is not on the account this payment comes from');
-      const taken = db.prepare('SELECT 1 FROM recurring_payments WHERE transaction_id = ?').get(t.id);
+      const taken = db.prepare('SELECT 1 FROM recurring_payments WHERE transaction_id = ? AND NOT (recurring_id = ? AND due_date = ?)').get(t.id, recurringId, i.dueDate);
       if (taken) throw new ValidationError('That transaction is already linked to another payment');
       txnId = t.id; amount = t.amount; paidDate = t.date;
     } else if (i.record) {
@@ -451,12 +443,89 @@ export function setPayment(db: DB, recurringId: number, i: PaymentInput) {
           : { ...base, kind: 'expense', categoryId: r.category_id },
       ), { matchBills: false }); // linked to this bill just below
     }
-    db.prepare("INSERT INTO recurring_payments (recurring_id, due_date, status, transaction_id, amount, paid_date) VALUES (?, ?, 'paid', ?, ?, ?)")
-      .run(recurringId, i.dueDate, txnId, amount, paidDate);
-    recordPlanInterest(db, recurringId, i.dueDate, paidDate);
-    syncAmountFromPayments(db, r);
+    markPayment(db, recurringId, i.dueDate, { status: 'paid', transactionId: txnId, amount, paidDate });
   });
-  syncBillShares(db, recurringId);
+}
+
+// ---------------------------------------------------------------------------
+// Payments. This is the only module that writes a payment's state (docs/specs/bills-paid.md), so
+// every change does the same follow-on work whoever asks: Bills, bill matching, a repayment paid
+// outside your accounts, a merged card payment or a deleted transaction.
+
+export type PaymentState =
+  | { status: 'unpaid' }
+  | { status: 'skipped' }
+  | { status: 'paid'; transactionId: number | null; amount: number; paidDate: string };
+
+/**
+ * Mark a payment paid, skipped or unpaid. Paid splits out a finance purchase's interest and follows a
+ * price change; anything else removes that interest. People sharing the bill owe their share of what's paid.
+ */
+export function markPayment(db: DB, recurringId: number, due: string, state: PaymentState) {
+  tx(db, () => {
+    writePayment(db, recurringId, due, state);
+    const r = db.prepare('SELECT * FROM recurring WHERE id = ?').get(recurringId) as RecurringRow | undefined;
+    if (r && state.status === 'paid') syncAmountFromPayments(db, r);
+    syncBillShares(db, recurringId);
+  });
+}
+
+/** The payments a transaction paid, before it's deleted: they become unpaid. */
+export function unpayLinked(db: DB, transactionId: number) {
+  const rows = db.prepare('SELECT recurring_id, due_date FROM recurring_payments WHERE transaction_id = ?').all(transactionId) as { recurring_id: number; due_date: string }[];
+  for (const p of rows) markPayment(db, p.recurring_id, p.due_date, { status: 'unpaid' });
+}
+
+/** A transaction that paid something has been changed (a repayment paid outside your accounts): its payments follow. */
+export function repaidAs(db: DB, transactionId: number, amount: number, paidDate: string) {
+  const rows = db.prepare('SELECT recurring_id, due_date FROM recurring_payments WHERE transaction_id = ?').all(transactionId) as { recurring_id: number; due_date: string }[];
+  for (const p of rows) markPayment(db, p.recurring_id, p.due_date, { status: 'paid', transactionId, amount, paidDate });
+}
+
+/**
+ * Two copies of one payment become one: what the dropped copy paid is paid by the kept one instead.
+ * If the kept one already pays something, the dropped copy's payments become unpaid.
+ */
+export function movePayments(db: DB, fromTransactionId: number, toTransactionId: number) {
+  tx(db, () => {
+    const rows = db.prepare('SELECT id, recurring_id, due_date FROM recurring_payments WHERE transaction_id = ?').all(fromTransactionId) as { id: number; recurring_id: number; due_date: string }[];
+    for (const p of rows) {
+      if (db.prepare('SELECT 1 FROM recurring_payments WHERE transaction_id = ?').get(toTransactionId)) {
+        markPayment(db, p.recurring_id, p.due_date, { status: 'unpaid' });
+      } else {
+        db.prepare('UPDATE recurring_payments SET transaction_id = ? WHERE id = ?').run(toTransactionId, p.id);
+        syncBillShares(db, p.recurring_id);
+      }
+    }
+  });
+}
+
+/** Write one payment's state, with a finance purchase's interest. Callers sync the bill afterwards. */
+function writePayment(db: DB, recurringId: number, due: string, state: PaymentState) {
+  removePlanInterest(db, recurringId, due);
+  db.prepare('DELETE FROM recurring_payments WHERE recurring_id = ? AND due_date = ?').run(recurringId, due);
+  if (state.status === 'unpaid') return;
+  if (state.status === 'skipped') {
+    db.prepare("INSERT INTO recurring_payments (recurring_id, due_date, status) VALUES (?, ?, 'skipped')").run(recurringId, due);
+    return;
+  }
+  db.prepare("INSERT INTO recurring_payments (recurring_id, due_date, status, transaction_id, amount, paid_date) VALUES (?, ?, 'paid', ?, ?, ?)")
+    .run(recurringId, due, state.transactionId, state.amount, state.paidDate);
+  recordPlanInterest(db, recurringId, due, state.paidDate);
+}
+
+/** Undo `recordPlanInterest` for one payment: it's no longer paid (or is about to be paid again). */
+function removePlanInterest(db: DB, recurringId: number, due: string) {
+  const key = `${recurringId}:${due}`;
+  const plans = db.prepare("SELECT id, created_ids FROM purchase_plans WHERE created_ids LIKE ?").all(`%"${key}"%`) as { id: number; created_ids: string }[];
+  for (const p of plans) {
+    const created = JSON.parse(p.created_ids);
+    const txnId = created.interest?.[key];
+    if (txnId == null) continue;
+    delete created.interest[key];
+    db.prepare('UPDATE purchase_plans SET created_ids = ? WHERE id = ?').run(JSON.stringify(created), p.id);
+    if (db.prepare('SELECT 1 FROM transactions WHERE id = ?').get(txnId)) deleteTransaction(db, txnId);
+  }
 }
 
 // ---------------------------------------------------------------------------

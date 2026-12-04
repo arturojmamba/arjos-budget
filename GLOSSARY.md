@@ -38,6 +38,20 @@ _Avoid_: Cycle on its own, pay period
 The month a payday pays for. Pay that lands in the last few days of a month (Settings → Budgeting, 5 by default) funds the next month; otherwise it funds the month it lands in.
 _Avoid_: Period (in the code this is the funded month), budget month
 
+## Bills and income
+
+**Payment** (of a bill):
+One due date of a bill, subscription, saving, debt repayment or income in Bills and income. It's paid, skipped or unpaid. Marking it paid also splits out a finance purchase's interest, follows a price change, and records what people sharing the bill owe; unpaid undoes all of that.
+_Avoid_: Occurrence (fine in the code), instalment (that's a finance plan's own word)
+
+**Overdue**:
+A payment not paid or skipped 3 days after its due date. Direct debits can take a day or two to show.
+_Avoid_: Late, missed (a payment over a month overdue is taken as missed)
+
+**Still to pay**:
+Payments not paid or skipped from today on, plus overdue ones from the last 31 days. Every screen that forecasts or lists what's due uses it. Income whose date has passed counts as arrived.
+_Avoid_: Upcoming (that's only the ones not yet due), outstanding
+
 ## Plan
 
 **Plan**:

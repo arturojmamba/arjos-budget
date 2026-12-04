@@ -40,3 +40,15 @@ test('only the ledger writes transactions and postings', () => {
     assert.ok((found[file] ?? 0) === n, `${file} now has ${found[file] ?? 0} direct write(s), not ${n}: update STILL_TO_MOVE`);
   }
 });
+
+/** Bills (server/recurring.ts) is the only module that writes whether a payment is paid (docs/specs/bills-paid.md). */
+test('only Bills writes payments', () => {
+  const PAYMENT_WRITE = /\b(INSERT(?: OR \w+)? INTO|UPDATE(?: OR \w+)?|DELETE FROM)\s+recurring_payments\b/g;
+  const owners = new Set(['server/recurring.ts', 'server/db.ts', 'server/seed.ts']);
+  for (const file of serverFiles('server')) {
+    const rel = file.split(path.sep).join('/');
+    if (owners.has(rel)) continue;
+    const n = (fs.readFileSync(file, 'utf8').match(PAYMENT_WRITE) ?? []).length;
+    assert.equal(n, 0, `${rel} writes payments directly ${n} time(s): use markPayment and its neighbours in recurring.ts`);
+  }
+});

@@ -3,7 +3,7 @@ import { landsLate, yourPay, isYourPay } from './paycycle.ts';
 import { assertPence, ValidationError, type Pence } from './money.ts';
 import { isIsoDate, monthOf, addMonths, daysInMonth } from './dates.ts';
 import { releasePaybacks, syncPaybacks, paybackFiling } from './owed.ts';
-import { autoMatch } from './recurring.ts';
+import { autoMatch, movePayments, unpayLinked } from './recurring.ts';
 
 export type Kind = 'expense' | 'income' | 'transfer';
 
@@ -279,6 +279,8 @@ export function deleteTransaction(db: DB, id: number) {
   tx(db, () => {
     // Money people paid back for it goes back to being plain money in.
     releasePaybacks(db, id);
+    // What it paid in Bills and income becomes unpaid, undoing everything paying it did.
+    unpayLinked(db, id);
     const res = db.prepare('DELETE FROM transactions WHERE id = ?').run(id);
     if (res.changes === 0) throw new ValidationError('Transaction not found');
   });
@@ -308,6 +310,7 @@ export function mergeIntoTransfer(db: DB, outId: number, inId: number): number {
     );
     db.prepare('UPDATE postings SET category_id = NULL WHERE transaction_id = ?').run(outId);
     db.prepare('UPDATE postings SET transaction_id = ?, category_id = NULL WHERE id = ?').run(outId, i.id);
+    movePayments(db, inId, outId);
     db.prepare('DELETE FROM transactions WHERE id = ?').run(inId);
     return outId;
   });

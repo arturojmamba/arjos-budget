@@ -14,6 +14,7 @@ import type { DB } from './db.ts';
 import { tx } from './db.ts';
 import { ValidationError } from './money.ts';
 import { deleteTransaction, movePosting } from './ledger.ts';
+import { movePayments } from './recurring.ts';
 
 const CARD_TYPES = "('credit_card','loan','other_liability')";
 /** Bank and card dates differ by a day or two (a direct debit leaves on the 17th, Amex posts it on the 15th). */
@@ -79,7 +80,7 @@ export function mergeDoubledPayment(db: DB, keepId: number, dropId: number) {
       `SELECT p.import_hash, p.bank_description FROM postings p WHERE p.transaction_id = ? AND p.account_id = ? AND p.import_hash IS NOT NULL`,
     ).get(dropId, pair.paidToId) as { import_hash: string; bank_description: string | null };
     // Anything linked to the card's copy (a bill ticked off with it) moves to the kept one.
-    db.prepare('UPDATE OR IGNORE recurring_payments SET transaction_id = ? WHERE transaction_id = ?').run(keepId, dropId);
+    movePayments(db, dropId, keepId);
     deleteTransaction(db, dropId);
     // The kept payment's card side goes to the card that was paid, carrying the card statement's fingerprint.
     const side = db.prepare('SELECT id FROM postings WHERE transaction_id = ? AND amount > 0 AND import_hash IS NULL').get(keepId) as { id: number } | undefined;
