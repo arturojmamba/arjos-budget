@@ -8,11 +8,11 @@
  */
 import { type DB } from './db.ts';
 import { ValidationError } from './money.ts';
-import { addMonths, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
+import { addMonths, daysInMonth, isIsoDate, monthOf, taxYear, todayIso } from './dates.ts';
 import { listAccounts } from './queries.ts';
 import { figures, spanWhere, SAVED_SQL, TOP_JOIN, spendingByCategory, spendingByMonthAndCategory, monthEnd } from './monthfigures.ts';
-import { taxYear } from './investments.ts';
 import { merchantKey } from './merchant.ts';
+import { isaStatus } from './isa.ts';
 export { merchantKey };
 
 export interface Range { from: string; to: string }
@@ -236,10 +236,8 @@ export function yearReview(db: DB, kind: 'calendar' | 'tax', year: number, today
   const sum = (list: typeof startNW, f: (t: string) => boolean) => list.filter((a) => f(a.type)).reduce((s, a) => s + a.balance, 0);
   const isDebt = (t: string) => ['credit_card', 'loan', 'other_liability'].includes(t);
   const debtStart = -sum(startNW, isDebt), debtEnd = -sum(endNW, isDebt);
-  const isaPaid = (db.prepare(
-    `SELECT IFNULL(SUM(p.amount), 0) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id JOIN accounts a ON a.id = p.account_id
-     WHERE a.wrapper = 'isa' AND p.amount > 0 AND t.kind = 'transfer' AND t.date BETWEEN ? AND ?`,
-  ).get(r.from, r.to) as { n: number }).n;
+  // ISA Paid in (allowance used) is by tax year, so only the tax-year review has it: the same figure as Investing.
+  const isa = kind === 'tax' ? isaStatus(db, today, r.from) : null;
   const goals = db.prepare('SELECT name, icon, target, completed_at FROM goals WHERE completed_at BETWEEN ? AND ? ORDER BY completed_at').all(r.from, r.to) as any[];
   const days = db.prepare(`SELECT COUNT(DISTINCT t.date) AS n FROM transactions t WHERE t.kind = 'expense' AND t.date BETWEEN ? AND ?`).get(r.from, end) as { n: number };
   const elapsed = Math.max(0, Math.round((Date.parse(`${end}T12:00:00Z`) - Date.parse(`${r.from}T12:00:00Z`)) / 86400000) + 1);
@@ -256,7 +254,7 @@ export function yearReview(db: DB, kind: 'calendar' | 'tax', year: number, today
     interest, subscriptions: subs,
     debt: { start: debtStart, end: debtEnd, paidDown: debtStart - debtEnd },
     netWorth: { start: startNW.reduce((s, a) => s + a.balance, 0), end: endNW.reduce((s, a) => s + a.balance, 0) },
-    isa: { paidIn: isaPaid, allowance: 2000000 },
+    isa: isa ? { paidIn: isa.used, allowance: isa.allowance } : null,
     goals: goals.map((g) => ({ name: g.name, icon: g.icon, target: g.target, date: g.completed_at })),
     noSpendDays: Math.max(0, elapsed - days.n), days: elapsed, transactions: count,
   };

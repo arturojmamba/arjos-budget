@@ -7,7 +7,8 @@ import { figures } from '../server/monthfigures.ts';
 
 /** A month's income and spending, from the month-figures module. */
 const monthTotals = (db: Parameters<typeof figures>[0], m: string) => { const f = figures(db, m); return { income: f.income, spending: f.spending }; };
-import { setValuation, taxYear, parseSummary, syncTrading212, investmentHistory } from '../server/investments.ts';
+import { setValuation, parseSummary, syncTrading212, investmentHistory } from '../server/investments.ts';
+import { taxYear } from '../server/dates.ts';
 import { todayIso, addDays } from '../server/dates.ts';
 import { previewImport } from '../server/importers/import.ts';
 import { isaStatus } from '../server/isa.ts';

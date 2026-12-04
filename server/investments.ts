@@ -46,13 +46,6 @@ export function investmentHistory(db: DB, accountId: number) {
   }));
 }
 
-/** UK tax year containing a date: 6 April to 5 April. */
-export function taxYear(date: string): { start: string; end: string; label: string } {
-  const y = Number(date.slice(0, 4));
-  const startYear = date >= `${y}-04-06` ? y : y - 1;
-  return { start: `${startYear}-04-06`, end: `${startYear + 1}-04-05`, label: `${startYear}/${String(startYear + 1).slice(2)}` };
-}
-
 // ---------------------------------------------------------------------------
 // Trading 212 (read-only)
 

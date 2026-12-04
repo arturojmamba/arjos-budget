@@ -480,7 +480,8 @@ interface YearData {
   interest: number; subscriptions: number;
   debt: { start: number; end: number; paidDown: number };
   netWorth: { start: number; end: number };
-  isa: { paidIn: number; allowance: number };
+  /** ISA Paid in (allowance used): tax-year reviews only. */
+  isa: { paidIn: number; allowance: number } | null;
   goals: { name: string; icon: string | null; target: number | null; date: string }[];
   noSpendDays: number; days: number; transactions: number;
 }
@@ -549,7 +550,9 @@ function YearReview({ params, onChange }: { params: URLSearchParams; onChange: (
         <div><span className="muted small">Debt</span><strong>{data.debt.paidDown >= 0 ? <>Paid down <Money value={data.debt.paidDown} /></> : <>Up <Money value={-data.debt.paidDown} /></>}</strong><span className="muted small"><Money value={data.debt.start} /> → <Money value={data.debt.end} /></span></div>
         <div><span className="muted small">Interest and fees</span><strong><Money value={data.interest} /></strong><span className="muted small">Charged on cards and loans</span></div>
         <div><span className="muted small">Subscriptions</span><strong><Money value={data.subscriptions} /></strong><span className="muted small">Across the year</span></div>
-        <div><span className="muted small">ISA paid in</span><strong><Money value={data.isa.paidIn} /></strong><span className="muted small">{kind === 'tax' ? `of the ${money(data.isa.allowance, { compact: true })} allowance` : 'Use the tax year view for the allowance'}</span></div>
+        <div><span className="muted small">ISA paid in</span>{data.isa
+          ? <><strong><Money value={data.isa.paidIn} /></strong><span className="muted small">of the {money(data.isa.allowance, { compact: true })} allowance</span></>
+          : <><strong className="muted">By tax year</strong><span className="muted small">The allowance runs 6 April to 5 April: switch to the tax year view</span></>}</div>
         <div><span className="muted small">No-spend days</span><strong>{data.noSpendDays}</strong><span className="muted small">of {data.days} days</span></div>
         <div><span className="muted small">Goals reached</span><strong>{data.goals.length}</strong><span className="muted small">{data.goals.map((g) => g.name).join(', ') || 'None yet'}</span></div>
       </div>

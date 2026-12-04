@@ -65,12 +65,13 @@ test('compare two periods and the year in review (calendar and tax year)', () =>
   assert.equal(cal.spending, 33000);
   assert.equal(cal.income, 600000);
   assert.equal(cal.saved, 50000);
-  assert.equal(cal.isa.paidIn, 50000);
+  assert.equal(cal.isa, null, 'ISA Paid in is by tax year only');
   assert.equal(cal.biggest[0].amount, 20000);
   assert.equal(cal.partial, true);
   const tax = yearReview(db, 'tax', 2026, '2026-06-01');
   assert.equal(tax.spending, 28000, 'tax year starts 6 April');
   assert.equal(tax.income, 300000);
+  assert.deepEqual(tax.isa, { paidIn: 50000, allowance: 2000000 });
 });
 
 test('net worth history splits by account type and explains changes', () => {

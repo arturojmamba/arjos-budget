@@ -6,6 +6,7 @@ import { ValueLine } from '../components/charts.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { useT212 } from '../components/T212.tsx';
 import { navigate, setParams, useRoute } from '../router.ts';
+import { taxYear } from '../../server/dates.ts';
 
 interface Holding {
   ticker: string; symbol: string; name: string; type: string; currency: string | null; quantity: number;
@@ -603,8 +604,6 @@ function ManualAccount({ a, onChange }: { a: InvAccount; onChange: () => void })
   );
 }
 
-/** 6 April to 5 April: 2026-05-10 → "2026/27". */
-const taxYearOf = (d: string) => { const y = Number(d.slice(0, 4)); const s = d >= `${y}-04-06` ? y : y - 1; return `${s}/${String(s + 1).slice(2)}`; };
 
 function PutInList({ entries, isa, onEdit }: { entries: PutInEntry[]; isa: boolean; onEdit: (e: PutInEntry) => void }) {
   const { rows, pager } = usePaged(entries, 10, String(entries.length));
@@ -617,7 +616,7 @@ function PutInList({ entries, isa, onEdit }: { entries: PutInEntry[]; isa: boole
             <tr key={e.id} className="clickable" {...clickableRow(() => onEdit(e), `Edit ${shortDate(e.date)} ${money(Math.abs(e.amount))}`)}>
               <td className="nowrap">{shortDate(e.date)}</td>
               <td>{e.outside ? 'Outside Coil' : e.from ?? '–'}{e.note && <span className="muted small"> · {e.note}</span>}</td>
-              {isa && <td className="hide-sm small">{e.amount < 0 ? <span className="muted">Taken out</span> : e.notThisYear ? <span className="muted">Not this year's (transferred in)</span> : <span>{taxYearOf(e.date)} allowance</span>}</td>}
+              {isa && <td className="hide-sm small">{e.amount < 0 ? <span className="muted">Taken out</span> : e.notThisYear ? <span className="muted">Not this year's (transferred in)</span> : <span>{taxYear(e.date).label} allowance</span>}</td>}
               <td className={`num ${e.amount < 0 ? 'tone-bad' : ''}`}><Money value={e.amount} sign={e.amount < 0} /></td>
             </tr>
           ))}

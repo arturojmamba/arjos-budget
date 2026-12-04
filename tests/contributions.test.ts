@@ -96,3 +96,31 @@ test('ISA allowance: UK dates set the tax year, and earlier-year transfers are m
   setEarlierYearTransfer(db, 't1', false);
   assert.equal(isaStatus(db, '2026-11-12').used, 130000);
 });
+
+test('ISA Paid in for a tax year: the year review shows the same allowance used as Investing', async () => {
+  const { db, isa, cash } = setup();
+  const { yearReview } = await import('../server/reports.ts');
+  db.prepare("UPDATE accounts SET sync_provider = 'trading212' WHERE id = ?").run(isa);
+  cash('d1', 'DEPOSIT', 500000, '2026-05-01T09:00:00Z'); // by bank transfer
+  cash('d2', 'DEPOSIT', 100000, '2026-05-20T09:00:00Z'); // by card
+  cash('w1', 'WITHDRAW', -200000, '2026-06-01T09:00:00Z');
+  cash('d3', 'DEPOSIT', 200000, '2026-06-15T09:00:00Z'); // put back: a flexible ISA uses no allowance
+  cash('t1', 'TRANSFER', 300000, '2026-07-01T09:00:00Z'); // from another provider's ISA
+  setEarlierYearTransfer(db, 't1', true);
+  const today = '2026-09-01';
+  const investing = isaStatus(db, today);
+  assert.equal(investing.used, 600000);
+  assert.deepEqual(yearReview(db, 'tax', 2026, today).isa, { paidIn: 600000, allowance: investing.allowance });
+  assert.equal(investing.allowance, 2000000);
+});
+
+test("a closed ISA still counts in a past tax year's Paid in", async () => {
+  const { db } = setup();
+  const { yearReview } = await import('../server/reports.ts');
+  const northbank = (db.prepare("SELECT id FROM accounts WHERE name = 'Northbank Current'").get() as { id: number }).id;
+  const old = Number(db.prepare("INSERT INTO accounts (name, type, wrapper, institution, colour, anchor_balance, anchor_date) VALUES ('Old cash ISA', 'savings', 'isa', 'Harbour', '#0f766e', 0, '2025-01-01')").run().lastInsertRowid);
+  createTransaction(db, simpleToPostings({ kind: 'transfer', date: '2025-06-01', description: 'ISA', accountId: northbank, toAccountId: old, amount: 400000 }));
+  db.prepare('UPDATE accounts SET archived = 1 WHERE id = ?').run(old);
+  assert.equal(yearReview(db, 'tax', 2025, '2026-09-01').isa!.paidIn, 400000);
+  assert.ok(!isaStatus(db, '2026-09-01').accounts.some((a) => a.id === old), "not on this year's card");
+});

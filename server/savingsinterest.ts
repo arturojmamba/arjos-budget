@@ -8,8 +8,7 @@
  */
 import { type DB, getSetting, setSetting } from './db.ts';
 import { ValidationError } from './money.ts';
-import { daysBetween, todayIso } from './dates.ts';
-import { taxYear } from './investments.ts';
+import { daysBetween, taxYear, todayIso } from './dates.ts';
 
 export type TaxBand = 'basic' | 'higher' | 'additional';
 export const PSA: Record<TaxBand, number> = { basic: 100000, higher: 50000, additional: 0 };

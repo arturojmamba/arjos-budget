@@ -14,8 +14,8 @@
  */
 import { SAVINGS_TYPES } from './monthfigures.ts';
 import { type DB } from './db.ts';
-import { addDays, daysBetween, monthOf, addMonths, todayIso } from './dates.ts';
-import { taxYear, ISA_ALLOWANCE } from './investments.ts';
+import { addDays, daysBetween, monthOf, addMonths, taxYear, todayIso } from './dates.ts';
+import { ISA_ALLOWANCE } from './investments.ts';
 import { contributions, earlierYearTransfers, isFlexibleIsa } from './contributions.ts';
 
 const SAVINGS = new Set(SAVINGS_TYPES);
@@ -40,9 +40,15 @@ export function flexibleUse(events: { date: string; amount: number }[], flexible
   return { paidIn, withdrawn, replaced, replaceable, used };
 }
 
-export function isaStatus(db: DB, today = todayIso()) {
-  const ty = taxYear(today);
-  const isaAccounts = db.prepare("SELECT id, name, institution FROM accounts WHERE wrapper = 'isa' AND archived = 0 ORDER BY sort_order, id").all() as { id: number; name: string; institution: string | null }[];
+/**
+ * The ISA allowance for a tax year (the one `today` is in, unless `inYear` names a date in another): what's
+ * been Paid in (GLOSSARY.md: allowance used), per ISA and in all. Open ISAs always count; a closed one counts
+ * in a year it had money in or out. The year review uses this too, so it matches Investing.
+ */
+export function isaStatus(db: DB, today = todayIso(), inYear = today) {
+  const ty = taxYear(inYear);
+  const isaAccounts = (db.prepare("SELECT id, name, institution, archived FROM accounts WHERE wrapper = 'isa' ORDER BY sort_order, id").all() as { id: number; name: string; institution: string | null; archived: number }[])
+    .filter((a) => !a.archived || contributions(db, a.id).flows(ty.start, ty.end).length > 0);
   const earlier = earlierYearTransfers(db);
 
   const accounts = isaAccounts.map((a) => {

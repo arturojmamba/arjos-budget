@@ -96,3 +96,10 @@ export function ukDate(dateTime: string): string {
   const t = Date.parse(/[zZ]|[+-]\d{2}:?\d{2}$/.test(dateTime) ? dateTime : `${dateTime}Z`);
   return Number.isNaN(t) ? dateTime.slice(0, 10) : UK_DATE.format(t);
 }
+
+/** UK tax year containing a date: 6 April to 5 April (2026-05-10 is in 2026/27). */
+export function taxYear(date: string): { start: string; end: string; label: string } {
+  const y = Number(date.slice(0, 4));
+  const startYear = date >= `${y}-04-06` ? y : y - 1;
+  return { start: `${startYear}-04-06`, end: `${startYear + 1}-04-05`, label: `${startYear}/${String(startYear + 1).slice(2)}` };
+}
