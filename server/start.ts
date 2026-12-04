@@ -11,7 +11,7 @@ import { openDb, backup, type DB } from './db.ts';
 import { createApp, type DesktopHost } from './app.ts';
 import { syncedAccounts, trading212Config } from './investments.ts';
 import { syncTrading212Full } from './t212.ts';
-import { autoMatch } from './recurring.ts';
+import { autoMatch, repairOutsideInterest } from './recurring.ts';
 import { backupAndCopy } from './backupcopy.ts';
 import { repairRepaymentDates } from './debts.ts';
 
@@ -87,6 +87,7 @@ export async function startServer(o: StartOptions): Promise<Running> {
     try { dailyBackup(); } catch (e: any) { log(`Backup failed: ${e.message}`); }
     timers.push(setInterval(() => { try { dailyBackup(); } catch { /* next time */ } }, 6 * 60 * 60 * 1000));
     try { const n = repairRepaymentDates(db); if (n) log(`Moved ${n} debt repayment${n === 1 ? '' : 's'} in Bills and income to the debt's payment date`); } catch (e: any) { log(`Repayment dates: ${e.message}`); }
+    try { const n = repairOutsideInterest(db); if (n) log(`Split out the interest on ${n} repayment${n === 1 ? '' : 's'} paid outside your accounts`); } catch (e: any) { log(`Repayment interest: ${e.message}`); }
     try { autoMatch(db); } catch (e: any) { log(`Bill matching failed: ${e.message}`); }
     timers.push(setTimeout(syncAll, 1500));
     timers.push(setInterval(syncAll, 6 * 60 * 60 * 1000));

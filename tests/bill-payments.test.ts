@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { testDb } from './fixtures.ts';
-import { createTransaction, deleteTransaction, mergeIntoTransfer, simpleToPostings } from '../server/ledger.ts';
-import { createRecurring, setPayment } from '../server/recurring.ts';
+import { createOutsideEntry, createTransaction, deleteTransaction, mergeIntoTransfer, simpleToPostings } from '../server/ledger.ts';
+import { createRecurring, setPayment, repairOutsideInterest } from '../server/recurring.ts';
 import { recordOutsideRepayment, updateOutsideRepayment } from '../server/debts.ts';
 import { createPlan, confirmPurchase } from '../server/purchases.ts';
 import { listAccounts } from '../server/queries.ts';
@@ -87,4 +87,23 @@ test('merging two halves of a transfer keeps what either half paid in Bills and 
   const p = db.prepare("SELECT status, transaction_id FROM recurring_payments WHERE recurring_id = ? AND due_date = '2026-11-05'").get(rec) as { status: string; transaction_id: number };
   assert.equal(p.status, 'paid');
   assert.equal(p.transaction_id, merged);
+});
+
+test('the repair after updating adds the interest older cash repayments missed, once', () => {
+  const { db, bill, debt, schedule, owed, interestEntries } = finance();
+  // Before this release: the repayment was recorded and ticked off, but its interest wasn't split out.
+  for (const row of schedule.slice(0, 3)) {
+    const t = createOutsideEntry(db, { date: row.date, description: 'Paid in cash', accountId: debt, amount: row.payment, method: 'cash' });
+    db.prepare("INSERT INTO recurring_payments (recurring_id, due_date, status, transaction_id, amount, paid_date) VALUES (?, ?, 'paid', ?, ?, ?)")
+      .run(bill, row.date, t, row.payment, row.date);
+  }
+  // One paid from the bank already has its interest.
+  const fourth = schedule[3];
+  setPayment(db, bill, { dueDate: fourth.date, status: 'paid', record: { amount: fourth.payment, date: fourth.date } });
+  assert.equal(interestEntries(), 1);
+  assert.equal(repairOutsideInterest(db), 3);
+  assert.equal(interestEntries(), 4, 'the three cash ones added, the bank one not doubled');
+  assert.equal(owed(), 100000 - schedule.slice(0, 4).reduce((n, r) => n + r.principal, 0), 'the debt is down by what repaid it');
+  assert.equal(repairOutsideInterest(db), 0, 'runs once');
+  assert.equal(interestEntries(), 4);
 });

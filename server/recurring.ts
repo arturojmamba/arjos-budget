@@ -514,6 +514,26 @@ function writePayment(db: DB, recurringId: number, due: string, state: PaymentSt
   recordPlanInterest(db, recurringId, due, state.paidDate);
 }
 
+/**
+ * Once, after updating: repayments paid outside your accounts (cash, someone else paid) used to skip
+ * splitting out a finance purchase's interest, so the debt ended in credit by it. Adds what's missing,
+ * dated when each was paid. Returns how many were repaired.
+ */
+export function repairOutsideInterest(db: DB): number {
+  if (getSetting(db, 'outside_interest_repaired', '') === '1') return 0;
+  return tx(db, () => {
+    const count = () => (db.prepare("SELECT COUNT(*) AS n FROM transactions WHERE description LIKE 'Interest and fees:%'").get() as { n: number }).n;
+    const before = count();
+    const paid = db.prepare(
+      `SELECT rp.recurring_id, rp.due_date, rp.paid_date FROM recurring_payments rp JOIN transactions t ON t.id = rp.transaction_id
+       WHERE rp.status = 'paid' AND t.paid_outside IS NOT NULL`,
+    ).all() as { recurring_id: number; due_date: string; paid_date: string | null }[];
+    for (const p of paid) recordPlanInterest(db, p.recurring_id, p.due_date, p.paid_date ?? p.due_date);
+    setSetting(db, 'outside_interest_repaired', '1');
+    return count() - before;
+  });
+}
+
 /** Undo `recordPlanInterest` for one payment: it's no longer paid (or is about to be paid again). */
 function removePlanInterest(db: DB, recurringId: number, due: string) {
   const key = `${recurringId}:${due}`;
