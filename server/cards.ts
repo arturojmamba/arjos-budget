@@ -4,6 +4,8 @@
  * finance simulations) both use this, so they agree about the same card. See docs/specs/cards.md.
  */
 
+import { addDays, nextOnDay, prevOnDay } from './dates.ts';
+
 /** A debt's rates, in basis points (2490 = 24.9% APR). */
 export interface Rates { apr: number; promoApr: number | null; promoEnd: string | null }
 
@@ -47,4 +49,32 @@ export function minimumDue(rule: MinimumRule, balance: number, interest: number)
     ? Math.max(rule.minFloor, Math.round(((balance - interest) * rule.minPercent) / 10000) + interest)
     : Math.round(rule.minFixed * PER_MONTH[rule.frequency]);
   return Math.min(due, balance);
+}
+
+// ---------------------------------------------------------------------------
+// A card's cycle: each statement closes on the statement day and is due on the next due day.
+
+/** With no statement day saved, a statement is assumed to close this many days before it's due. */
+export const ASSUMED_CLOSE_DAYS = 25;
+/** A payment this many days after the due date still counts for that statement (a direct debit due on a Sunday leaves the bank on Monday or Tuesday). */
+export const PAYMENT_GRACE_DAYS = 3;
+
+/** When the statement due on `due` closed: the statement day before it, or, with none saved, 25 days before (assumed). */
+export function statementClose(due: string, statementDay: number | null): { date: string; assumed: boolean } {
+  return statementDay ? { date: prevOnDay(due, statementDay), assumed: false } : { date: addDays(due, -ASSUMED_CLOSE_DAYS), assumed: true };
+}
+
+/** When the statement that closed on `close` is due: the first due day after it, or, with none saved, 25 days later. */
+export function statementDue(close: string, dueDay: number | null): string {
+  return dueDay ? nextOnDay(addDays(close, 1), dueDay) : addDays(close, ASSUMED_CLOSE_DAYS);
+}
+
+/** The last day a payment counts for the statement due on `due`. */
+export function lastDayToPay(due: string): string {
+  return addDays(due, PAYMENT_GRACE_DAYS);
+}
+
+/** Of a card's due dates, the first whose statement includes spending on `date` (null if none does). */
+export function firstDueIncluding(date: string, dues: string[], statementDay: number | null): string | null {
+  return dues.find((d) => statementClose(d, statementDay).date >= date) ?? null;
 }

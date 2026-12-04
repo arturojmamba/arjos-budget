@@ -11,11 +11,11 @@
  */
 import { type DB, tx, getSetting, setSetting } from './db.ts';
 import { ValidationError, assertPence } from './money.ts';
-import { addDays, addMonths, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
+import { addDays, addMonths, addMonthsToDate, daysInMonth, isIsoDate, monthOf, prevOnDay, todayIso } from './dates.ts';
 import { isLiability, createOutsideEntry, updateOutsideEntry, makeTransfer, movePosting } from './ledger.ts';
 import { createAccount, updateAccount } from './admin.ts';
 import { createRecurring, expectedOn, markPayment, occurrences, repaidAs, stillToPay } from './recurring.ts';
-import { interestOn, minimumDue, rateOn, type MinimumRule, type Rates } from './cards.ts';
+import { interestOn, lastDayToPay, minimumDue, rateOn, statementDue, type MinimumRule, type Rates } from './cards.ts';
 import { listAccounts } from './queries.ts';
 
 export const DEBT_TYPES = ['credit_card', 'pay_in_3', 'personal_loan', 'student_loan', 'bnpl', 'car_finance', 'overdraft', 'personal', 'other'] as const;
@@ -495,24 +495,13 @@ export interface Statement {
   closing: number;
 }
 
-/** The date a statement closes in a month (short months close on their last day). */
-function closeIn(month: string, day: number): string {
-  return `${month}-${String(Math.min(day, daysInMonth(month))).padStart(2, '0')}`;
-}
-function dayAfter(iso: string): string {
-  const t = new Date(`${iso}T12:00:00Z`);
-  t.setUTCDate(t.getUTCDate() + 1);
-  return t.toISOString().slice(0, 10);
-}
-
 /** The open statement plus the last `count` closed ones, newest first. */
 export function statements(db: DB, accountId: number, day: number, today = todayIso(), count = 6, dueDay: number | null = null): Statement[] {
-  let m = monthOf(today);
-  if (closeIn(m, day) >= today) m = addMonths(m, -1); // latest close strictly before today
-  const closes = Array.from({ length: count + 1 }, (_, i) => closeIn(addMonths(m, -i), day)); // newest first
+  const last = prevOnDay(today, day); // the latest close strictly before today
+  const closes = Array.from({ length: count + 1 }, (_, i) => addMonthsToDate(last, -i, day)); // newest first
   const periods = [
-    { from: dayAfter(closes[0]), to: closeIn(addMonths(m, 1), day), current: true },
-    ...closes.slice(0, count).map((to, i) => ({ from: dayAfter(closes[i + 1]), to, current: false })),
+    { from: addDays(last, 1), to: addMonthsToDate(last, 1, day), current: true },
+    ...closes.slice(0, count).map((to, i) => ({ from: addDays(closes[i + 1], 1), to, current: false })),
   ];
   const sums = db.prepare(
     `SELECT
@@ -535,11 +524,8 @@ export function statements(db: DB, accountId: number, day: number, today = today
     // The previous statement is due on the first due day after it closed (the day before this one starts).
     let paidForPrevious = 0;
     if (dueDay) {
-      let m = monthOf(p.from);
-      if (closeIn(m, dueDay) < p.from) m = addMonths(m, 1);
-      // A few days' grace: a direct debit due on a Sunday leaves the bank on Monday or Tuesday.
-      const due = new Date(`${closeIn(m, dueDay)}T12:00:00Z`); due.setUTCDate(due.getUTCDate() + 3);
-      paidForPrevious = Math.min(r.payments, (paidIn.get(accountId, p.from, due.toISOString().slice(0, 10)) as { n: number }).n);
+      const due = statementDue(addDays(p.from, -1), dueDay);
+      paidForPrevious = Math.min(r.payments, (paidIn.get(accountId, p.from, lastDayToPay(due)) as { n: number }).n);
     }
     return { ...p, ...r, paidForPrevious, closing: acc ? Math.max(0, -acc.balance) : 0 };
   });

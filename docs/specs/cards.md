@@ -1,6 +1,6 @@
 # One module for a card's cycle and how a debt's interest is worked out
 
-Status: agreed, 2026-12-04. Step 1 done.
+Status: agreed, 2026-12-04. Steps 1 and 2 done.
 
 ## Why
 
@@ -35,7 +35,7 @@ Debts' APR ÷ 12 is used for every debt: cards, loans, the payoff plan, "interes
 ## Steps
 
 1. **Interest, promo rate and minimum in the card module.** Debts (`listDebts`, `debtPlan`, `simulate`) and Can I afford it? (`runCard`, `cardBaseline`, `instalmentSchedule`) use it, and `monthlyInterest`, `rateOn`, `periodicRate` and `bucketRate` go. Tests: 24.9% APR is 1.87% a month; a promo rate ends on its date; the minimum is the same for one card on both screens. A before/after of Debts on the demo data shows interest next month, minimums and payoff dates coming down a little, and nothing else changing. (Done: `server/cards.ts`, `tests/cards.test.ts`. On the demo data the car loan's interest at the minimum went from £430.90 to £416.71 and its interest next month from £35.19 to £34.12; payoff months, minimums and Can I afford it? were unchanged.)
-2. **A card's cycle in the card module.** Statement close, due dates and the 3-day grace move there; Debts' `statements` and Afford's `cardDueDates` and `cardBaseline` use them. Test: one card with a statement day and one without give the same statement and due dates on both screens, and the one without is marked assumed.
+2. **A card's cycle in the card module.** Statement close, due dates and the 3-day grace move there; Debts' `statements` and Afford's `cardDueDates` and `cardBaseline` use them. Test: one card with a statement day and one without give the same statement and due dates on both screens, and the one without is marked assumed. (Done: `statementClose`, `statementDue`, `lastDayToPay` and `firstDueIncluding` in `server/cards.ts`; "next date on day N" and its siblings moved to `server/dates.ts` early, since the cycle needs them. The 3-day grace only changes Debts, because Can I afford it? pays future statements on their due date. One visible change: with no statement day, Can I afford it? used to put a card purchase on the following payment if it was under 14 days before a due date; it now uses the same assumed 25-day close as its forecast. On the demo data nothing changed.)
 3. **One "next date on day N".** It moves to `server/dates.ts`; `debts.ts`, `afford.ts` and `web/pages/Debts.tsx` use it.
 
 Each step is its own commit, with its own tests.

@@ -24,7 +24,8 @@
  *   - Interest: an APR becomes a rate per payment as (1 + APR)^(1/payments a year) − 1.
  */
 import type { DB } from './db.ts';
-import { addDays, addMonths, daysBetween, daysInMonth, monthOf, todayIso } from './dates.ts';
+import { addDays, addMonths, addMonthsToDate, daysBetween, daysInMonth, monthOf, nextOnDay, todayIso } from './dates.ts';
+export { addMonthsToDate } from './dates.ts';
 import { paidAPayment, stillToPay, unlinkedBillSpending } from './recurring.ts';
 import { everydaySpending } from './monthfigures.ts';
 import { listAccounts } from './queries.ts';
@@ -32,7 +33,7 @@ import { listGoals } from './goals.ts';
 import { plan } from './plan.ts';
 import { isYourPay, yourPay } from './paycycle.ts';
 import { instalmentAmounts } from './debts.ts';
-import { interestOn, interestRate, minimumDue, rateOn } from './cards.ts';
+import { firstDueIncluding, interestOn, interestRate, minimumDue, rateOn, statementClose } from './cards.ts';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -160,28 +161,12 @@ export interface Context {
 const pad = (n: number) => String(n).padStart(2, '0');
 export const monthEnd = (m: string) => `${m}-${pad(daysInMonth(m))}`;
 
-/** The same day n months later, kept inside short months (31 Jan + 1 month = 28/29 Feb). */
-export function addMonthsToDate(date: string, n: number, day = Number(date.slice(8, 10))): string {
-  const m = addMonths(monthOf(date), n);
-  return `${m}-${pad(Math.min(day, daysInMonth(m)))}`;
-}
 
 export function paymentDates(first: string, n: number, frequency: Frequency): string[] {
   return Array.from({ length: n }, (_, i) =>
     frequency === 'monthly' ? addMonthsToDate(first, i) : addDays(first, i * (frequency === 'weekly' ? 7 : 14)));
 }
 
-/** The next date on a day of the month, on or after `from`. */
-export function nextOnDay(from: string, day: number): string {
-  const here = `${monthOf(from)}-${pad(Math.min(day, daysInMonth(monthOf(from))))}`;
-  return here >= from ? here : addMonthsToDate(here, 1, day);
-}
-
-/** The last date on a day of the month, strictly before `before`. */
-export function prevOnDay(before: string, day: number): string {
-  const here = `${monthOf(before)}-${pad(Math.min(day, daysInMonth(monthOf(before))))}`;
-  return here < before ? here : addMonthsToDate(here, -1, day);
-}
 
 const PER_YEAR: Record<Frequency, number> = { weekly: 52, fortnightly: 26, monthly: 12 };
 
@@ -357,7 +342,7 @@ export function cardBaseline(c: CardInfo, today: string, end: string, charges: M
   let interest = 0;
   for (const date of dates) {
     // The statement this payment is for closed on the statement day before it (or about 25 days before).
-    const close = c.statementDay ? prevOnDay(date, c.statementDay) : addDays(date, -25);
+    const close = statementClose(date, c.statementDay).date;
     const statement = c.owed + interest + (close > today ? chargedBy(close) : 0) - paid;
     if (statement <= 0) continue;
     const i = carried ? interestOn(statement, rateOn(b, date)) : 0;
@@ -448,12 +433,8 @@ export function buildOption(ctx: Pick<Context, 'today' | 'end' | 'cards'>, p: Pu
     const end = addMonthsToDate(p.date, 360);
     const { dates, assumed } = cardDueDates(c, p.date, end);
     if (assumed) warnings.push(`${c.name} has no payment due day saved, so payments are assumed monthly from today.`);
-    // The first payment that can include the purchase: the due date after the statement it lands on.
-    let firstDue = dates[0];
-    if (c.statementDay) {
-      const closes = nextOnDay(p.date, c.statementDay);
-      firstDue = dates.find((d) => d > closes) ?? dates[0];
-    } else if (firstDue && daysBetween(p.date, firstDue) < 14) firstDue = dates[1] ?? firstDue;
+    // The first payment that can include the purchase: the one for the statement it lands on.
+    const firstDue = firstDueIncluding(p.date, dates, c.statementDay) ?? dates[0];
     const due = dates.filter((d) => d >= (firstDue ?? p.date));
     const purchase = { amount: price, date: p.date, apr: pApr, promoApr, promoEnd };
     let monthly = Math.max(0, o.cardMonthly ?? 0);

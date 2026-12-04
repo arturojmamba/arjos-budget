@@ -22,6 +22,28 @@ export function daysInMonth(month: string): number {
   return new Date(Date.UTC(y, m, 0)).getUTCDate();
 }
 
+/** A month's date on day `day`, kept inside short months (day 31 in February is the 28th or 29th). */
+export function onDay(month: string, day: number): string {
+  return `${month}-${String(Math.min(day, daysInMonth(month))).padStart(2, '0')}`;
+}
+
+/** The same day n months later, kept inside short months (31 Jan + 1 month = 28/29 Feb). */
+export function addMonthsToDate(date: string, n: number, day = Number(date.slice(8, 10))): string {
+  return onDay(addMonths(monthOf(date), n), day);
+}
+
+/** The next date on a day of the month, on or after `from`. */
+export function nextOnDay(from: string, day: number): string {
+  const here = onDay(monthOf(from), day);
+  return here >= from ? here : addMonthsToDate(here, 1, day);
+}
+
+/** The last date on a day of the month, strictly before `before`. */
+export function prevOnDay(before: string, day: number): string {
+  const here = onDay(monthOf(before), day);
+  return here < before ? here : addMonthsToDate(here, -1, day);
+}
+
 export function addDays(date: string, n: number): string {
   const [y, m, d] = date.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d + n));
