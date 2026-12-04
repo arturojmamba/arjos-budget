@@ -62,11 +62,7 @@ export function shortDate(iso: string): string {
   return new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export function addMonths(month: string, n: number): string {
-  const [y, m] = month.split('-').map(Number);
-  const d = new Date(Date.UTC(y, m - 1 + n, 1));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-}
+export { addMonths } from '../server/dates.ts';
 
 export function pct(n: number | null, digits = 0): string {
   return n === null || !Number.isFinite(n) ? '—' : `${(n * 100).toFixed(digits)}%`;

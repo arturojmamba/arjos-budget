@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon.tsx';
 import { LateArrivals } from '../components/LateArrivals.tsx';
 import { OutsideRepaymentForm } from '../components/OutsideRepayment.tsx';
 import { navigate } from '../router.ts';
+import { addDays, addMonthsToDate, nextOnDay } from '../../server/dates.ts';
 
 type DebtType = 'credit_card' | 'pay_in_3' | 'personal_loan' | 'student_loan' | 'bnpl' | 'car_finance' | 'overdraft' | 'personal' | 'other';
 type Strategy = 'minimum' | 'snowball' | 'avalanche';
@@ -538,14 +539,6 @@ function PayoffChart({ series }: { series: { colour: string; points: { month: st
   );
 }
 
-function nextDueFromDay(day: number | null, today: string): string {
-  if (!day) return '';
-  let m = today.slice(0, 7);
-  if (day < Number(today.slice(8, 10))) m = addMonths(m, 1);
-  const [y, mo] = m.split('-').map(Number);
-  const dim = new Date(Date.UTC(y, mo, 0)).getUTCDate();
-  return `${m}-${String(Math.min(day, dim)).padStart(2, '0')}`;
-}
 
 const PROVIDERS = ['Klarna', 'PayPal', 'Clearpay', 'Monzo Flex', 'Zilch', 'Other'];
 
@@ -563,7 +556,7 @@ function DebtForm({ item, startType, onClose }: { item: DebtItem | null; startTy
   const [instalments, setInstalments] = useState(String(det?.instalments ?? 3));
   const [startDate, setStartDate] = useState(det?.startDate ?? meta.today);
   const [paidSoFar, setPaidSoFar] = useState(det && item ? penceToInput(Math.max(0, det.originalBalance - item.owed)) : '');
-  const [dueDate, setDueDate] = useState(det?.nextDue ?? nextDueFromDay(det?.dueDay ?? null, meta.today));
+  const [dueDate, setDueDate] = useState(det?.nextDue ?? (det?.dueDay ? nextOnDay(meta.today, det.dueDay) : ''));
   const lastStmt = det?.statements?.find((s) => !s.current);
   const [stmtFrom, setStmtFrom] = useState(lastStmt?.from ?? '');
   const [stmtTo, setStmtTo] = useState(lastStmt?.to ?? '');
@@ -676,10 +669,10 @@ function DebtForm({ item, startType, onClose }: { item: DebtItem | null; startTy
           <Field label="Latest statement" hint="From your last statement. Each one runs to the same day every month, starting the day after the previous one ends.">
             <div className="row gap">
               <input type="date" aria-label="Statement from" value={stmtFrom} style={{ maxWidth: 180 }}
-                onChange={(e) => { setStmtFrom(e.target.value); if (e.target.value) setStmtTo(shiftDays(shiftMonth(e.target.value, 1), -1)); }} />
+                onChange={(e) => { setStmtFrom(e.target.value); if (e.target.value) setStmtTo(addDays(addMonthsToDate(e.target.value, 1), -1)); }} />
               <span className="muted small">to</span>
               <input type="date" aria-label="Statement to" value={stmtTo} style={{ maxWidth: 180 }}
-                onChange={(e) => { setStmtTo(e.target.value); if (e.target.value) setStmtFrom(shiftDays(shiftMonth(e.target.value, -1), 1)); }} />
+                onChange={(e) => { setStmtTo(e.target.value); if (e.target.value) setStmtFrom(addDays(addMonthsToDate(e.target.value, -1), 1)); }} />
               {stmtTo && <button type="button" className="link-btn" onClick={() => { setStmtFrom(''); setStmtTo(''); }}>Clear</button>}
             </div>
           </Field>
@@ -798,28 +791,9 @@ function PayInFields(p: {
 }
 
 function stepDate(start: string, freq: string, i: number): string {
-  if (freq === 'monthly') {
-    const m = addMonths(start.slice(0, 7), i);
-    const [y, mo] = m.split('-').map(Number);
-    const dim = new Date(Date.UTC(y, mo, 0)).getUTCDate();
-    return `${m}-${String(Math.min(Number(start.slice(8, 10)), dim)).padStart(2, '0')}`;
-  }
-  const d = new Date(`${start}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + i * (freq === 'fortnightly' ? 14 : 7));
-  return d.toISOString().slice(0, 10);
+  return freq === 'monthly' ? addMonthsToDate(start, i) : addDays(start, i * (freq === 'fortnightly' ? 14 : 7));
 }
 
-function shiftMonth(iso: string, n: number): string {
-  const m = addMonths(iso.slice(0, 7), n);
-  const [y, mo] = m.split('-').map(Number);
-  const dim = new Date(Date.UTC(y, mo, 0)).getUTCDate();
-  return `${m}-${String(Math.min(Number(iso.slice(8, 10)), dim)).padStart(2, '0')}`;
-}
-function shiftDays(iso: string, n: number): string {
-  const d = new Date(`${iso}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
 
 /** Paid off: move it out of the way. It stays in Accounts → Archived with its history. */
 function ArchiveButton({ d }: { d: DebtItem }) {

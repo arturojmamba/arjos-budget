@@ -11,7 +11,7 @@
  */
 import { type DB, tx, getSetting, setSetting } from './db.ts';
 import { ValidationError, assertPence } from './money.ts';
-import { addDays, addMonths, addMonthsToDate, daysInMonth, isIsoDate, monthOf, prevOnDay, todayIso } from './dates.ts';
+import { addDays, addMonths, addMonthsToDate, daysInMonth, isIsoDate, monthOf, nextOnDay, prevOnDay, todayIso } from './dates.ts';
 import { isLiability, createOutsideEntry, updateOutsideEntry, makeTransfer, movePosting } from './ledger.ts';
 import { createAccount, updateAccount } from './admin.ts';
 import { createRecurring, expectedOn, markPayment, occurrences, repaidAs, stillToPay } from './recurring.ts';
@@ -75,22 +75,13 @@ export function payInSchedule(d: Pick<DebtRow, 'original_balance' | 'instalments
   const amounts = instalmentAmounts(d.original_balance, n);
   let paid = Math.max(0, d.original_balance - owed);
   return amounts.map((amount, i) => {
-    const date = d.frequency === 'fortnightly' ? addDaysIso(start, 14 * i) : d.frequency === 'weekly' ? addDaysIso(start, 7 * i) : addMonthsKeepDay(start, i);
+    const date = d.frequency === 'fortnightly' ? addDays(start, 14 * i) : d.frequency === 'weekly' ? addDays(start, 7 * i) : addMonthsToDate(start, i);
     const covered = Math.min(amount, paid);
     paid -= covered;
     return { n: i + 1, date, amount, paid: covered >= amount, outstanding: amount - covered };
   });
 }
 
-function addDaysIso(iso: string, days: number): string {
-  const t = new Date(`${iso}T12:00:00Z`);
-  t.setUTCDate(t.getUTCDate() + days);
-  return t.toISOString().slice(0, 10);
-}
-function addMonthsKeepDay(iso: string, n: number): string {
-  const m = addMonths(iso.slice(0, 7), n);
-  return `${m}-${String(Math.min(Number(iso.slice(8, 10)), daysInMonth(m))).padStart(2, '0')}`;
-}
 
 function validate(db: DB, i: DebtInput) {
   if (!DEBT_TYPES.includes(i.debtType)) throw new ValidationError('Choose the type of debt');
@@ -189,12 +180,6 @@ export function createDebt(db: DB, i: DebtInput & { name: string; owed?: number;
   });
 }
 
-/** The next date on a day of the month, today or later (short months use their last day). */
-function nextOnDay(day: number, today: string): string {
-  let m = monthOf(today);
-  if (Math.min(day, daysInMonth(m)) < Number(today.slice(8, 10))) m = addMonths(m, 1);
-  return `${m}-${String(Math.min(day, daysInMonth(m))).padStart(2, '0')}`;
-}
 
 /**
  * Keep the debt's repayment in Bills and income in step with its details: when you change the next
@@ -215,7 +200,7 @@ export function syncRepaymentBill(db: DB, debtId: number, before: DebtRow | unde
   const amountChanged = amount != null && amount > 0 && !r.variable && (before ? before.min_fixed !== d.min_fixed : true) && expectedOn(db, r, today) !== amount;
   let changed = false;
   if (dayChanged || freqChanged) {
-    const start = d.due_day != null ? nextOnDay(d.due_day, today) : today;
+    const start = d.due_day != null ? nextOnDay(today, d.due_day) : today;
     const lastDone = (db.prepare("SELECT MAX(due_date) AS d FROM recurring_payments WHERE recurring_id = ? AND status IN ('paid','skipped')").get(r.id) as { d: string | null }).d;
     if (!lastDone) {
       // Nothing paid yet: just move it.
@@ -274,9 +259,7 @@ export function addRepaymentToBills(db: DB, accountId: number, today = todayIso(
   const amount = d.pays_in_full ? Math.max(owed, 100) : currentMinimum(d, owed, today);
   if (amount <= 0) throw new ValidationError('Nothing to pay on this debt');
   const day = d.due_day ?? Number(today.slice(8, 10));
-  let m = monthOf(today);
-  if (day < Number(today.slice(8, 10))) m = addMonths(m, 1);
-  const start = `${m}-${String(Math.min(day, daysInMonth(m))).padStart(2, '0')}`;
+  const start = nextOnDay(today, day);
   return createRecurring(db, {
     name: `${acc.name} repayment`, type: 'saving', amount, variable: d.min_type === 'card' || !!d.pays_in_full, frequency: d.frequency,
     startDate: start, accountId: d.payment_account_id, transferAccountId: accountId,
@@ -290,7 +273,7 @@ export function addRepaymentToBills(db: DB, accountId: number, today = todayIso(
 export function linkCandidates(db: DB, debtId: number, search = '', today = todayIso()) {
   const d = db.prepare('SELECT * FROM debts WHERE account_id = ?').get(debtId) as DebtRow | undefined;
   const target = d?.debt_type === 'pay_in_3' ? payInSchedule(d, 0)[1]?.amount ?? 0 : d?.min_fixed ?? 0;
-  const since = d?.start_date ? addDaysIso(d.start_date, -45) : addDaysIso(today, -180);
+  const since = d?.start_date ? addDays(d.start_date, -45) : addDays(today, -180);
   const like = `%${search.trim().toLowerCase()}%`;
   const rows = db.prepare(
     `SELECT t.id, t.date, t.description, t.kind, -p.amount AS amount, a.name AS account_name, c.name AS category_name,
@@ -681,11 +664,7 @@ export function listDebts(db: DB, today = todayIso()) {
       const sim = d.pays_in_full || !plannable ? null : simulate([toSim(a.id, a.name, owed, d)], 0, 'minimum', startMonth);
       let nextDue: string | null = null;
       if (schedule) nextDue = nextInstalment?.date ?? null;
-      else if (d.due_day && (owed > 0 || d.debt_type === 'credit_card')) {
-        let mo = monthOf(today);
-        if (d.due_day < Number(today.slice(8, 10))) mo = addMonths(mo, 1);
-        nextDue = `${mo}-${String(Math.min(d.due_day, daysInMonth(mo))).padStart(2, '0')}`;
-      }
+      else if (d.due_day && (owed > 0 || d.debt_type === 'credit_card')) nextDue = nextOnDay(today, d.due_day);
       const original = Math.max(d.original_balance, owed);
       view = {
         debtType: d.debt_type, originalBalance: d.original_balance, apr: d.apr, promoApr: d.promo_apr, promoEnd: d.promo_end,
@@ -823,11 +802,8 @@ export function debtTimeline(db: DB, today = todayIso()) {
       } else if (d.details && d.details.minimum > 0 && d.details.apr === 0) {
         source = 'minimum';
         const day = d.details.dueDay ?? Number(today.slice(8, 10));
-        for (let i = 0; i < 60; i++) {
-          const m = addMonths(monthOf(today), i);
-          const date = `${m}-${String(Math.min(day, daysInMonth(m))).padStart(2, '0')}`;
-          if (date >= today) payments.push({ date, amount: d.details.minimum });
-        }
+        const until = addMonths(monthOf(today), 60);
+        for (let date = nextOnDay(today, day); date < until; date = addMonthsToDate(date, 1, day)) payments.push({ date, amount: d.details.minimum });
       }
       payments.sort((a, b) => a.date.localeCompare(b.date));
       // Walk the payments until the balance is cleared.
