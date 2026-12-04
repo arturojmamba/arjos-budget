@@ -7,6 +7,7 @@ import { type DB, tx } from './db.ts';
 import { ValidationError } from './money.ts';
 import { addMonths, monthOf, todayIso } from './dates.ts';
 import { normaliseMerchant, recategorise } from './ledger.ts';
+import { notMoneyBack } from './moneyback.ts';
 import { loadRules, ruleMatches } from './importers/categorise.ts';
 import { rulePatternFor } from './importers/import.ts';
 import { createRule } from './admin.ts';
@@ -111,8 +112,7 @@ export function createRules(db: DB, items: { pattern: string; categoryId: number
       const open = db.prepare(
         `SELECT p.id, t.description FROM transactions t JOIN postings p ON p.transaction_id = t.id
          WHERE t.kind = ? AND p.category_id IS NULL AND (SELECT COUNT(*) FROM postings x WHERE x.transaction_id = t.id) = 1
-           AND NOT EXISTS (SELECT 1 FROM owed_payments op WHERE op.transaction_id = t.id)
-           AND NOT EXISTS (SELECT 1 FROM refund_links r WHERE r.transaction_id = t.id)`,
+           AND ${notMoneyBack('t.id')}`,
       ).all(cat.kind) as { id: number; description: string }[];
       for (const o of open) {
         if (!catches(pattern, o.description)) continue;

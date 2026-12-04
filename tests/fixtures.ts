@@ -22,3 +22,19 @@ export function testDb() {
   TEST_ACCOUNTS.forEach((a, i) => ins.run(a.name, a.type, a.institution, a.colour, todayIso(), i));
   return db;
 }
+
+/**
+ * For tests that rewind a database to before version 29: undo v30 (money_back replaced owed_payments and
+ * refund_links) and v29 (refund_links), leaving owed_payments as version 21 made it.
+ */
+export const UNDO_MONEY_BACK = `DROP TABLE money_back;
+  CREATE TABLE owed_payments (
+    id INTEGER PRIMARY KEY,
+    owed_id INTEGER NOT NULL REFERENCES owed(id) ON DELETE CASCADE,
+    transaction_id INTEGER NOT NULL UNIQUE REFERENCES transactions(id) ON DELETE CASCADE,
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    was_kind TEXT NOT NULL,
+    was_category_id INTEGER,
+    was_period TEXT NOT NULL
+  );
+  CREATE INDEX owed_payments_owed ON owed_payments(owed_id);`;

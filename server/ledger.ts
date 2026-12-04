@@ -2,8 +2,7 @@ import { type DB, tx, getSetting } from './db.ts';
 import { incomeMonth } from './paycycle.ts';
 import { assertPence, ValidationError, type Pence } from './money.ts';
 import { isIsoDate, monthOf, addMonths, daysInMonth } from './dates.ts';
-import { releasePaybacks, syncPaybacks, paybackFiling } from './owed.ts';
-import { releaseRefunds, syncRefunds, refundFiling, refundLinked } from './refunds.ts';
+import { filingOf, syncFor, releaseFor, assertNotMoneyBack, assertNoMoneyBackFor } from './moneyback.ts';
 import { autoMatch, movePayments, unpayLinked } from './recurring.ts';
 
 export type Kind = 'expense' | 'income' | 'transfer';
@@ -227,21 +226,14 @@ export function updateTransaction(db: DB, id: number, input: TransactionInput, o
   if ((db.prepare('SELECT paid_outside FROM transactions WHERE id = ?').get(id) as { paid_outside: string | null } | undefined)?.paid_outside) {
     throw new ValidationError('This repayment was made outside your accounts: change it from its own form');
   }
-  // Someone's pay-back: its description, date and notes can change, but it stays money in on one
-  // account, filed with the payment it pays back, and no more than they owe.
-  const payback = paybackFiling(db, id);
-  if (payback) {
+  // Money back (a pay-back or a refund for a purchase): its description, date and notes can change, but it
+  // stays money in on one account, filed with its payment, and a pay-back no more than they owe.
+  const back = filingOf(db, id);
+  if (back) {
     const p = input.postings;
-    if (p.length !== 1 || p[0].amount <= 0) throw new ValidationError(`This is ${payback.name} paying you back for ${payback.forDescription}: choose Not a pay-back to change what it is`);
-    if (p[0].amount > payback.max) throw new ValidationError(`${payback.name} owes £${(payback.max / 100).toFixed(2)} for ${payback.forDescription}; this is £${(p[0].amount / 100).toFixed(2)}`);
-    input = { ...input, kind: 'expense', period: payback.period, postings: [{ ...p[0], categoryId: payback.categoryId }] };
-  }
-  // A refund for a purchase: it stays money in on one account, filed with the purchase.
-  const refund = refundFiling(db, id);
-  if (refund) {
-    const p = input.postings;
-    if (p.length !== 1 || p[0].amount <= 0) throw new ValidationError(`This is a refund for ${refund.forDescription}: choose Not a refund for a purchase to change what it is`);
-    input = { ...input, kind: 'expense', period: refund.period, postings: [{ ...p[0], categoryId: refund.categoryId }] };
+    if (p.length !== 1 || p[0].amount <= 0) throw new ValidationError(`${back.what}: ${back.undo} to change what it is`);
+    if (back.max != null && p[0].amount > back.max) throw new ValidationError(`${back.name} owes £${(back.max / 100).toFixed(2)} for ${back.forDescription}; this is £${(p[0].amount / 100).toFixed(2)}`);
+    input = { ...input, kind: 'expense', period: back.period, postings: [{ ...p[0], categoryId: back.categoryId }] };
   }
   validate(db, input);
   tx(db, () => {
@@ -269,19 +261,16 @@ export function updateTransaction(db: DB, id: number, input: TransactionInput, o
       };
     });
     insertPostings(db, id, postings);
-    syncPaybacks(db, id);
-    syncRefunds(db, id);
-    payback?.setAmount(input.postings[0].amount);
+    syncFor(db, id);
+    back?.setAmount(input.postings[0].amount);
   });
   if (opts.matchBills !== false) autoMatch(db);
 }
 
 export function deleteTransaction(db: DB, id: number) {
   tx(db, () => {
-    // Money people paid back for it goes back to being plain money in.
-    releasePaybacks(db, id);
-    // Refunds for it go back to what they were.
-    releaseRefunds(db, id);
+    // Money back for it (pay-backs, refunds) goes back to what it was.
+    releaseFor(db, id);
     // What it paid in Bills and income becomes unpaid, undoing everything paying it did.
     unpayLinked(db, id);
     const res = db.prepare('DELETE FROM transactions WHERE id = ?').run(id);
@@ -305,7 +294,7 @@ export function mergeIntoTransfer(db: DB, outId: number, inId: number): number {
       throw new ValidationError('Amounts must be equal and opposite to merge into a transfer');
     }
     if (o.account_id === i.account_id) throw new ValidationError('Both sides are on the same account');
-    for (const id of [outId, inId]) { assertNotPayback(db, id); assertNoOwed(db, id, 'become a transfer'); const r = refundLinked(db, id); if (r) throw new ValidationError(r); }
+    for (const id of [outId, inId]) assertCanBecomeTransfer(db, id);
     const outTxn = db.prepare('SELECT * FROM transactions WHERE id = ?').get(outId) as any;
     db.prepare("UPDATE transactions SET kind = 'transfer', period = ?, updated_at = datetime('now') WHERE id = ?").run(
       monthOf(outTxn.date),
@@ -337,18 +326,17 @@ function txnRow(db: DB, id: number) {
   return t;
 }
 
-/** A linked pay-back's category and month belong to the payment it pays back. */
-function assertNotPayback(db: DB, id: number) {
-  const p = db.prepare(
-    `SELECT o.name, t.description FROM owed_payments op JOIN owed o ON o.id = op.owed_id JOIN transactions t ON t.id = o.transaction_id WHERE op.transaction_id = ?`,
-  ).get(id) as { name: string; description: string } | undefined;
-  if (p) throw new ValidationError(`This is ${p.name} paying you back for ${p.description}: its category follows that payment. Choose Not a pay-back to change it.`);
+/** Spending or money in that something else depends on being what it is can't become a transfer. */
+function assertCanBecomeTransfer(db: DB, id: number) {
+  assertNotMoneyBack(db, id);
+  assertNoOwed(db, id, 'become a transfer');
+  assertNoMoneyBackFor(db, id, 'become a transfer');
 }
 
 /** Who owes part of a payment: a payment people owe you for can't stop being spending. */
 function assertNoOwed(db: DB, id: number, what: string) {
   const owed = db.prepare(
-    'SELECT o.name, (SELECT COUNT(*) FROM owed_payments op WHERE op.owed_id = o.id) AS paid FROM owed o WHERE o.transaction_id = ? ORDER BY o.sort_order, o.id',
+    'SELECT o.name, (SELECT COUNT(*) FROM money_back mb WHERE mb.owed_id = o.id) AS paid FROM owed o WHERE o.transaction_id = ? ORDER BY o.sort_order, o.id',
   ).all(id) as { name: string; paid: number }[];
   if (!owed.length) return;
   const paid = owed.filter((o) => o.paid > 0).map((o) => o.name);
@@ -377,9 +365,7 @@ export function recategorise(db: DB, target: { transactionId: number } | { posti
     if (id == null) throw new ValidationError('Transaction not found');
     const t = txnRow(db, id);
     if (t.kind === 'transfer') throw new ValidationError('Transfers have no category: they are not income or spending');
-    assertNotPayback(db, id);
-    const asRefund = refundFiling(db, id);
-    if (asRefund) throw new ValidationError(`This is a refund for ${asRefund.forDescription}: its category follows that purchase. Choose Not a refund for a purchase to change it.`);
+    assertNotMoneyBack(db, id);
     if (categoryId != null) {
       const cat = db.prepare('SELECT kind FROM categories WHERE id = ?').get(categoryId) as { kind: string } | undefined;
       if (!cat) throw new ValidationError('Category not found');
@@ -388,8 +374,7 @@ export function recategorise(db: DB, target: { transactionId: number } | { posti
     if ('postingId' in target) db.prepare('UPDATE postings SET category_id = ? WHERE id = ?').run(categoryId, target.postingId);
     else db.prepare('UPDATE postings SET category_id = ? WHERE transaction_id = ?').run(categoryId, id);
     touch(db, id);
-    syncPaybacks(db, id);
-    syncRefunds(db, id);
+    syncFor(db, id);
   });
 }
 
@@ -398,7 +383,7 @@ export function moveCategory(db: DB, fromId: number, toId: number | null) {
   tx(db, () => {
     const ids = (db.prepare('SELECT DISTINCT transaction_id AS id FROM postings WHERE category_id = ?').all(fromId) as { id: number }[]).map((r) => r.id);
     db.prepare('UPDATE postings SET category_id = ? WHERE category_id = ?').run(toId, fromId);
-    for (const id of ids) { syncPaybacks(db, id); syncRefunds(db, id); }
+    for (const id of ids) syncFor(db, id);
   });
 }
 
@@ -414,10 +399,7 @@ export function makeTransfer(db: DB, id: number, other: { accountId: number; dat
     const ps = db.prepare('SELECT id, account_id, amount, category_id FROM postings WHERE transaction_id = ?').all(id) as { id: number; account_id: number; amount: number; category_id: number | null }[];
     if (t.kind === 'transfer' || ps.length !== 1) throw new ValidationError(`"${t.description}" can't become a transfer (it's split or already one)`);
     if (ps[0].account_id === other.accountId) throw new ValidationError('Both sides are on the same account');
-    assertNotPayback(db, id);
-    assertNoOwed(db, id, 'become a transfer');
-    const linkedRefund = refundLinked(db, id);
-    if (linkedRefund) throw new ValidationError(linkedRefund);
+    assertCanBecomeTransfer(db, id);
     const paidOn = ps[0].amount < 0 ? t.date : other.date ?? t.date;
     const r = db.prepare('INSERT INTO postings (transaction_id, account_id, amount, category_id, import_hash, bank_description) VALUES (?, ?, ?, NULL, ?, ?)')
       .run(id, other.accountId, -ps[0].amount, other.importHash ?? null, other.bankDescription ?? null);

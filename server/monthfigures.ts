@@ -105,7 +105,8 @@ export function figures(db: DB, span: Span): MonthFigures {
 
 /**
  * What the bills and subscriptions you've set up took in a month: the payments matched to them, less
- * what people sharing them paid you back (a shared bill is planned at your share).
+ * money back for those payments (people sharing them paying you back, refunds), which counts in the
+ * payment's month. A shared bill is planned at your share.
  */
 export function billSpending(db: DB, month: string): number {
   const paid = (db.prepare(
@@ -115,14 +116,13 @@ export function billSpending(db: DB, month: string): number {
      JOIN postings p ON p.transaction_id = t.id
      WHERE r.type IN ('bill','subscription') AND t.kind = 'expense' AND t.period = ?`,
   ).get(month) as { n: number }).n;
-  const sharedBack = (db.prepare(
-    `SELECT IFNULL(SUM(p.amount), 0) AS n FROM owed_payments op
-     JOIN owed o ON o.id = op.owed_id AND o.recurring_share_id IS NOT NULL
-     JOIN transactions t ON t.id = op.transaction_id JOIN postings p ON p.transaction_id = t.id
+  const back = (db.prepare(
+    `SELECT IFNULL(SUM(p.amount), 0) AS n FROM money_back mb
+     JOIN transactions t ON t.id = mb.transaction_id JOIN postings p ON p.transaction_id = t.id
      WHERE t.kind = 'expense' AND t.period = ?
-       AND ${paidAPayment('o.transaction_id', ['bill', 'subscription'])}`,
+       AND ${paidAPayment('mb.for_transaction_id', ['bill', 'subscription'])}`,
   ).get(month) as { n: number }).n;
-  return paid - sharedBack;
+  return paid - back;
 }
 
 /**

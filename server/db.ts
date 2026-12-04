@@ -635,6 +635,32 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX refund_links_purchase ON refund_links(purchase_id);
   `,
+  // v30: Money back, one table for both kinds: money in filed against an earlier payment, in its category and
+  // month. A pay-back also says whose share it pays (owed_id); a refund for a purchase doesn't. What the money
+  // in was before is kept so it can be unlinked (server/moneyback.ts).
+  `
+  CREATE TABLE money_back (
+    id INTEGER PRIMARY KEY,
+    transaction_id INTEGER NOT NULL UNIQUE REFERENCES transactions(id) ON DELETE CASCADE,
+    for_transaction_id INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+    owed_id INTEGER REFERENCES owed(id) ON DELETE CASCADE,
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    was_kind TEXT NOT NULL,
+    was_category_id INTEGER,
+    was_period TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX money_back_for ON money_back(for_transaction_id);
+  CREATE INDEX money_back_owed ON money_back(owed_id);
+  INSERT INTO money_back (id, transaction_id, for_transaction_id, owed_id, amount, was_kind, was_category_id, was_period)
+    SELECT op.id, op.transaction_id, o.transaction_id, op.owed_id, op.amount, op.was_kind, op.was_category_id, op.was_period
+    FROM owed_payments op JOIN owed o ON o.id = op.owed_id;
+  INSERT INTO money_back (transaction_id, for_transaction_id, amount, was_kind, was_category_id, was_period)
+    SELECT r.transaction_id, r.purchase_id, (SELECT SUM(p.amount) FROM postings p WHERE p.transaction_id = r.transaction_id), r.was_kind, r.was_category_id, r.was_period
+    FROM refund_links r WHERE NOT EXISTS (SELECT 1 FROM money_back m WHERE m.transaction_id = r.transaction_id);
+  DROP TABLE owed_payments;
+  DROP TABLE refund_links;
+  `,
 ];
 
 export function openDb(file: string): DB {

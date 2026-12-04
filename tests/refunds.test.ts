@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { testDb } from './fixtures.ts';
 import { createTransaction, deleteTransaction, updateTransaction, recategorise, simpleToPostings } from '../server/ledger.ts';
-import { linkRefund, unlinkRefund, refundCandidates } from '../server/refunds.ts';
+import { linkRefund, refundCandidates } from '../server/refunds.ts';
+import { unlink as unlinkRefund } from '../server/moneyback.ts';
 import { getTransaction } from '../server/queries.ts';
 import { figures } from '../server/monthfigures.ts';
 
@@ -38,7 +39,7 @@ test('unlinking puts it back exactly as it was', () => {
   unlinkRefund(db, payout);
   assert.deepEqual({ ...filed(payout) }, was);
   assert.equal(getTransaction(db, payout)!.refundFor, null);
-  assert.throws(() => unlinkRefund(db, payout), /isn't a refund/);
+  assert.throws(() => unlinkRefund(db, payout), /isn't money back/);
 });
 
 test('the refund follows the purchase, and deleting the purchase releases it', () => {
@@ -61,7 +62,7 @@ test('only money in can be a refund, for a purchase on or before it', () => {
   assert.throws(() => linkRefund(db, car, payout), /Only money coming in/);
   const later = createTransaction(db, simpleToPostings({ kind: 'expense', date: '2026-10-01', description: 'LATER', accountId: northbank, categoryId: cat('Shopping'), amount: 1000 }));
   assert.throws(() => linkRefund(db, payout, later), /on or before the refund/);
-  assert.throws(() => linkRefund(db, payout, payout), /refund itself/);
+  assert.throws(() => linkRefund(db, payout, payout), /spending, not money in/);
 });
 
 test('the purchases offered: the year before, closest in amount first, searchable', () => {

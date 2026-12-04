@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { testDb } from './fixtures.ts';
 import { createTransaction, simpleToPostings, updateTransaction, deleteTransaction } from '../server/ledger.ts';
 import { spendingByCategory, getTransaction } from '../server/queries.ts';
-import { setOwed, linkPayback, unlinkPayback, forgiveOwed, outstandingOwed, paybackCandidates, guessPayback } from '../server/owed.ts';
+import { setOwed, linkPayback, forgiveOwed, outstandingOwed, paybackCandidates, guessPayback } from '../server/owed.ts';
+import { unlink as unlinkPayback } from '../server/moneyback.ts';
 
 function setup() {
   const db = testDb();

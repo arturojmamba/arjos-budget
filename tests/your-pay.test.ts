@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { testDb } from './fixtures.ts';
+import { testDb, UNDO_MONEY_BACK } from './fixtures.ts';
 import { createRecurring, occurrences } from '../server/recurring.ts';
 import { createTransaction } from '../server/ledger.ts';
 import { payCycle, takeHome, yourPay } from '../server/paycycle.ts';
@@ -75,7 +75,7 @@ test('upgrading gives the Bonuses category its role', () => {
   const file = path.join(dir, 'f.db');
   let db = openDb(file);
   db.prepare("UPDATE categories SET role = NULL WHERE role = 'bonus'").run();
-  db.exec('DROP TABLE refund_links; ALTER TABLE categories DROP COLUMN is_essential; PRAGMA user_version = 25'); // what later versions added
+  db.exec(`${UNDO_MONEY_BACK}; ALTER TABLE categories DROP COLUMN is_essential; PRAGMA user_version = 25`); // what later versions added
   db.close();
   db = openDb(file);
   assert.equal((db.prepare("SELECT name FROM categories WHERE role = 'bonus'").get() as { name: string }).name, 'Bonuses');

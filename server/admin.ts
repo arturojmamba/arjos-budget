@@ -1,5 +1,6 @@
 import { type DB, tx } from './db.ts';
 import { ACCOUNT_TYPES, normaliseMerchant, moveCategory, recategorise } from './ledger.ts';
+import { filingOf } from './moneyback.ts';
 import { loadRules, ruleMatches } from './importers/categorise.ts';
 import { assertPence, ValidationError } from './money.ts';
 import { isIsoDate, todayIso } from './dates.ts';
@@ -219,10 +220,8 @@ export function bulkCategorise(db: DB, transactionIds: number[], categoryId: num
       const t = db.prepare('SELECT kind FROM transactions WHERE id = ?').get(id) as { kind: string } | undefined;
       if (!t || t.kind === 'transfer') continue;
       if (cat && cat.kind !== t.kind) continue;
-      // Someone's pay-back keeps the category of the payment it pays back.
-      if (db.prepare('SELECT 1 FROM owed_payments WHERE transaction_id = ?').get(id)) continue;
-      // A refund for a purchase keeps the purchase's category.
-      if (db.prepare('SELECT 1 FROM refund_links WHERE transaction_id = ?').get(id)) continue;
+      // Money back (a pay-back, a refund for a purchase) keeps the category of its payment.
+      if (filingOf(db, id)) continue;
       recategorise(db, { transactionId: id }, categoryId);
     }
   });

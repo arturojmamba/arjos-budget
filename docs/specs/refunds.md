@@ -23,3 +23,7 @@ Status: done, 2026-12-04.
    - (Done: `server/refunds.ts` and the `refund_links` table (v29); `tests/refunds.test.ts`.)
 2. **"Refund for" on money in**, in the transaction form: pick the purchase; a linked refund says what it's for and has "Not a refund for a purchase".
    - (Done: on a copy of the real data, linking the £8,871 insurance payout of 3 Sep to the £8,500 car of 8 Jul took July's spending from £11,048.64 to £2,177.64 and September's income from £11,607.72 to £2,736.72; unlinking put it back as it was.)
+
+## Later: one table for money back
+
+Refunds first copied pay-backs' link table and rules. Pay-backs and refunds now share one `money_back` table (v30) and one module, `server/moneyback.ts`, which the ledger calls once per change. That fixed three gaps the copy had opened: a payment could be linked as both, a refund for a bill payment came off everyday spending instead of the bill, and the Transactions list didn't label refunds. On the real data every month's figures and all 33 links were unchanged.

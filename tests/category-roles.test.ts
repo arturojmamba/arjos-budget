@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { testDb } from './fixtures.ts';
+import { testDb, UNDO_MONEY_BACK } from './fixtures.ts';
 import { createTransaction, simpleToPostings } from '../server/ledger.ts';
 import { savingsInterest } from '../server/savingsinterest.ts';
 import { yearReview } from '../server/reports.ts';
@@ -73,7 +73,7 @@ test('upgrading ticks Groceries, Transport and Education as essential', async ()
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coil-essential-'));
   const file = path.join(dir, 'f.db');
   let db = openDb(file);
-  db.exec('DROP TABLE refund_links; ALTER TABLE categories DROP COLUMN is_essential; PRAGMA user_version = 27');
+  db.exec(`${UNDO_MONEY_BACK}; ALTER TABLE categories DROP COLUMN is_essential; PRAGMA user_version = 27`);
   db.close();
   db = openDb(file);
   const ticked = (db.prepare('SELECT name FROM categories WHERE is_essential = 1 ORDER BY name').all() as { name: string }[]).map((r) => r.name);

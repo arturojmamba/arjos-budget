@@ -125,7 +125,7 @@ test('bill shares: the Bills grid and Payday read who paid from what\'s owed on 
 });
 
 test('bill shares: money filed into the bill\'s category the old way is plain money in once unlinked', async () => {
-  const { unlinkPayback } = await import('../server/owed.ts');
+  const { unlink: unlinkPayback } = await import('../server/moneyback.ts');
   const { db, acc, cat, due, pay } = setup();
   // Before pay-backs were linked, Sam's money was filed straight into the bill's category, in the month it came.
   const old = createTransaction(db, simpleToPostings({ kind: 'expense', refund: true, date: addDays(due, 1), description: 'SAM', accountId: acc, amount: 600, categoryId: cat('Entertainment') }));

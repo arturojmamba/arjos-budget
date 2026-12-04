@@ -3,9 +3,9 @@
  *
  * - On the payment you list who owes what (`owed`). Nothing changes in your spending yet: money
  *   you're owed isn't money back until it arrives.
- * - When someone pays you back, that incoming payment is linked to what they owe. It becomes a
- *   refund in the payment's category, counted in the payment's month, so your spending there shows
- *   only your share (the same way a shared bill's pay-backs work, see shares.ts).
+ * - When someone pays you back, that incoming payment is linked to what they owe: it's money back for
+ *   the payment (moneyback.ts), so your spending there shows only your share (the same way a shared
+ *   bill's pay-backs work, see shares.ts).
  * - Paying back in parts works: each part is linked, until nothing is left.
  * - "Forget it" stops asking: what's left stays as your spending.
  */
@@ -14,7 +14,8 @@ import { ValidationError, assertPence } from './money.ts';
 import { addDays, todayIso } from './dates.ts';
 import { shareMatches, cycleWindow } from './shares.ts';
 import type { RecurringRow } from './recurring.ts';
-import { refile, type Kind } from './ledger.ts';
+import { type Kind } from './ledger.ts';
+import { link, moneyIn, paymentOf, unlinkOwed, notMoneyBack } from './moneyback.ts';
 
 /** A pay-back is looked for this long after the payment. */
 export const PAYBACK_WINDOW_DAYS = 60;
@@ -46,8 +47,8 @@ export function owedFor(db: DB, transactionIds: number[]): Map<number, OwedView[
     WHERE o.transaction_id IN (${marks}) ORDER BY o.recurring_share_id IS NULL, o.sort_order, o.id`).all(...transactionIds) as unknown as OwedRow[];
   if (!rows.length) return out;
   const pays = db.prepare(
-    `SELECT op.id, op.owed_id, op.transaction_id, op.amount, t.date FROM owed_payments op JOIN transactions t ON t.id = op.transaction_id
-     WHERE op.owed_id IN (${rows.map(() => '?').join(',')}) ORDER BY t.date, op.id`,
+    `SELECT mb.id, mb.owed_id, mb.transaction_id, mb.amount, t.date FROM money_back mb JOIN transactions t ON t.id = mb.transaction_id
+     WHERE mb.owed_id IN (${rows.map(() => '?').join(',')}) ORDER BY t.date, mb.id`,
   ).all(...rows.map((r) => r.id)) as { id: number; owed_id: number; transaction_id: number; amount: number; date: string }[];
   for (const r of rows) {
     const mine = pays.filter((p) => p.owed_id === r.id);
@@ -61,36 +62,12 @@ export function owedFor(db: DB, transactionIds: number[]): Map<number, OwedView[
   return out;
 }
 
-/** For incoming payments that pay someone's share back: whose, and for what. */
-export function paybacksFor(db: DB, transactionIds: number[]): Map<number, { owedId: number; name: string; forTransactionId: number; forDescription: string; forDate: string }> {
-  const out = new Map<number, { owedId: number; name: string; forTransactionId: number; forDescription: string; forDate: string }>();
-  if (!transactionIds.length) return out;
-  const rows = db.prepare(
-    `SELECT op.transaction_id, o.id AS owed_id, o.name, t.id AS for_id, t.description, t.date FROM owed_payments op
-     JOIN owed o ON o.id = op.owed_id JOIN transactions t ON t.id = o.transaction_id
-     WHERE op.transaction_id IN (${transactionIds.map(() => '?').join(',')})`,
-  ).all(...transactionIds) as any[];
-  for (const r of rows) out.set(r.transaction_id, { owedId: r.owed_id, name: r.name, forTransactionId: r.for_id, forDescription: r.description, forDate: r.date });
-  return out;
-}
-
-function spendingOf(db: DB, transactionId: number) {
-  const t = db.prepare('SELECT id, kind, period, date, description FROM transactions WHERE id = ?').get(transactionId) as
-    { id: number; kind: string; period: string; date: string; description: string } | undefined;
-  if (!t) throw new ValidationError('Transaction not found');
-  const postings = db.prepare('SELECT amount, category_id FROM postings WHERE transaction_id = ?').all(transactionId) as { amount: number; category_id: number | null }[];
-  const spent = -postings.reduce((s, p) => s + p.amount, 0);
-  // A split payment: pay-backs go to its biggest part's category.
-  const main = [...postings].sort((a, b) => a.amount - b.amount)[0];
-  return { ...t, spent, categoryId: main?.category_id ?? null };
-}
-
 /**
  * Set who owes what on a payment. People already paid back keep their pay-backs; someone who has
  * paid can't be removed or owe less than they've paid (unlink the pay-back first).
  */
 export function setOwed(db: DB, transactionId: number, people: OwedInput[]) {
-  const t = spendingOf(db, transactionId);
+  const t = paymentOf(db, transactionId);
   if (!Array.isArray(people)) throw new ValidationError('Invalid list');
   if (people.length && (t.kind !== 'expense' || t.spent <= 0)) throw new ValidationError('Only spending can be split with people');
   const clean = people.map((p, i) => {
@@ -117,42 +94,7 @@ export function setOwed(db: DB, transactionId: number, people: OwedInput[]) {
       if (p.id && current.some((c) => c.id === p.id)) db.prepare('UPDATE owed SET name = ?, amount = ?, sort_order = ? WHERE id = ?').run(p.name, p.amount, p.sort_order, p.id);
       else db.prepare('INSERT INTO owed (transaction_id, name, amount, sort_order) VALUES (?, ?, ?, ?)').run(transactionId, p.name, p.amount, p.sort_order);
     }
-    syncPaybacks(db, transactionId);
   });
-}
-
-/** After a payment changes (its month or category): its pay-backs follow it. */
-export function syncPaybacks(db: DB, transactionId: number) {
-  const ids = (db.prepare('SELECT op.transaction_id AS id FROM owed_payments op JOIN owed o ON o.id = op.owed_id WHERE o.transaction_id = ?').all(transactionId) as { id: number }[]).map((r) => r.id);
-  if (!ids.length) return;
-  const t = spendingOf(db, transactionId);
-  for (const pid of ids) refile(db, pid, { kind: 'expense', categoryId: t.categoryId, period: t.period });
-}
-
-/**
- * For editing a linked pay-back: how it must stay filed (the original's category and month) and the
- * most it can be (what that person still owes, plus this payment). Null when it isn't a pay-back.
- */
-export function paybackFiling(db: DB, paybackId: number) {
-  const op = db.prepare(
-    `SELECT op.id, op.owed_id, o.name, o.amount AS owes, o.transaction_id AS original,
-            (SELECT IFNULL(SUM(x.amount), 0) FROM owed_payments x WHERE x.owed_id = op.owed_id AND x.id != op.id) AS others
-     FROM owed_payments op JOIN owed o ON o.id = op.owed_id WHERE op.transaction_id = ?`,
-  ).get(paybackId) as { id: number; owed_id: number; name: string; owes: number; original: number; others: number } | undefined;
-  if (!op) return null;
-  const t = spendingOf(db, op.original);
-  return { name: op.name, forDescription: t.description, max: op.owes - op.others, categoryId: t.categoryId, period: t.period,
-    setAmount: (amount: number) => db.prepare('UPDATE owed_payments SET amount = ? WHERE id = ?').run(amount, op.id) };
-}
-
-/** An incoming payment that can pay someone back: money in, one account, not a transfer, not linked yet. */
-function incomingPayment(db: DB, transactionId: number) {
-  const t = db.prepare('SELECT id, kind, period, date FROM transactions WHERE id = ?').get(transactionId) as { id: number; kind: string; period: string; date: string } | undefined;
-  if (!t) throw new ValidationError('Transaction not found');
-  const postings = db.prepare('SELECT id, amount, category_id FROM postings WHERE transaction_id = ?').all(transactionId) as { id: number; amount: number; category_id: number | null }[];
-  if (t.kind === 'transfer' || postings.length !== 1 || postings[0].amount <= 0) throw new ValidationError('Only money coming in can pay someone back');
-  if (db.prepare('SELECT 1 FROM owed_payments WHERE transaction_id = ?').get(transactionId)) throw new ValidationError('That payment already pays someone back');
-  return { ...t, posting: postings[0] };
 }
 
 /** Link an incoming payment to what someone owes: it becomes a refund on the payment they owe for. */
@@ -160,44 +102,20 @@ export function linkPayback(db: DB, owedId: number, paybackId: number) {
   const o = db.prepare('SELECT * FROM owed WHERE id = ?').get(owedId) as OwedRow | undefined;
   if (!o) throw new ValidationError('Not found');
   const view = owedFor(db, [o.transaction_id]).get(o.transaction_id)!.find((v) => v.id === owedId)!;
-  const p = incomingPayment(db, paybackId);
-  if (p.posting.amount > view.remaining) {
-    throw new ValidationError(view.remaining === 0 ? `${o.name} has paid back everything already` : `${o.name} owes ${(view.remaining / 100).toFixed(2)}; this payment is ${(p.posting.amount / 100).toFixed(2)}`);
+  const p = moneyIn(db, paybackId);
+  if (p.amount > view.remaining) {
+    throw new ValidationError(view.remaining === 0 ? `${o.name} has paid back everything already` : `${o.name} owes ${(view.remaining / 100).toFixed(2)}; this payment is ${(p.amount / 100).toFixed(2)}`);
   }
-  const target = spendingOf(db, o.transaction_id);
   // Before pay-backs were linked, money from someone sharing a bill was filed straight into the bill's
   // category. What it really was is money in: that's what "Not a pay-back" puts back.
   const billCategory = o.recurring_share_id == null ? null : (db.prepare(
     'SELECT r.category_id AS id FROM recurring_shares s JOIN recurring r ON r.id = s.recurring_id WHERE s.id = ?',
   ).get(o.recurring_share_id) as { id: number | null } | undefined)?.id ?? null;
-  const filedAsTheBill = billCategory != null && p.kind === 'expense' && p.posting.category_id === billCategory;
+  const filedAsTheBill = billCategory != null && p.kind === 'expense' && p.categoryId === billCategory;
   tx(db, () => {
-    db.prepare('INSERT INTO owed_payments (owed_id, transaction_id, amount, was_kind, was_category_id, was_period) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(owedId, paybackId, p.posting.amount, filedAsTheBill ? 'income' : p.kind, filedAsTheBill ? null : p.posting.category_id, p.period);
-    refile(db, paybackId, { kind: 'expense', categoryId: target.categoryId, period: target.period });
+    link(db, paybackId, o.transaction_id, { owedId, was: filedAsTheBill ? { kind: 'income' as Kind, categoryId: null } : undefined });
     if (o.forgiven_at) db.prepare('UPDATE owed SET forgiven_at = NULL WHERE id = ?').run(owedId);
   });
-}
-
-/** Undo a link: the incoming payment goes back to what it was. */
-export function unlinkPayback(db: DB, paybackId: number) {
-  const op = db.prepare('SELECT * FROM owed_payments WHERE transaction_id = ?').get(paybackId) as
-    { id: number; was_kind: string; was_category_id: number | null; was_period: string } | undefined;
-  if (!op) throw new ValidationError('That payment isn\'t linked to anyone');
-  tx(db, () => restore(db, paybackId, op));
-}
-
-function restore(db: DB, paybackId: number, op: { id: number; was_kind: string; was_category_id: number | null; was_period: string }) {
-  db.prepare('DELETE FROM owed_payments WHERE id = ?').run(op.id);
-  refile(db, paybackId, { kind: op.was_kind as Kind, categoryId: op.was_category_id, period: op.was_period });
-}
-
-/** Before a payment is deleted: its pay-backs go back to being plain money in. */
-export function releasePaybacks(db: DB, transactionId: number) {
-  const ops = db.prepare(
-    'SELECT op.* FROM owed_payments op JOIN owed o ON o.id = op.owed_id WHERE o.transaction_id = ?',
-  ).all(transactionId) as { id: number; transaction_id: number; was_kind: string; was_category_id: number | null; was_period: string }[];
-  for (const op of ops) restore(db, op.transaction_id, op);
 }
 
 /** "Forget it": they're not paying the rest, so it stays as your spending. Off again with forgive=false. */
@@ -212,7 +130,7 @@ export interface OutstandingOwed { id: number; name: string; amount: number; pai
 export function outstandingOwed(db: DB): OutstandingOwed[] {
   const rows = db.prepare(
     `SELECT o.id, o.name, o.amount, o.transaction_id, t.date, t.description,
-            IFNULL((SELECT SUM(op.amount) FROM owed_payments op WHERE op.owed_id = o.id), 0) AS paid,
+            IFNULL((SELECT SUM(mb.amount) FROM money_back mb WHERE mb.owed_id = o.id), 0) AS paid,
             (SELECT c.name FROM postings p JOIN categories c ON c.id = p.category_id WHERE p.transaction_id = t.id ORDER BY p.amount LIMIT 1) AS category_name
      FROM owed o JOIN transactions t ON t.id = o.transaction_id
      WHERE o.forgiven_at IS NULL ORDER BY t.date, o.id`,
@@ -257,7 +175,7 @@ export function linkWaitingPaybacks(db: DB, owedId: number) {
     `SELECT t.id, t.description, p.amount, p.account_id FROM transactions t JOIN postings p ON p.transaction_id = t.id
      WHERE t.kind != 'transfer' AND t.date BETWEEN ? AND ? AND p.amount > 0
        AND (SELECT COUNT(*) FROM postings p2 WHERE p2.transaction_id = t.id) = 1
-       AND NOT EXISTS (SELECT 1 FROM owed_payments op WHERE op.transaction_id = t.id)
+       AND ${notMoneyBack('t.id')}
      ORDER BY t.date, t.id`,
   ).all(rule.from, rule.to) as { id: number; description: string; amount: number; account_id: number }[];
   let left = o.remaining;
@@ -295,7 +213,7 @@ export function guessPayback(db: DB, description: string, amount: number, date: 
     if (amount > left || date < rule.from || date > rule.to) continue;
     if (!looksLikeTheirs(rule, description, accountId)) continue;
     taken.set(o.id, (taken.get(o.id) ?? 0) + amount);
-    const target = spendingOf(db, o.transactionId);
+    const target = paymentOf(db, o.transactionId);
     return { owedId: o.id, name: o.name, forDescription: o.description, forDate: o.date, categoryId: target.categoryId };
   }
   return null;
@@ -311,7 +229,7 @@ export function paymentsInFor(db: DB, owedId: number) {
      JOIN postings p ON p.transaction_id = t.id JOIN accounts a ON a.id = p.account_id
      WHERE t.kind != 'transfer' AND t.date >= ? AND p.amount > 0 AND p.amount <= ?
        AND (SELECT COUNT(*) FROM postings p2 WHERE p2.transaction_id = t.id) = 1
-       AND NOT EXISTS (SELECT 1 FROM owed_payments op WHERE op.transaction_id = t.id)
+       AND ${notMoneyBack('t.id')}
      ORDER BY t.date DESC, t.id DESC LIMIT 200`,
   ).all(rule.from, o.remaining) as { id: number; date: string; description: string; amount: number; account_id: number; account_name: string }[];
   return rows
@@ -340,21 +258,20 @@ export function syncBillShares(db: DB, recurringId?: number) {
        WHERE rp.recurring_id = ? AND rp.status = 'paid' AND rp.transaction_id IS NOT NULL AND r.type IN ('bill', 'subscription')`,
     ).all(id) as { id: number }[]).map((c) => c.id);
     const existing = db.prepare(
-      `SELECT o.id, o.transaction_id, o.recurring_share_id, IFNULL((SELECT SUM(op.amount) FROM owed_payments op WHERE op.owed_id = o.id), 0) AS paid
+      `SELECT o.id, o.transaction_id, o.recurring_share_id, IFNULL((SELECT SUM(mb.amount) FROM money_back mb WHERE mb.owed_id = o.id), 0) AS paid
        FROM owed o JOIN recurring_shares s ON s.id = o.recurring_share_id WHERE s.recurring_id = ?`,
     ).all(id) as { id: number; transaction_id: number; recurring_share_id: number; paid: number }[];
     const shareTotal = shares.reduce((n, s) => n + s.amount, 0);
     const wanted = new Set<number>();
     for (const txn of cycles) {
-      const t = spendingOf(db, txn);
+      const t = paymentOf(db, txn);
       const byHand = (db.prepare('SELECT IFNULL(SUM(amount), 0) AS n FROM owed WHERE transaction_id = ? AND recurring_share_id IS NULL').get(txn) as { n: number }).n;
       if (t.kind !== 'expense' || shareTotal + byHand >= t.spent) continue;
       wanted.add(txn);
     }
     for (const o of existing) {
       if (wanted.has(o.transaction_id)) continue;
-      const ops = db.prepare('SELECT * FROM owed_payments WHERE owed_id = ?').all(o.id) as { id: number; transaction_id: number; was_kind: string; was_category_id: number | null; was_period: string }[];
-      for (const op of ops) restore(db, op.transaction_id, op);
+      unlinkOwed(db, o.id);
       db.prepare('DELETE FROM owed WHERE id = ?').run(o.id);
     }
     for (const txn of wanted) {
@@ -375,5 +292,5 @@ export function syncBillShares(db: DB, recurringId?: number) {
 
 /** Before someone stops sharing a bill: cycles they haven't paid back go; ones they have stay owed, as by hand. */
 export function dropBillShare(db: DB, shareId: number) {
-  db.prepare('DELETE FROM owed WHERE recurring_share_id = ? AND NOT EXISTS (SELECT 1 FROM owed_payments op WHERE op.owed_id = owed.id)').run(shareId);
+  db.prepare('DELETE FROM owed WHERE recurring_share_id = ? AND NOT EXISTS (SELECT 1 FROM money_back mb WHERE mb.owed_id = owed.id)').run(shareId);
 }
