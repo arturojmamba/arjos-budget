@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.21",
+    "date": "2026-12-04",
+    "changes": [
+      "Transactions: money back for something you bought (a return, a cancelled booking, an insurance payout) can be linked to the purchase with \"This refunds a purchase\". It then counts against that purchase, in its category and month, instead of as income or in the month it arrived"
+    ]
+  },
+  {
     "version": "1.21.20",
     "date": "2026-12-04",
     "changes": [
