@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.16",
+    "date": "2026-12-04",
+    "changes": [
+      "Goals: added this month, the 3-month average and pace count new money saved, not moves between your savings accounts (moving from Easy Access to your ISA no longer looks like taking money out of one goal and adding it to another)",
+      "Can I afford it?: moving money between savings accounts no longer counts as this month's goal saving, so the forecast keeps back the rest of each goal's monthly amount"
+    ]
+  },
+  {
     "version": "1.21.15",
     "date": "2026-12-04",
     "changes": [
