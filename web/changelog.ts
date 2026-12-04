@@ -3,6 +3,16 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.26",
+    "date": "2026-12-04",
+    "changes": [
+      "Investing: holdings are grouped under their pie, with the pie's value, return and goal in its heading, and a holding off its pie target says so in its row. The separate Pies card is gone",
+      "Investing: Returns opens with one sentence that explains how its figure differs from the one at the top, and the yearly rate only shows once there's a year to go on",
+      "Investing: Activity has its own tab, and the ISA tab folds away deposits that match your bank, keeping any that don't in view",
+      "Investing: the holdings table fits narrower windows"
+    ]
+  },
+  {
     "version": "1.21.25",
     "date": "2026-12-04",
     "changes": [
