@@ -23,8 +23,10 @@ export const FREQUENCIES: Frequency[] = ['weekly', 'fortnightly', 'four_weekly',
 const DAY_STEP: Partial<Record<Frequency, number>> = { weekly: 7, fortnightly: 14, four_weekly: 28 };
 const MONTH_STEP: Partial<Record<Frequency, number>> = { monthly: 1, quarterly: 3, annually: 12 };
 
-/** Grace period before an unpaid item is called overdue (direct debits can take a day or two to show). */
+/** Overdue: not paid or skipped this many days after its due date (direct debits can take a day or two to show). */
 const GRACE_DAYS = 3;
+/** How long an overdue payment still counts as still to pay; older ones are taken as missed. */
+export const STILL_TO_PAY_DAYS = 31;
 /** How far either side of the due date a payment can land and still be matched. */
 const MATCH_BEFORE = 5;
 const MATCH_AFTER = 7;
@@ -235,7 +237,7 @@ function matchesPattern(r: RecurringRow, c: Candidate): boolean {
 function candidates(db: DB, r: RecurringRow, due: string, anyAccount = false): Candidate[] {
   const from = addDays(due, -MATCH_BEFORE);
   const to = addDays(due, MATCH_AFTER);
-  const linked = 'NOT EXISTS (SELECT 1 FROM recurring_payments rp WHERE rp.transaction_id = t.id)';
+  const linked = `NOT ${paidAPayment()}`;
   if (r.type === 'saving') {
     return db.prepare(
       `SELECT t.id, t.date, t.description, t.merchant, pin.amount AS amount
@@ -266,7 +268,7 @@ export function unlinkedBillSpending(db: DB, month: string): number {
   const rows = db.prepare(
     `SELECT t.id, t.date, t.description, IFNULL(t.merchant, '') AS merchant, -SUM(p.amount) AS spent, MAX(p.category_id) AS category_id
      FROM transactions t JOIN postings p ON p.transaction_id = t.id
-     WHERE t.kind = 'expense' AND t.period = ? AND NOT EXISTS (SELECT 1 FROM recurring_payments rp WHERE rp.transaction_id = t.id)
+     WHERE t.kind = 'expense' AND t.period = ? AND NOT ${paidAPayment()}
      GROUP BY t.id HAVING spent > 0`,
   ).all(month).map((x: any) => ({ ...x, amount: x.spent })) as unknown as (Candidate & { category_id: number | null })[];
   let n = 0;
@@ -577,8 +579,7 @@ function statusFor(due: string, today: string): OccurrenceStatus {
 }
 
 /** Every due date in [from, to] across active items, with its status. */
-export function occurrences(db: DB, from: string, to: string): Occurrence[] {
-  const today = todayIso();
+export function occurrences(db: DB, from: string, to: string, today = todayIso()): Occurrence[] {
   const items = db.prepare(
     `SELECT r.*, a.name AS account_name, c.colour AS category_colour, c.icon AS category_icon, ta.type AS transfer_type
      FROM recurring r JOIN accounts a ON a.id = r.account_id LEFT JOIN categories c ON c.id = r.category_id
@@ -611,6 +612,31 @@ export function occurrences(db: DB, from: string, to: string): Occurrence[] {
   return out.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name));
 }
 
+/**
+ * Still to pay (see GLOSSARY.md): payments not paid or skipped from today up to `to`, plus overdue ones
+ * from the last STILL_TO_PAY_DAYS days. Income whose date has passed counts as arrived. Every screen
+ * that forecasts or lists what's due asks this.
+ */
+export function stillToPay(db: DB, to: string, today = todayIso()): Occurrence[] {
+  return occurrences(db, addDays(today, -STILL_TO_PAY_DAYS), to, today)
+    .filter((o) => o.status !== 'paid' && o.status !== 'skipped' && !(o.type === 'income' && o.dueDate < today));
+}
+
+/**
+ * SQL condition: the transaction whose id is `txn` paid a payment in Bills and income (of one of `types`, if given).
+ * The one test for "is this a bill payment?", so spending linked to a bill is never counted twice.
+ */
+export function paidAPayment(txn = 't.id', types?: RecurringType[]): string {
+  return types
+    ? `EXISTS (SELECT 1 FROM recurring_payments bp JOIN recurring br ON br.id = bp.recurring_id WHERE bp.transaction_id = ${txn} AND br.type IN (${types.map((x) => `'${x}'`).join(',')}))`
+    : `EXISTS (SELECT 1 FROM recurring_payments bp WHERE bp.transaction_id = ${txn})`;
+}
+
+/** Expected amount of a payment on a date, from the price history (the item's amount if it has none). */
+export function expectedOn(db: DB, r: { id: number; amount: number }, date: string): number {
+  return expectedAmount(db, r.id, date) ?? r.amount;
+}
+
 /** How long before a contract ends we remind you: time to compare deals or ask for a better price. */
 export const CONTRACT_NOTICE_DAYS = 30;
 
@@ -632,7 +658,7 @@ export function listRecurring(db: DB) {
      LEFT JOIN accounts ta ON ta.id = r.transfer_account_id LEFT JOIN categories c ON c.id = r.category_id
      ORDER BY r.active DESC, r.type, r.name`,
   ).all() as any[];
-  const allOcc = occurrences(db, addDays(today, -40), addDays(today, 400));
+  const allOcc = occurrences(db, addDays(today, -STILL_TO_PAY_DAYS), addDays(today, 400), today);
   const endingIds = new Map(contractsEnding(db, today).map((c) => [c.id, c.days]));
   return rows.map((r) => {
     const upcoming = r.active ? allOcc.filter((o) => o.recurringId === r.id) : [];

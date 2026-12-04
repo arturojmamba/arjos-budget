@@ -14,7 +14,7 @@
  */
 import { type DB } from './db.ts';
 import { addDays, addMonths, daysInMonth, todayIso } from './dates.ts';
-import { occurrences, monthlyEquivalent, type Occurrence, type RecurringType, type Frequency } from './recurring.ts';
+import { occurrences, monthlyEquivalent, paidAPayment, type Occurrence, type RecurringType, type Frequency } from './recurring.ts';
 import { figures, everydaySpending, SAVINGS_TYPES } from './monthfigures.ts';
 
 const SAV = SAVINGS_TYPES.map((t) => `'${t}'`).join(',');
@@ -75,7 +75,7 @@ export function plan(db: DB, month: string, today = todayIso()) {
   const first = `${month}-01`;
   const last = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
   // Income is looked up by the month it counts towards, so include the end of the previous month.
-  const occ = occurrences(db, addDays(first, -10), last);
+  const occ = occurrences(db, addDays(first, -10), last, today);
   const inMonth = occ.filter((o) => o.type !== 'income' && o.dueDate >= first && o.status !== 'skipped');
   const income = occ.filter((o) => o.type === 'income' && o.period === month);
 
@@ -140,7 +140,7 @@ export function plan(db: DB, month: string, today = todayIso()) {
     `SELECT IFNULL(SUM(p.amount), 0) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id
      JOIN categories c ON c.id = p.category_id LEFT JOIN categories top ON top.id = IFNULL(c.parent_id, c.id)
      WHERE t.kind = 'income' AND t.period = ? AND top.name = 'Bonuses'
-       AND NOT EXISTS (SELECT 1 FROM recurring_payments rp WHERE rp.transaction_id = t.id)`,
+       AND NOT ${paidAPayment()}`,
   ).get(month) as { n: number }).n;
 
   // Everyday spending: what you spent that wasn't a planned bill (a shared bill's pay-backs count with the bill).

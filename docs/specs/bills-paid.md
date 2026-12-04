@@ -1,6 +1,6 @@
 # Bills owns whether a payment is paid, and what's still to pay
 
-Status: agreed, 2026-12-04. Steps 1 and 2 done.
+Status: agreed, 2026-12-04. Steps 1–3 done.
 
 ## Why
 
@@ -51,6 +51,8 @@ Other paths skip some of them:
    (Done: `markPayment`, `unpayLinked`, `repaidAs` and `movePayments` in `recurring.ts`; `tests/bill-payments.test.ts`; the check is in `tests/ledger-writes.test.ts`. Changing a debt's schedule turned out not to delete any payments: payments are only ever paid or skipped, so nothing came after the last one. Those two deletes are gone.)
 2. **Repair past repayments paid outside your accounts.** A one-off repair at start adds their missing interest. Tested on an upgraded copy of the demo data. (Done: `repairOutsideInterest`, run at start. The demo data has none; a copy with three old-style cash repayments got their interest once, dated when each was paid.)
 3. **One "still to pay".** The Bills module answers it with the 3-day overdue rule and the 31-day window, and one "is this a bill payment?" condition replaces the 7 copies. Bills, Can I afford it?, the health notice and the Debts timeline use it, and `expectedAmountOn` goes. Tests: a bill 10 days overdue counts as still to pay on Bills, Afford and the timeline alike, and a price change shows in the timeline.
+
+   (Done: `stillToPay`, `paidAPayment` and `expectedOn` in `recurring.ts`; `tests/still-to-pay.test.ts`. `occurrences` now takes the day it's asked about, so Plan, Debts and the health notice work out overdue from that day, not the computer's clock. Can I afford it?'s test world now ticks off November's rent and phone, which its balance already had.)
 4. **Matching off the read path.** `GET /api/recurring` no longer matches. Matching runs at start and once a day. Test: a payment imported a week early is matched once its due date is near.
 
 Each step is its own commit, with its own tests.

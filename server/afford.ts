@@ -25,11 +25,8 @@
  */
 import type { DB } from './db.ts';
 import { addDays, addMonths, daysBetween, daysInMonth, monthOf, todayIso } from './dates.ts';
-import { occurrences, unlinkedBillSpending } from './recurring.ts';
+import { paidAPayment, stillToPay, unlinkedBillSpending } from './recurring.ts';
 import { everydaySpending } from './monthfigures.ts';
-
-/** A bill this many days late is treated as still to pay (as on Bills & income). */
-const GRACE_DAYS = 5;
 import { listAccounts } from './queries.ts';
 import { listGoals } from './goals.ts';
 import { plan } from './plan.ts';
@@ -605,7 +602,7 @@ export function loadContext(db: DB, today = todayIso(), months = 60): Context {
   }
 
   // Dated events: everything still to come from today, in your share.
-  const occ = occurrences(db, addDays(today, -GRACE_DAYS), end);
+  const occ = stillToPay(db, end, today);
   const rec = new Map((db.prepare(
     `SELECT r.id, r.type, r.account_id, r.transfer_account_id, ta.type AS transfer_type, a.type AS account_type,
             IFNULL((SELECT SUM(s.amount) FROM recurring_shares s WHERE s.recurring_id = r.id), 0) AS shared
@@ -616,9 +613,7 @@ export function loadContext(db: DB, today = todayIso(), months = 60): Context {
   const cardIds = new Set(accounts.filter((a) => a.type === 'credit_card').map((a) => a.id));
   const cardRepayments = new Map<number, { date: string; amount: number }[]>();
   for (const o of occ) {
-    if (o.status === 'paid' || o.status === 'skipped') continue;
-    // Already past: income is assumed to have arrived (it's in the balance); a bill a few days late is still to pay.
-    if (o.dueDate < today && (o.type === 'income' || daysBetween(o.dueDate, today) > GRACE_DAYS)) continue;
+    // Still to pay: an overdue bill is paid today; income whose date has passed is in the balance already.
     const r = rec.get(o.recurringId);
     if (!r) continue;
     const date = o.dueDate < today ? today : o.dueDate;
@@ -670,7 +665,7 @@ export function loadContext(db: DB, today = todayIso(), months = 60): Context {
     for (const r of db.prepare(
       `SELECT p.account_id AS id, -SUM(p.amount) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id JOIN accounts a ON a.id = p.account_id
        WHERE t.kind = 'expense' AND t.period = ? AND a.type = 'credit_card'
-         AND NOT EXISTS (SELECT 1 FROM recurring_payments rp WHERE rp.transaction_id = t.id) GROUP BY p.account_id`,
+         AND NOT ${paidAPayment()} GROUP BY p.account_id`,
     ).all(m) as { id: number; n: number }[]) onCards.set(r.id, (onCards.get(r.id) ?? 0) + Math.max(0, r.n));
   }
   const everydayTotal = seen.reduce((s2, x) => s2 + x, 0);

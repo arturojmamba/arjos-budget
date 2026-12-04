@@ -27,7 +27,7 @@ import { previewImport, commitImport, undoImport, listImports, listSkipped, rest
 import { PRESETS } from './importers/presets.ts';
 import { monthOf, todayIso, addDays, daysInMonth } from './dates.ts';
 import {
-  createRecurring, updateRecurring, reviewRecurring, deleteRecurring, listRecurring, occurrences, setPayment, suggestRecurring, dismissSuggestion, autoMatch, FREQUENCIES,
+  createRecurring, updateRecurring, reviewRecurring, deleteRecurring, listRecurring, occurrences, setPayment, suggestRecurring, dismissSuggestion, autoMatch, FREQUENCIES, STILL_TO_PAY_DAYS,
 } from './recurring.ts';
 import { listBudgets, createBudget, updateBudget, deleteBudget, reorderBudgets, suggestBudgets, budgetCategoryIds, budgetAccount, budgetGuide, updateGuide } from './budgets.ts';
 import { listDebts, debtPlan, saveDebtPlan, saveDebt, createDebt, deleteDebtDetails, linkCandidates, linkToDebt, reviewRepayments, debtTimeline, archiveDebt, addRepaymentToBills, DEBT_TYPES, allLateArrivals, recordOutsideRepayment, updateOutsideRepayment } from './debts.ts';
@@ -339,11 +339,11 @@ route('GET', '/api/upcoming', ({ db, query }) => {
     if (!/^\d{4}-\d{2}$/.test(month)) throw new ValidationError('Invalid month');
     const start = `${month}-01`;
     const end = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
-    return occurrences(db, addDays(start, -31), end).filter((o) => o.dueDate >= start || o.status === 'overdue' || o.status === 'due');
+    return occurrences(db, addDays(start, -STILL_TO_PAY_DAYS), end).filter((o) => o.dueDate >= start || o.status === 'overdue' || o.status === 'due');
   }
   const days = Math.min(Number(query.get('days') ?? 45), 400);
   // Include recent unpaid items so overdue ones stay visible.
-  return occurrences(db, addDays(today, -31), addDays(today, days))
+  return occurrences(db, addDays(today, -STILL_TO_PAY_DAYS), addDays(today, days))
     .filter((o) => o.dueDate >= today || o.status === 'overdue' || o.status === 'due');
 });
 route('GET', '/api/plan', ({ db, query }) => {

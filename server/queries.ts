@@ -5,6 +5,7 @@ import { isLiability, LIABILITY_TYPES } from './ledger.ts';
 import { addMonths, monthOf, todayIso, daysInMonth } from './dates.ts';
 import { parseMoney } from './money.ts';
 import { merchantKey } from './merchant.ts';
+import { paidAPayment } from './recurring.ts';
 import { figures, SAVED_SQL, dailySpending, spendingByCategory as byTopSpending, incomeByCategory as byTopIncome } from './monthfigures.ts';
 
 export interface AccountView {
@@ -204,7 +205,7 @@ export function listTransactions(db: DB, f: TransactionFilters): {
   if (f.from) { where.push('t.date >= ?'); params.push(f.from); }
   if (f.to) { where.push('t.date <= ?'); params.push(f.to); }
   if (f.period) { where.push('t.period = ?'); params.push(f.period); }
-  const BILL_LINK = "EXISTS (SELECT 1 FROM recurring_payments rp JOIN recurring r ON r.id = rp.recurring_id WHERE rp.transaction_id = t.id AND r.type IN ('bill','subscription'))";
+  const BILL_LINK = paidAPayment('t.id', ['bill', 'subscription']);
   if (f.linked === 'bills') where.push(BILL_LINK);
   if (f.linked === 'not-bills') where.push(`NOT ${BILL_LINK}`);
   if (f.linked === 'debts') where.push(`EXISTS (SELECT 1 FROM recurring_payments rp JOIN recurring r ON r.id = rp.recurring_id JOIN accounts ta ON ta.id = r.transfer_account_id

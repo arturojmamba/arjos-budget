@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { testDb } from './fixtures.ts';
-import { createRecurring } from '../server/recurring.ts';
+import { createRecurring, setPayment as tickOff } from '../server/recurring.ts';
 import { createGoal } from '../server/goals.ts';
 import { createAccount } from '../server/admin.ts';
 import { createTransaction, simpleToPostings } from '../server/ledger.ts';
@@ -181,8 +181,11 @@ function world(opts: { balance?: number; everyday?: number } = {}) {
   db.prepare("UPDATE accounts SET anchor_balance = 500000, anchor_date = '2026-11-18' WHERE id = ?").run(savings);
   db.prepare("UPDATE accounts SET anchor_balance = -40000, anchor_date = '2026-11-18' WHERE id = ?").run(cardId);
   createRecurring(db, { name: 'Salary', type: 'income', amount: 280000, frequency: 'monthly', startDate: '2026-01-30', schedule: 'last_working_day', accountId: current, categoryId: cat('Salary', 'income') });
-  createRecurring(db, { name: 'Rent', type: 'bill', amount: 95000, frequency: 'monthly', startDate: '2026-01-01', accountId: current, categoryId: cat('Rent / Housing') });
-  createRecurring(db, { name: 'Phone', type: 'subscription', amount: 2000, frequency: 'monthly', startDate: '2026-01-12', accountId: current, categoryId: cat('Subscriptions') });
+  const rent = createRecurring(db, { name: 'Rent', type: 'bill', amount: 95000, frequency: 'monthly', startDate: '2026-01-01', accountId: current, categoryId: cat('Rent / Housing') });
+  const phone = createRecurring(db, { name: 'Phone', type: 'subscription', amount: 2000, frequency: 'monthly', startDate: '2026-01-12', accountId: current, categoryId: cat('Subscriptions') });
+  // November's are paid already (the balance on the 18th has them); unpaid, they'd still be to pay.
+  tickOff(db, rent, { dueDate: '2026-11-01', status: 'paid' });
+  tickOff(db, phone, { dueDate: '2026-11-12', status: 'paid' });
   saveDebt(db, cardId, { debtType: 'credit_card', originalBalance: 40000, apr: 2490, minType: 'card', minPercent: 100, minFloor: 2500, dueDay: 15, statementDay: 20, paysInFull: true });
   db.prepare('UPDATE debts SET credit_limit = 400000 WHERE account_id = ?').run(cardId);
   createGoal(db, { name: 'Emergency fund', accountId: savings, mode: 'share', isEmergency: true, monthlyTarget: 10000 } as any);

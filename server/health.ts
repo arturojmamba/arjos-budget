@@ -4,7 +4,7 @@
  */
 import { type DB } from './db.ts';
 import { addDays, todayIso } from './dates.ts';
-import { occurrences } from './recurring.ts';
+import { stillToPay } from './recurring.ts';
 import { uncountedRepayments, allLateArrivals } from './debts.ts';
 import { uninvestedCash } from './t212.ts';
 import { syncedAccounts } from './investments.ts';
@@ -76,7 +76,7 @@ export function healthChecks(db: DB, today = todayIso()): HealthIssue[] {
     out.push({ id: `card-missing-${n.txId}`, level: 'warn', title: `${formatPence(n.amount)} paid to ${n.card} on ${n.date} isn't on its statement`, detail: `It came from ${n.from}, but ${n.card}'s statement doesn't show it. It may belong to another card: open it and change the account.`, link: `/transactions?accountId=${n.cardId}&from=${n.date}&to=${n.date}`, linkLabel: 'Transactions' });
   }
 
-  const overdue = occurrences(db, addDays(today, -45), today).filter((o) => o.status === 'overdue');
+  const overdue = stillToPay(db, today, today).filter((o) => o.status === 'overdue');
   if (overdue.length) out.push({ id: 'overdue', level: 'warn', title: `${overdue.length} bill${overdue.length === 1 ? '' : 's'} marked overdue`, detail: `${overdue.slice(0, 3).map((o) => o.name).join(', ')}${overdue.length > 3 ? '…' : ''}. If they were paid under a different name, mark them paid so they stop counting as still to pay.`, link: '/bills', linkLabel: 'Bills' });
 
   const noDetails = db.prepare(

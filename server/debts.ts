@@ -14,7 +14,7 @@ import { ValidationError, assertPence } from './money.ts';
 import { addDays, addMonths, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
 import { isLiability, createOutsideEntry, updateOutsideEntry, makeTransfer, movePosting } from './ledger.ts';
 import { createAccount, updateAccount } from './admin.ts';
-import { createRecurring, dueDates, markPayment, occurrences, repaidAs } from './recurring.ts';
+import { createRecurring, expectedOn, markPayment, occurrences, repaidAs, stillToPay } from './recurring.ts';
 import { listAccounts } from './queries.ts';
 
 export const DEBT_TYPES = ['credit_card', 'pay_in_3', 'personal_loan', 'student_loan', 'bnpl', 'car_finance', 'overdraft', 'personal', 'other'] as const;
@@ -211,7 +211,7 @@ export function syncRepaymentBill(db: DB, debtId: number, before: DebtRow | unde
   const dayChanged = d.due_day != null && (before ? before.due_day !== d.due_day : true) && Number(r.start_date.slice(8, 10)) !== d.due_day;
   const freqChanged = before ? before.frequency !== d.frequency && r.frequency !== d.frequency : false;
   const amount = d.min_type === 'fixed' && !d.pays_in_full ? d.min_fixed : null;
-  const amountChanged = amount != null && amount > 0 && !r.variable && (before ? before.min_fixed !== d.min_fixed : true) && expectedAmountOn(db, r, today) !== amount;
+  const amountChanged = amount != null && amount > 0 && !r.variable && (before ? before.min_fixed !== d.min_fixed : true) && expectedOn(db, r, today) !== amount;
   let changed = false;
   if (dayChanged || freqChanged) {
     const start = d.due_day != null ? nextOnDay(d.due_day, today) : today;
@@ -222,7 +222,7 @@ export function syncRepaymentBill(db: DB, debtId: number, before: DebtRow | unde
     } else {
       // Keep what's been paid on the old schedule; the new one starts from the next payment.
       db.prepare("UPDATE recurring SET end_date = ? WHERE id = ?").run(lastDone, r.id);
-      const amt = amount ?? expectedAmountOn(db, r, today) ?? r.amount;
+      const amt = amount ?? expectedOn(db, r, today);
       createRecurring(db, {
         name: r.name, type: 'saving', amount: amt, variable: !!r.variable, frequency: d.frequency, startDate: start,
         accountId: r.account_id, transferAccountId: debtId, matchPattern: r.match_pattern ?? undefined, notes: r.notes ?? undefined,
@@ -237,11 +237,6 @@ export function syncRepaymentBill(db: DB, debtId: number, before: DebtRow | unde
     changed = true;
   }
   return changed;
-}
-
-function expectedAmountOn(db: DB, r: { id: number; amount: number }, date: string): number {
-  const row = db.prepare('SELECT amount FROM recurring_amounts WHERE recurring_id = ? AND effective_date <= ? ORDER BY effective_date DESC, id DESC LIMIT 1').get(r.id, date) as { amount: number } | undefined;
-  return row?.amount ?? r.amount;
 }
 
 /**
@@ -448,7 +443,7 @@ export function updateOutsideRepayment(db: DB, txnId: number, i: Omit<OutsideRep
 export function dueRepayments(db: DB, debtId: number, today = todayIso()) {
   const bill = repaymentBill(db, debtId);
   if (!bill) return [];
-  return occurrences(db, addDays(today, -62), addDays(today, 45))
+  return occurrences(db, addDays(today, -62), addDays(today, 45), today)
     .filter((o) => o.recurringId === bill.id && o.status !== 'paid' && o.status !== 'skipped')
     .map((o) => ({ dueDate: o.dueDate, amount: o.expected }));
 }
@@ -849,14 +844,11 @@ export function debtTimeline(db: DB, today = todayIso()) {
     .map((d) => {
       let payments: { date: string; amount: number }[] = [];
       let source: 'bills' | 'schedule' | 'minimum' | 'none' = 'none';
-      const recs = db.prepare("SELECT * FROM recurring WHERE type = 'saving' AND active = 1 AND transfer_account_id = ?").all(d.accountId) as any[];
-      if (recs.length) {
+      const recs = new Set((db.prepare("SELECT id FROM recurring WHERE type = 'saving' AND active = 1 AND transfer_account_id = ?").all(d.accountId) as { id: number }[]).map((r) => r.id));
+      if (recs.size) {
         source = 'bills';
-        for (const r of recs) {
-          const paid = new Set((db.prepare("SELECT due_date FROM recurring_payments WHERE recurring_id = ? AND status IN ('paid','skipped')").all(r.id) as { due_date: string }[]).map((x) => x.due_date));
-          // From a month back, so a payment that's due but not made yet still counts.
-          for (const date of dueDates(r, addDaysIso(today, -31), horizon)) if (!paid.has(date) && (date >= today || date >= addDaysIso(today, -31))) payments.push({ date, amount: r.amount });
-        }
+        // Still to pay, so a repayment that's overdue but not made yet still counts, at its expected amount.
+        payments = stillToPay(db, horizon, today).filter((o) => recs.has(o.recurringId)).map((o) => ({ date: o.dueDate, amount: o.expected }));
       } else if (d.details?.schedule) {
         source = 'schedule';
         payments = d.details.schedule.filter((s) => !s.paid).map((s) => ({ date: s.date, amount: s.outstanding }));

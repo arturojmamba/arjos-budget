@@ -15,6 +15,7 @@
 import { type DB } from './db.ts';
 import { ValidationError } from './money.ts';
 import { daysInMonth, isIsoDate, monthOf } from './dates.ts';
+import { paidAPayment } from './recurring.ts';
 
 /** Accounts where money counts as saved: savings, pots and investments (savings accounts, pots, ISAs). */
 export const SAVINGS_TYPES = ['savings', 'pot', 'investment'];
@@ -99,8 +100,7 @@ export function billSpending(db: DB, month: string): number {
      JOIN owed o ON o.id = op.owed_id AND o.recurring_share_id IS NOT NULL
      JOIN transactions t ON t.id = op.transaction_id JOIN postings p ON p.transaction_id = t.id
      WHERE t.kind = 'expense' AND t.period = ?
-       AND EXISTS (SELECT 1 FROM recurring_payments rp JOIN recurring r ON r.id = rp.recurring_id
-                   WHERE rp.transaction_id = o.transaction_id AND r.type IN ('bill','subscription'))`,
+       AND ${paidAPayment('o.transaction_id', ['bill', 'subscription'])}`,
   ).get(month) as { n: number }).n;
   return paid - sharedBack;
 }
