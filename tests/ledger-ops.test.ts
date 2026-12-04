@@ -127,7 +127,7 @@ test('ledger: a new transaction ticks off the bill it pays, unless the caller li
   const { db, cat, current } = setup();
   const day = addDays(todayIso(), -3);
   const bill = createRecurring(db, { name: 'Brightwatt', matchPattern: 'brightwatt', type: 'bill', amount: 8600, frequency: 'monthly', startDate: day, accountId: current, categoryId: cat('Bills & Utilities') });
-  const paidFor = () => listRecurring(db).find((r) => r.id === bill)!.history.filter((h) => h.status === 'paid').length;
+  const paidFor = () => listRecurring(db).find((r) => r.id === bill)!.history.filter((h) => h.status === 'paid' && h.dueDate != null).length;
   createTransaction(db, simpleToPostings({ kind: 'expense', date: day, description: 'BRIGHTWATT', accountId: current, amount: 8600, categoryId: cat('Bills & Utilities') }), { matchBills: false });
   assert.equal(paidFor(), 0);
   createTransaction(db, simpleToPostings({ kind: 'expense', date: day, description: 'BRIGHTWATT ENERGY', accountId: current, amount: 8600, categoryId: cat('Bills & Utilities') }));

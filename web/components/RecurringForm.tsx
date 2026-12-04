@@ -253,9 +253,8 @@ function History({ item }: { item: Recurring }) {
           ))}
         </div>
       )}
-      {item.history.length === 0 ? <p className="muted">{item.isDebt ? 'No repayments yet. They show here once they’re on the debt’s account.' : item.type === 'income' ? 'Nothing received yet. Payments into the account that match its name show here.' : 'No payments matched yet. They\'re linked automatically when the transaction appears.'}</p> : (
-        <>{item.isDebt && <p className="muted small">Every repayment to {item.transferAccountName}, as Accounts lists it.</p>}
-        {item.type === 'income' && <p className="muted small">Every payment into {item.accountName} that matches “{item.matchPattern || item.name}”.</p>}
+      {item.history.length === 0 ? <p className="muted">Nothing yet. {historyRule(item)}</p> : (
+        <><p className="muted small">{historyRule(item)}</p>
         <ul className="history-list">
           {item.history.map((h) => (
             <li key={h.dueDate ?? `t${h.transactionId}`}>
@@ -269,6 +268,13 @@ function History({ item }: { item: Recurring }) {
       )}
     </div>
   );
+}
+
+/** Which payments an item's history lists: the ones bill matching would take as its own, at any date. */
+function historyRule(item: Recurring): string {
+  if (item.isDebt) return `Every repayment to ${item.transferAccountName}, as Accounts lists it.`;
+  if (item.type === 'saving' && !item.matchPattern) return `Every transfer from ${item.accountName} to ${item.transferAccountName}.`;
+  return `Every payment ${item.type === 'income' ? 'into' : 'from'} ${item.accountName} that matches “${item.matchPattern || item.name}”${item.variable ? '' : item.type === 'income' ? ' and is at least half its usual amount' : ' at about its usual amount'}, including ones from before you added it.`;
 }
 
 /** Who paid you back, per due date. */

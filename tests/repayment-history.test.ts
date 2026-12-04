@@ -6,8 +6,9 @@ import { createDebt, addRepaymentToBills, archiveDebt } from '../server/debts.ts
 import { autoMatch, createRecurring, listRecurring } from '../server/recurring.ts';
 
 /**
- * A debt repayment's history in Bills and income lists the repayments on the debt's account, the same
- * ones Accounts shows, not only the ones bill matching linked to a due date.
+ * An item's history in Bills and income lists every payment bill matching's rule says is its own, at any
+ * date, not only the ones linked to a due date. A debt lists every repayment on its account, the same ones
+ * Accounts shows.
  */
 
 function setup() {
@@ -58,14 +59,20 @@ test("a repayment linked to another item for the same debt shows on that item, n
   assert.ok(item(old).history.some((x) => x.paidDate === '2026-09-04' && x.dueDate == null));
 });
 
-test('other bills still list only their linked due dates', () => {
+test('a bill lists its earlier payments by name and amount, not other spending', () => {
   const { db, northbank, item } = setup();
   const cat = (db.prepare("SELECT id FROM categories WHERE name = 'Subscriptions'").get() as { id: number }).id;
+  const spend = (date: string, description: string, amount: number) => createTransaction(db, simpleToPostings({ kind: 'expense', date, description, accountId: northbank, categoryId: cat, amount }));
+  // Paid before the subscription was added to Bills.
+  spend('2026-08-05', 'STREAMER', 999);
+  spend('2026-09-05', 'STREAMER', 999);
+  spend('2026-09-12', 'STREAMER SHOP', 15000); // the same name, far from its price: not this subscription
+  spend('2026-10-20', 'SOMETHING ELSE', 999);
   const rid = createRecurring(db, { name: 'Streamer', type: 'subscription', amount: 999, frequency: 'monthly', startDate: '2026-10-05', accountId: northbank, categoryId: cat, matchPattern: 'STREAMER' } as any);
-  createTransaction(db, simpleToPostings({ kind: 'expense', date: '2026-10-05', description: 'STREAMER', accountId: northbank, categoryId: cat, amount: 999 }));
-  createTransaction(db, simpleToPostings({ kind: 'expense', date: '2026-10-20', description: 'SOMETHING ELSE', accountId: northbank, categoryId: cat, amount: 999 }));
+  spend('2026-10-05', 'STREAMER', 999);
   autoMatch(db, rid, '2026-10-25');
-  assert.deepEqual(item(rid).history.map((x) => x.dueDate), ['2026-10-05']);
+  assert.deepEqual(item(rid).history.map((x) => [x.paidDate, x.dueDate]), [['2026-10-05', '2026-10-05'], ['2026-09-05', null], ['2026-08-05', null]]);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM recurring_payments WHERE recurring_id = ?').get(rid) as { n: number }).n, 1, 'nothing new is linked');
 });
 
 test('an income lists every matching payment into its account, not only the paydays it was linked to', () => {
@@ -76,6 +83,7 @@ test('an income lists every matching payment into its account, not only the payd
   income('2026-08-28', 'ACME LTD SALARY', 300000);
   income('2026-09-30', 'ACME LTD SALARY', 250000);
   income('2026-09-15', 'SOMEONE ELSE', 4000); // doesn't match its name
+  income('2026-10-12', 'ACME LTD EXPENSES', 4000); // its name, but nowhere near pay: matching wouldn't take it either
   const rid = createRecurring(db, { name: 'Pay', type: 'income', amount: 250000, frequency: 'monthly', schedule: 'last_working_day', startDate: '2026-11-30', accountId: northbank, categoryId: pay, matchPattern: 'ACME LTD' } as any);
   income('2026-11-30', 'ACME LTD SALARY', 250000);
   autoMatch(db, rid, '2026-12-02');

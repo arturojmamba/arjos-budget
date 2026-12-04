@@ -232,27 +232,49 @@ function matchesPattern(r: RecurringRow, c: Candidate): boolean {
   return desc.includes(pattern) || (norm !== '' && c.merchant.toLowerCase().includes(norm));
 }
 
-function candidates(db: DB, r: RecurringRow, due: string, anyAccount = false): Candidate[] {
-  const from = addDays(due, -MATCH_BEFORE);
-  const to = addDays(due, MATCH_AFTER);
-  const linked = `NOT ${paidAPayment()}`;
+/** Matching's rule for whose payment it is: the item's name (or match text). A saving with no match text takes any transfer between its accounts. */
+function isItsPayment(r: RecurringRow, c: Candidate): boolean {
+  return (r.type === 'saving' && !r.match_pattern) || matchesPattern(r, c);
+}
+
+/**
+ * Matching's rule for the amount: a fixed-price item must be roughly the expected amount (allows for price
+ * changes up to +/-50%). Pay can be much higher than usual when a bonus is included, so income has no upper limit.
+ */
+function fitsAmount(r: RecurringRow, c: Candidate, expected: number): boolean {
+  return !!r.variable || (r.type === 'income'
+    ? c.amount >= expected * 0.5
+    : Math.abs(c.amount - expected) <= Math.max(expected * 0.5, 100));
+}
+
+/**
+ * Payments of the item's kind on its account (a saving: transfers between its two accounts), before
+ * the name rule is applied.
+ * - `due`: only those near that due date and not linked to any item yet (matching).
+ * - no `due`: any date, leaving out only those linked to another item (history).
+ * - `anyAccount`: paid from any account, or from none (a debt repaid in cash or in kind).
+ */
+function candidates(db: DB, r: RecurringRow, o: { due?: string; anyAccount?: boolean } = {}): Candidate[] {
+  const [from, to] = o.due ? [addDays(o.due, -MATCH_BEFORE), addDays(o.due, MATCH_AFTER)] : ['0000-01-01', '9999-12-31'];
+  const free = o.due ? `NOT ${paidAPayment()}`
+    : `NOT EXISTS (SELECT 1 FROM recurring_payments rp WHERE rp.transaction_id = t.id AND rp.recurring_id <> ${Number(r.id)})`;
+  const any = o.anyAccount ? 1 : 0;
   if (r.type === 'saving') {
     return db.prepare(
       `SELECT t.id, t.date, t.description, t.merchant, pin.amount AS amount
-       FROM transactions t
-       JOIN postings pout ON pout.transaction_id = t.id AND pout.account_id = ? AND pout.amount < 0
-       JOIN postings pin ON pin.transaction_id = t.id AND pin.account_id = ? AND pin.amount > 0
-       WHERE t.kind = 'transfer' AND t.date BETWEEN ? AND ? AND ${linked}`,
-    ).all(r.account_id, r.transfer_account_id, from, to) as unknown as Candidate[];
+       FROM transactions t JOIN postings pin ON pin.transaction_id = t.id AND pin.account_id = ? AND pin.amount > 0
+       WHERE t.kind = 'transfer' AND t.date BETWEEN ? AND ? AND ${free}
+         AND (? OR EXISTS (SELECT 1 FROM postings pout WHERE pout.transaction_id = t.id AND pout.account_id = ? AND pout.amount < 0))`,
+    ).all(r.transfer_account_id, from, to, any, r.account_id) as unknown as Candidate[];
   }
   const kind = r.type === 'income' ? 'income' : 'expense';
   const sign = r.type === 'income' ? '> 0' : '< 0';
   return db.prepare(
     `SELECT t.id, t.date, t.description, t.merchant, ABS(SUM(p.amount)) AS amount
      FROM transactions t JOIN postings p ON p.transaction_id = t.id
-     WHERE t.kind = ? AND (p.account_id = ? OR ?) AND p.amount ${sign} AND t.date BETWEEN ? AND ? AND ${linked}
+     WHERE t.kind = ? AND (p.account_id = ? OR ?) AND p.amount ${sign} AND t.date BETWEEN ? AND ? AND ${free}
      GROUP BY t.id`,
-  ).all(kind, r.account_id, anyAccount ? 1 : 0, from, to) as unknown as Candidate[];
+  ).all(kind, r.account_id, any, from, to) as unknown as Candidate[];
 }
 
 /**
@@ -304,13 +326,8 @@ export function autoMatch(db: DB, onlyId?: number, today = todayIso()) {
       for (const due of dueDates(r, from, addDays(today, MATCH_BEFORE))) {
         if (done.has(due) && !handMarked.has(due)) continue;
         const expected = expectedAmount(db, r.id, due) ?? r.amount;
-        const list = candidates(db, r, due)
-          .filter((c) => (r.type === 'saving' && !r.match_pattern) || matchesPattern(r, c))
-          // A fixed-price item must be roughly the expected amount (allows for price changes up to +/-50%).
-          // Pay can be much higher than usual when a bonus is included, so income has no upper limit.
-          .filter((c) => r.variable || (r.type === 'income'
-            ? c.amount >= expected * 0.5
-            : Math.abs(c.amount - expected) <= Math.max(expected * 0.5, 100)))
+        const list = candidates(db, r, { due })
+          .filter((c) => isItsPayment(r, c) && fitsAmount(r, c, expected))
           .sort((a, b) => Math.abs(daysBetween(due, a.date)) - Math.abs(daysBetween(due, b.date)) || Math.abs(a.amount - expected) - Math.abs(b.amount - expected));
         const best = list[0];
         if (!best && !handMarked.has(due)) continue;
@@ -319,7 +336,7 @@ export function autoMatch(db: DB, onlyId?: number, today = todayIso()) {
           // as long as the name and the exact amount match.
           const r0 = db.prepare('SELECT amount FROM recurring_payments WHERE recurring_id = ? AND due_date = ?').get(r.id, due) as { amount: number | null };
           const exact = (best && best.amount === (r0.amount ?? expected)) ? best
-            : candidates(db, r, due, true).filter((c) => matchesPattern(r, c) && c.amount === (r0.amount ?? expected))
+            : candidates(db, r, { due, anyAccount: true }).filter((c) => matchesPattern(r, c) && c.amount === (r0.amount ?? expected))
               .sort((a, b) => Math.abs(daysBetween(due, a.date)) - Math.abs(daysBetween(due, b.date)))[0];
           if (!exact) continue;
           writePayment(db, r.id, due, { status: 'paid', transactionId: exact.id, amount: exact.amount, paidDate: exact.date });
@@ -651,7 +668,7 @@ export function contractsEnding(db: DB, today = todayIso()) {
 const HISTORY_LIMIT = 24;
 
 export interface HistoryEntry {
-  /** The due date it paid, or null for a debt repayment that isn't linked to one. */
+  /** The due date it paid, or null for a payment that isn't linked to one. */
   dueDate: string | null;
   status: 'paid' | 'skipped';
   amount: number | null;
@@ -660,54 +677,23 @@ export interface HistoryEntry {
   description: string | null;
 }
 
-/** A bill's history: the due dates bill matching linked, or you marked paid or skipped. */
-function paymentHistory(db: DB, recurringId: number): HistoryEntry[] {
-  return (db.prepare(
+/**
+ * An item's history: the due dates linked to it or marked paid or skipped by hand, plus every payment
+ * matching's rule says is its own, at any date (paid before you added it, or after you archived it), newest
+ * first. A debt lists every repayment into it, from any account and of any amount, as Accounts does.
+ * Payments linked to another item belong to that item. Showing them changes nothing else.
+ */
+function history(db: DB, r: RecurringRow, isDebt: boolean): HistoryEntry[] {
+  const linked = (db.prepare(
     `SELECT rp.due_date, rp.status, rp.amount, rp.paid_date, rp.transaction_id, t.description
      FROM recurring_payments rp LEFT JOIN transactions t ON t.id = rp.transaction_id
-     WHERE rp.recurring_id = ? ORDER BY rp.due_date DESC LIMIT ${HISTORY_LIMIT}`,
-  ).all(recurringId) as any[]).map((h) => ({ dueDate: h.due_date, status: h.status, amount: h.amount, paidDate: h.paid_date, transactionId: h.transaction_id, description: h.description }));
-}
-
-/** Not linked to another item's due date: a payment linked to one belongs to that item. */
-const NOT_ANOTHER_ITEMS = 'NOT EXISTS (SELECT 1 FROM recurring_payments rp WHERE rp.transaction_id = t.id AND rp.recurring_id <> ?)';
-
-/** The linked due dates, plus the payments on the account that aren't linked to one, newest first. */
-function withUnlinked(linked: HistoryEntry[], payments: { id: number; date: string; description: string; amount: number }[]): HistoryEntry[] {
-  const own = new Set(linked.map((h) => h.transactionId).filter((id) => id != null));
-  const unlinked: HistoryEntry[] = payments.filter((t) => !own.has(t.id))
-    .map((t) => ({ dueDate: null, status: 'paid', amount: t.amount, paidDate: t.date, transactionId: t.id, description: t.description }));
+     WHERE rp.recurring_id = ? ORDER BY rp.due_date DESC`,
+  ).all(r.id) as any[]).map((h): HistoryEntry => ({ dueDate: h.due_date, status: h.status, amount: h.amount, paidDate: h.paid_date, transactionId: h.transaction_id, description: h.description }));
+  const own = new Set(linked.map((h) => h.transactionId));
+  const unlinked = candidates(db, r, { anyAccount: isDebt }).filter((c) => !own.has(c.id) && isItsPayment(r, c) && (isDebt || fitsAmount(r, c, expectedOn(db, r, c.date))))
+    .map((c): HistoryEntry => ({ dueDate: null, status: 'paid', amount: c.amount, paidDate: c.date, transactionId: c.id, description: c.description }));
   const on = (h: HistoryEntry) => h.paidDate ?? h.dueDate!;
-  return [...linked, ...unlinked].sort((a, b) => on(b).localeCompare(on(a))).slice(0, HISTORY_LIMIT);
-}
-
-/**
- * A debt repayment's history: every repayment on the debt's account, the same ones Accounts lists,
- * whether or not bill matching linked it to a due date (one made before the item was added, after it
- * was archived, or for a different amount still shows). Repayments linked to another item's due date
- * belong to that item. Due dates marked paid by hand or skipped show too.
- */
-function repaymentHistory(db: DB, recurringId: number, debtAccountId: number): HistoryEntry[] {
-  const repayments = db.prepare(
-    `SELECT t.id, t.date, t.description, p.amount FROM postings p JOIN transactions t ON t.id = p.transaction_id
-     WHERE p.account_id = ? AND t.kind = 'transfer' AND p.amount > 0 AND ${NOT_ANOTHER_ITEMS}
-     ORDER BY t.date DESC, t.id DESC LIMIT ${HISTORY_LIMIT}`,
-  ).all(debtAccountId, recurringId) as { id: number; date: string; description: string; amount: number }[];
-  return withUnlinked(paymentHistory(db, recurringId), repayments);
-}
-
-/**
- * An income's history: every income into its account that matches its name, the same rule bill
- * matching uses, whether or not it's linked to a due date (pay from before you added it still shows).
- * Showing it changes nothing else: what's linked, expected pay and extra pay are as before.
- */
-function incomeHistory(db: DB, r: RecurringRow): HistoryEntry[] {
-  const income = (db.prepare(
-    `SELECT t.id, t.date, t.description, t.merchant, SUM(p.amount) AS amount FROM transactions t JOIN postings p ON p.transaction_id = t.id
-     WHERE t.kind = 'income' AND p.account_id = ? AND p.amount > 0 AND ${NOT_ANOTHER_ITEMS}
-     GROUP BY t.id ORDER BY t.date DESC, t.id DESC`,
-  ).all(r.account_id, r.id) as unknown as (Candidate & { id: number })[]).filter((c) => matchesPattern(r, c));
-  return withUnlinked(paymentHistory(db, r.id), income.slice(0, HISTORY_LIMIT));
+  return [...linked, ...unlinked].sort((a, b) => on(b).localeCompare(on(a)) || (b.transactionId ?? 0) - (a.transactionId ?? 0)).slice(0, HISTORY_LIMIT);
 }
 
 export function listRecurring(db: DB) {
@@ -724,7 +710,6 @@ export function listRecurring(db: DB) {
     const upcoming = r.active ? allOcc.filter((o) => o.recurringId === r.id) : [];
     const next = upcoming.find((o) => o.status !== 'paid' && o.status !== 'skipped') ?? null;
     const isDebt = r.type === 'saving' && !!r.transfer_account_type && isLiability(r.transfer_account_type);
-    const history = isDebt ? repaymentHistory(db, r.id, r.transfer_account_id) : r.type === 'income' ? incomeHistory(db, r) : paymentHistory(db, r.id);
     const changes = priceChanges(db, r);
     const oneOff = isOneOff(r);
     const extras = incomeExtras(db, r);
@@ -767,7 +752,7 @@ export function listRecurring(db: DB) {
       extras: extras.slice(0, 12),
       extrasThisYear: extras.filter((e) => e.date.slice(0, 4) === today.slice(0, 4)).reduce((s, e) => s + e.extra, 0),
       next: next ? { dueDate: next.dueDate, status: next.status, expected: next.expected } : null,
-      history,
+      history: history(db, r, isDebt),
       priceChanges: changes,
       lastChange: changes.length ? changes[changes.length - 1] : null,
     };
