@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.20",
+    "date": "2026-12-04",
+    "changes": [
+      "Updates: checking for updates no longer stops at GitHub's hourly limit, from the next version on, and if it's hit the message says when to try again instead of \"GitHub answered 403\""
+    ]
+  },
+  {
     "version": "1.21.19",
     "date": "2026-12-04",
     "changes": [
