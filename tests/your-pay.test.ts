@@ -75,7 +75,7 @@ test('upgrading gives the Bonuses category its role', () => {
   const file = path.join(dir, 'f.db');
   let db = openDb(file);
   db.prepare("UPDATE categories SET role = NULL WHERE role = 'bonus'").run();
-  db.exec('ALTER TABLE categories DROP COLUMN is_essential; PRAGMA user_version = 25'); // what later versions added
+  db.exec('DROP TABLE refund_links; ALTER TABLE categories DROP COLUMN is_essential; PRAGMA user_version = 25'); // what later versions added
   db.close();
   db = openDb(file);
   assert.equal((db.prepare("SELECT name FROM categories WHERE role = 'bonus'").get() as { name: string }).name, 'Bonuses');

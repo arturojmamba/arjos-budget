@@ -621,6 +621,20 @@ export const MIGRATIONS: string[] = [
   UPDATE categories SET is_essential = 1
   WHERE kind = 'expense' AND parent_id IS NULL AND name IN ('Groceries', 'Transport', 'Education');
   `,
+  // v29: Money in linked to the purchase it refunds: it counts against that purchase, in its category and
+  // month (docs/specs/refunds.md). What it was before is kept so it can be unlinked.
+  `
+  CREATE TABLE refund_links (
+    id INTEGER PRIMARY KEY,
+    transaction_id INTEGER NOT NULL UNIQUE REFERENCES transactions(id) ON DELETE CASCADE,
+    purchase_id INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+    was_kind TEXT NOT NULL,
+    was_category_id INTEGER,
+    was_period TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX refund_links_purchase ON refund_links(purchase_id);
+  `,
 ];
 
 export function openDb(file: string): DB {

@@ -124,6 +124,10 @@ _Avoid_: Debt (that's money you owe), receivable, IOU
 Money in that is someone paying you back their share. It becomes a refund in the original payment's category and counts in the original's funded month, so that month's spending shows only your share. It can pay back part of a share; the rest is still owed. A shared bill's pay-backs are the same: they pay back what's owed on that cycle's bill payment.
 _Avoid_: Refund (a shop giving money back), reimbursement, repayment (that's paying off a debt)
 
+**Refund**:
+Money back for something you bought: a return, a cancelled booking, an insurance payout. On its own it comes off spending in the month it arrives. Linked to the purchase it refunds ("This refunds a purchase"), it counts in that purchase's category and month instead, and follows the purchase if that changes. It can be more than the purchase cost. Money back from a person sharing a payment is a Pay-back, not a refund.
+_Avoid_: Reimbursement, payout (as a kind of money in), reversal (that's income taken back)
+
 **Forget it**:
 Stop waiting for what someone still owes. What's left stays as your spending.
 _Avoid_: Write off, forgive (fine in the code)

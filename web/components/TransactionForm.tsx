@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { api, qs, type Transaction, type OwedItem } from '../api.ts';
+import { api, qs, type Transaction, type OwedItem, type RefundCandidate } from '../api.ts';
 import { money, parseAmount, penceToInput, monthLabel, addMonths, looksLikeTransfer, shortDate } from '../format.ts';
 import { AccountSelect, CategorySelect, Field, Modal, Segmented, useApp, useConfirm } from './ui.tsx';
 import { Icon } from './Icon.tsx';
@@ -66,10 +66,15 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
   // Money in: whose share of a payment it pays back.
   const [owedList, setOwedList] = useState<OwedItem[]>([]);
   const [payFor, setPayFor] = useState<number | null>(null);
+  // Money in: the purchase it refunds (it then counts against that purchase, in its month).
+  const [refundSearch, setRefundSearch] = useState<string | null>(null);
+  const [refundOptions, setRefundOptions] = useState<RefundCandidate[]>([]);
+  const [refundOf, setRefundOf] = useState<number | null>(null);
 
   const isTransfer = mode === 'transfer' || mode === 'repayment';
   // Someone's pay-back: its kind, category and month follow the payment it pays back.
-  const locked = !!transaction?.paysBack;
+  // A refund for a purchase: the same, following the purchase.
+  const locked = !!transaction?.paysBack || !!transaction?.refundFor;
 
   useEffect(() => {
     if (transaction || picked || isTransfer || parts) return;
@@ -88,7 +93,7 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
   const month = date.slice(0, 7);
 
   const canOwe = mode === 'expense' && !refund;
-  const incoming = !isTransfer && (mode === 'income' ? !refund : refund) && !transaction?.paysBack
+  const incoming = !isTransfer && (mode === 'income' ? !refund : refund) && !locked
     && !(transaction && transaction.postings.length > 1) && !parts;
   useEffect(() => {
     if (!incoming || owedList.length) return;
@@ -96,6 +101,16 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
   }, [incoming]); // eslint-disable-line
   const pence = parseAmount(amount);
   const payable = owedList.filter((o) => o.date <= date && (!pence || o.remaining >= pence) && o.transactionId !== transaction?.id);
+  const refunding = incoming && refundSearch != null && !payFor;
+  useEffect(() => {
+    if (!refunding) return;
+    const t = setTimeout(() => {
+      api.get<{ items: RefundCandidate[] }>(`/api/refund-candidates${qs({ date, amount: pence ?? undefined, search: refundSearch || undefined, excludeId: transaction?.id })}`)
+        .then((r) => setRefundOptions(r.items)).catch(() => { /* optional */ });
+    }, 250);
+    return () => clearTimeout(t);
+  }, [refunding, date, pence, refundSearch]); // eslint-disable-line
+  const refundPick = refunding ? refundOptions.find((o) => o.id === refundOf) ?? null : null;
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -140,6 +155,7 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
       else id = (await api.post<{ id: number }>('/api/transactions', body)).id;
       if (owed || hadOwed) await api.put(`/api/transactions/${id}/owed`, { people: owed ?? [] });
       if (payFor && incoming && payable.some((o) => o.id === payFor)) await api.post(`/api/owed/${payFor}/link`, { transactionId: id });
+      else if (refundPick) await api.post(`/api/transactions/${id}/refund`, { purchaseId: refundPick.id });
       localStorageSet(LAST_ACCOUNT_KEY, String(accountId));
       toast(transaction ? 'Transaction updated' : 'Transaction added');
       refresh();
@@ -156,6 +172,18 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
     try {
       await api.del(`/api/transactions/${transaction.id}/payback`);
       toast('No longer counted as a pay-back');
+      refresh();
+      onClose();
+    } catch (err: any) {
+      setError(err.message);
+    }
+  }
+
+  async function notARefund() {
+    if (!transaction) return;
+    try {
+      await api.del(`/api/transactions/${transaction.id}/refund`);
+      toast('No longer counted as a refund for a purchase');
       refresh();
       onClose();
     } catch (err: any) {
@@ -253,6 +281,28 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
           <p className="hint-box"><Icon name="info" size={16} />
             <span>{transaction.paysBack.name} paying you back for {transaction.paysBack.forDescription} ({shortDate(transaction.paysBack.forDate)}). It takes their share off that payment's category, in that payment's month. <button type="button" className="link-btn" onClick={unlink}>Not a pay-back</button></span>
           </p>
+        )}
+        {transaction?.refundFor && (
+          <p className="hint-box"><Icon name="info" size={16} />
+            <span>A refund for {transaction.refundFor.forDescription} ({shortDate(transaction.refundFor.forDate)}). It counts as money back on that purchase's category, in that purchase's month. <button type="button" className="link-btn" onClick={notARefund}>Not a refund for a purchase</button></span>
+          </p>
+        )}
+        {incoming && !payFor && refundSearch == null && (
+          <button type="button" className="link-btn split-link" onClick={() => setRefundSearch('')}>This refunds a purchase</button>
+        )}
+        {refunding && (
+          <Field label="Refund for" hint={refundPick
+            ? `Counts as money back on ${refundPick.categoryName ?? 'that purchase'} in ${monthLabel(refundPick.period)}, instead of the category above.`
+            : 'Money back for something you bought: it comes off what that cost, in the month you bought it.'}>
+            <div className="refund-pick">
+              <input type="search" placeholder="Search your purchases" value={refundSearch ?? ''} onChange={(e) => setRefundSearch(e.target.value)} aria-label="Search your purchases" />
+              <select value={refundOf ?? ''} onChange={(e) => setRefundOf(e.target.value ? Number(e.target.value) : null)} aria-label="The purchase it refunds">
+                <option value="">Choose the purchase</option>
+                {refundOptions.map((o) => <option key={o.id} value={o.id}>{o.description}, {shortDate(o.date)} ({money(o.amount)})</option>)}
+              </select>
+              <button type="button" className="link-btn" onClick={() => { setRefundSearch(null); setRefundOf(null); }}>Not a refund</button>
+            </div>
+          </Field>
         )}
         {incoming && payable.length > 0 && (
           <Field label="Paid back for" hint={(() => {

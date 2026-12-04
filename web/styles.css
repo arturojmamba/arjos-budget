@@ -1862,6 +1862,9 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 .split-foot { display: flex; align-items: center; gap: 8px; }
 .split-link { align-self: flex-start; font-size: 12.5px; }
 .split-links { display: flex; gap: 16px; }
+.refund-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.refund-pick input { flex: 1 1 160px; min-width: 0; }
+.refund-pick select { flex: 2 1 240px; min-width: 0; }
 
 /* Owed to you (Debts) */
 .owed-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; }

@@ -24,6 +24,8 @@ export interface Transaction {
   owed?: Owed[];
   /** Money in that pays someone's share of a payment back. */
   paysBack?: { owedId: number; name: string; forTransactionId: number; forDescription: string; forDate: string } | null;
+  /** Money in that refunds a purchase: it counts against that purchase, in its category and month. */
+  refundFor?: { forTransactionId: number; forDescription: string; forDate: string } | null;
 }
 export interface Owed {
   id: number; transactionId: number; name: string; amount: number; paid: number; remaining: number; forgiven: boolean;
@@ -154,3 +156,6 @@ export interface T212Status {
   endpoints: T212Endpoint[];
   cash: { amount: number; asOf: string; since: string | null; days: number; nudge: boolean } | null;
 }
+
+/** A purchase money in could refund (GET /api/refund-candidates). */
+export interface RefundCandidate { id: number; date: string; period: string; description: string; amount: number; categoryName: string | null }

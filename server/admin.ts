@@ -221,6 +221,8 @@ export function bulkCategorise(db: DB, transactionIds: number[], categoryId: num
       if (cat && cat.kind !== t.kind) continue;
       // Someone's pay-back keeps the category of the payment it pays back.
       if (db.prepare('SELECT 1 FROM owed_payments WHERE transaction_id = ?').get(id)) continue;
+      // A refund for a purchase keeps the purchase's category.
+      if (db.prepare('SELECT 1 FROM refund_links WHERE transaction_id = ?').get(id)) continue;
       recategorise(db, { transactionId: id }, categoryId);
     }
   });

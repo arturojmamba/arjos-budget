@@ -73,7 +73,7 @@ test('upgrading ticks Groceries, Transport and Education as essential', async ()
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coil-essential-'));
   const file = path.join(dir, 'f.db');
   let db = openDb(file);
-  db.exec('ALTER TABLE categories DROP COLUMN is_essential; PRAGMA user_version = 27');
+  db.exec('DROP TABLE refund_links; ALTER TABLE categories DROP COLUMN is_essential; PRAGMA user_version = 27');
   db.close();
   db = openDb(file);
   const ticked = (db.prepare('SELECT name FROM categories WHERE is_essential = 1 ORDER BY name').all() as { name: string }[]).map((r) => r.name);
