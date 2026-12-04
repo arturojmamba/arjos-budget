@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.25",
+    "date": "2026-12-04",
+    "changes": [
+      "Bills and income: a bill or subscription whose amount varies lists only the payments linked to it in History, so other charges with the same name (another Apple subscription, say) don't show up there",
+      "Reports: Cut back's \"last paid\" for a subscription comes only from payments linked to it"
+    ]
+  },
+  {
     "version": "1.21.24",
     "date": "2026-12-04",
     "changes": [
