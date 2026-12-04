@@ -3,6 +3,15 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.22",
+    "date": "2026-12-04",
+    "changes": [
+      "Transactions: a refund linked to a purchase says so in the list (\"Refund for …\"), as pay-backs do",
+      "Bills: money back for a bill or subscription payment (a refund, or someone paying you back) comes off the bill, not your everyday spending",
+      "A payment in can be a refund or someone paying you back, never both"
+    ]
+  },
+  {
     "version": "1.21.21",
     "date": "2026-12-04",
     "changes": [
