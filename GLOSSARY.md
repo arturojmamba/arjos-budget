@@ -52,6 +52,16 @@ _Avoid_: Late, missed (a payment over a month overdue is taken as missed)
 Payments not paid or skipped from today on, plus overdue ones from the last 31 days. Every screen that forecasts or lists what's due uses it. Income whose date has passed counts as arrived.
 _Avoid_: Upcoming (that's only the ones not yet due), outstanding
 
+## Cards and debts
+
+**Statement** (of a card):
+What a card's lender says you owe when its statement closes, on its statement day (or, if that isn't set, assumed to be 25 days before the due date). It's due on the next due day; a payment up to 3 days late still counts for it.
+_Avoid_: Bill (that's in Bills and income), cycle (fine in the code)
+
+**Interest a month**:
+What a debt's APR comes to each month, compounded the way UK lenders state it: (1 + APR)^(1/12) − 1. A 24.9% APR is 1.87% a month, not 2.08%.
+_Avoid_: APR ÷ 12, monthly rate (ambiguous)
+
 ## Plan
 
 **Plan**:

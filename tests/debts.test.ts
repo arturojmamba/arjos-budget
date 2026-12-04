@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { testDb } from './fixtures.ts';
 import { createTransaction, simpleToPostings } from '../server/ledger.ts';
-import { simulate, minimumDue, monthlyInterest, upsertDebt, createDebt, listDebts, debtPlan, addRepaymentToBills, linkCandidates, linkToDebt, uncountedRepayments, reviewRepayments, debtTimeline, archiveDebt, type SimDebt } from '../server/debts.ts';
+import { simulate, upsertDebt, createDebt, listDebts, debtPlan, addRepaymentToBills, linkCandidates, linkToDebt, uncountedRepayments, reviewRepayments, debtTimeline, archiveDebt, type SimDebt } from '../server/debts.ts';
 import { monthPlan } from '../server/plan.ts';
 import { figures } from '../server/monthfigures.ts';
+import { interestOn, minimumDue } from '../server/cards.ts';
 
 /** A month's income and spending, from the month-figures module. */
 const monthTotals = (db: Parameters<typeof figures>[0], m: string) => { const f = figures(db, m); return { income: f.income, spending: f.spending }; };
@@ -16,11 +17,12 @@ const card = (over: Partial<SimDebt> = {}): SimDebt => ({
 });
 
 test('interest and card minimum payments', () => {
-  assert.equal(monthlyInterest(100000, 2400), 2000, '£1,000 at 24% APR = £20 a month');
+  assert.equal(interestOn(100000, 2400), 1809, '£1,000 at 24% APR is £18.09 a month, compounded (not £20)');
   // Card minimum: greater of £25 or 1% of balance + interest.
-  assert.equal(minimumDue({ min_type: 'card', min_fixed: 0, min_percent: 100, min_floor: 2500, frequency: 'monthly' }, 102000, 2000), 3000);
-  assert.equal(minimumDue({ min_type: 'card', min_fixed: 0, min_percent: 100, min_floor: 2500, frequency: 'monthly' }, 1000, 0), 1000, 'never more than the balance');
-  assert.equal(minimumDue({ min_type: 'fixed', min_fixed: 1000, min_percent: 0, min_floor: 0, frequency: 'weekly' }, 99999, 0), 4333, 'weekly payments as a monthly amount');
+  const card = { minType: 'card', minFixed: 0, minPercent: 100, minFloor: 2500, frequency: 'monthly' } as const;
+  assert.equal(minimumDue(card, 102000, 2000), 3000);
+  assert.equal(minimumDue(card, 1000, 0), 1000, 'never more than the balance');
+  assert.equal(minimumDue({ minType: 'fixed', minFixed: 1000, minPercent: 0, minFloor: 0, frequency: 'weekly' }, 99999, 0), 4333, 'weekly payments as a monthly amount');
 });
 
 test('a fixed loan pays off on schedule with the expected interest', () => {

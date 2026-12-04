@@ -15,6 +15,7 @@ import { addDays, addMonths, daysInMonth, isIsoDate, monthOf, todayIso } from '.
 import { isLiability, createOutsideEntry, updateOutsideEntry, makeTransfer, movePosting } from './ledger.ts';
 import { createAccount, updateAccount } from './admin.ts';
 import { createRecurring, expectedOn, markPayment, occurrences, repaidAs, stillToPay } from './recurring.ts';
+import { interestOn, minimumDue, rateOn, type MinimumRule, type Rates } from './cards.ts';
 import { listAccounts } from './queries.ts';
 
 export const DEBT_TYPES = ['credit_card', 'pay_in_3', 'personal_loan', 'student_loan', 'bnpl', 'car_finance', 'overdraft', 'personal', 'other'] as const;
@@ -547,31 +548,14 @@ export function statements(db: DB, accountId: number, day: number, today = today
 // ---------------------------------------------------------------------------
 // Maths
 
-function rateOn(d: Pick<DebtRow, 'apr' | 'promo_apr' | 'promo_end'>, date: string): number {
-  return d.promo_apr != null && d.promo_end && date < d.promo_end ? d.promo_apr : d.apr;
-}
-
-export function monthlyInterest(balance: number, aprBp: number): number {
-  return balance > 0 ? Math.round((balance * aprBp) / 10000 / 12) : 0;
-}
-
-const PER_MONTH: Record<string, number> = { weekly: 52 / 12, fortnightly: 26 / 12, four_weekly: 13 / 12, monthly: 1 };
-
-/**
- * Minimum due on a balance (after this month's interest was added).
- * Cards: the greater of the floor or a % of the balance plus interest.
- */
-export function minimumDue(d: Pick<DebtRow, 'min_type' | 'min_fixed' | 'min_percent' | 'min_floor' | 'frequency'>, balance: number, interest: number): number {
-  if (balance <= 0) return 0;
-  let due = d.min_type === 'card'
-    ? Math.max(d.min_floor, Math.round(((balance - interest) * d.min_percent) / 10000) + interest)
-    : Math.round(d.min_fixed * PER_MONTH[d.frequency]);
-  return Math.min(due, balance);
+/** A debt's rates and minimum rule, for the card module. */
+function terms(d: DebtRow): Rates & MinimumRule {
+  return { apr: d.apr, promoApr: d.promo_apr, promoEnd: d.promo_end, minType: d.min_type, minFixed: d.min_fixed, minPercent: d.min_percent, minFloor: d.min_floor, frequency: d.frequency };
 }
 
 function currentMinimum(d: DebtRow, owed: number, today: string): number {
-  const interest = monthlyInterest(owed, rateOn(d, today));
-  return minimumDue(d, owed + interest, interest);
+  const interest = interestOn(owed, rateOn(terms(d), today));
+  return minimumDue(terms(d), owed + interest, interest);
 }
 
 function owedNow(db: DB, accountId: number): number {
@@ -612,11 +596,10 @@ export function simulate(debts: SimDebt[], budget: number, strategy: Strategy, s
     let spent = 0;
     for (const d of state) {
       if (d.bal <= 0) continue;
-      const rate = d.promoApr != null && d.promoEnd && date < d.promoEnd ? d.promoApr : d.apr;
-      const interest = monthlyInterest(d.bal, rate);
+      const interest = interestOn(d.bal, rateOn(d, date));
       d.bal += interest;
       totalInterest += interest;
-      const due = minimumDue({ min_type: d.minType, min_fixed: d.minFixed, min_percent: d.minPercent, min_floor: d.minFloor, frequency: d.frequency }, d.bal, interest);
+      const due = minimumDue(d, d.bal, interest);
       d.bal -= due;
       spent += due;
     }
@@ -696,8 +679,8 @@ export function listDebts(db: DB, today = todayIso()) {
 
     let view = null;
     if (d) {
-      const rate = rateOn(d, today);
-      const interestNext = monthlyInterest(owed, rate);
+      const rate = rateOn(terms(d), today);
+      const interestNext = interestOn(owed, rate);
       const schedule = d.debt_type === 'pay_in_3' ? payInSchedule(d, owed) : null;
       const nextInstalment = schedule?.find((s) => !s.paid) ?? null;
       // Cards with a statement date: what's due is the last statement's balance less what you've paid since it closed.
@@ -706,8 +689,8 @@ export function listDebts(db: DB, today = todayIso()) {
       const statementDue = lastStatement ? Math.max(0, lastStatement.closing - stmts![0].payments) : null;
       const minimum = schedule ? nextInstalment?.outstanding ?? 0
         : d.pays_in_full ? statementDue ?? owed
-        : statementDue != null ? Math.min(statementDue, minimumDue(d, lastStatement!.closing + interestNext, interestNext))
-        : minimumDue(d, owed + interestNext, interestNext);
+        : statementDue != null ? Math.min(statementDue, minimumDue(terms(d), lastStatement!.closing + interestNext, interestNext))
+        : minimumDue(terms(d), owed + interestNext, interestNext);
       const plannable = !schedule && (d.min_type === 'card' || d.min_fixed > 0);
       const sim = d.pays_in_full || !plannable ? null : simulate([toSim(a.id, a.name, owed, d)], 0, 'minimum', startMonth);
       let nextDue: string | null = null;
@@ -796,9 +779,8 @@ export function debtPlan(db: DB, budget: number | null, today = todayIso()) {
   const minimum = simulate(sims, 0, 'minimum', startMonth);
   // First month's minimums: the least you can put in.
   const minFirst = sims.reduce((s, d) => {
-    const rate = d.promoApr != null && d.promoEnd && `${startMonth}-15` < d.promoEnd ? d.promoApr : d.apr;
-    const i = monthlyInterest(d.balance, rate);
-    return s + minimumDue({ min_type: d.minType, min_fixed: d.minFixed, min_percent: d.minPercent, min_floor: d.minFloor, frequency: d.frequency }, d.balance + i, i);
+    const i = interestOn(d.balance, rateOn(d, `${startMonth}-15`));
+    return s + minimumDue(d, d.balance + i, i);
   }, 0);
   const saved = Number(getSetting(db, 'debt_budget', '0'));
   const monthly = budget ?? (saved > 0 ? saved : minFirst);

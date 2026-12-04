@@ -31,7 +31,8 @@ import { listAccounts } from './queries.ts';
 import { listGoals } from './goals.ts';
 import { plan } from './plan.ts';
 import { isYourPay, yourPay } from './paycycle.ts';
-import { instalmentAmounts, minimumDue } from './debts.ts';
+import { instalmentAmounts } from './debts.ts';
+import { interestOn, interestRate, minimumDue, rateOn } from './cards.ts';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -184,10 +185,6 @@ export function prevOnDay(before: string, day: number): string {
 
 const PER_YEAR: Record<Frequency, number> = { weekly: 52, fortnightly: 26, monthly: 12 };
 
-/** An APR (basis points) as a rate per payment: (1 + APR)^(1/n) − 1. */
-export function periodicRate(aprBp: number, perYear: number): number {
-  return aprBp > 0 ? Math.pow(1 + aprBp / 10000, 1 / perYear) - 1 : 0;
-}
 
 // ---------------------------------------------------------------------------
 // Payment options
@@ -237,7 +234,7 @@ export function instalmentSchedule(o: {
   const fee = o.paymentFee ?? 0;
   const balloon = Math.min(o.balloon ?? 0, o.financed);
   const dates = paymentDates(o.first, n, o.frequency);
-  const i = periodicRate(o.apr, PER_YEAR[o.frequency]);
+  const i = interestRate(o.apr, PER_YEAR[o.frequency]);
   const rows: ScheduleRow[] = [];
   if (i === 0) {
     // Interest-free: equal parts, the first absorbs odd pennies (as Klarna and PayPal do).
@@ -271,7 +268,6 @@ export function instalmentSchedule(o: {
 // Credit cards ---------------------------------------------------------------
 
 interface Bucket { owed: number; apr: number; promoApr: number | null; promoEnd: string | null }
-const bucketRate = (b: Bucket, date: string) => (b.promoApr != null && b.promoEnd && date < b.promoEnd ? b.promoApr : b.apr);
 
 /** The card's payment due dates over the horizon: its due day, or your repayment's dates, or monthly from today. */
 export function cardDueDates(c: CardInfo, from: string, end: string): { dates: string[]; assumed: boolean } {
@@ -292,7 +288,7 @@ function basePayment(c: CardInfo, date: string, balance: number, interest: numbe
   const rep = c.repayments.find((r) => r.date === date);
   if (rep) return Math.min(balance, rep.amount);
   if (c.paysInFull) return balance;
-  return minimumDue({ min_type: c.minType, min_fixed: c.minFixed, min_percent: c.minPercent, min_floor: c.minFloor, frequency: 'monthly' }, balance, interest);
+  return minimumDue({ ...c, frequency: 'monthly' }, balance, interest);
 }
 
 /**
@@ -312,12 +308,12 @@ export function runCard(c: CardInfo, dates: string[], purchase: { amount: number
   const accrue = (bs: Bucket[], date: string) => {
     if (!carried.get(bs)) return 0;
     let n = 0;
-    for (const b of bs) { const i = Math.round(b.owed * periodicRate(bucketRate(b, date), 12)); b.owed += i; n += i; }
+    for (const b of bs) { const i = interestOn(b.owed, rateOn(b, date)); b.owed += i; n += i; }
     return n;
   };
   const pay = (bs: Bucket[], amount: number, date: string) => {
     let left = amount;
-    for (const b of [...bs].sort((x, y) => bucketRate(y, date) - bucketRate(x, date))) {
+    for (const b of [...bs].sort((x, y) => rateOn(y, date) - rateOn(x, date))) {
       const p = Math.min(left, b.owed); b.owed -= p; left -= p;
     }
   };
@@ -364,7 +360,7 @@ export function cardBaseline(c: CardInfo, today: string, end: string, charges: M
     const close = c.statementDay ? prevOnDay(date, c.statementDay) : addDays(date, -25);
     const statement = c.owed + interest + (close > today ? chargedBy(close) : 0) - paid;
     if (statement <= 0) continue;
-    const i = carried ? Math.round(statement * periodicRate(bucketRate(b, date), 12)) : 0;
+    const i = carried ? interestOn(statement, rateOn(b, date)) : 0;
     interest += i;
     const p = Math.min(statement + i, basePayment(c, date, statement + i, i));
     paid += p;
@@ -539,13 +535,13 @@ function runMinimum(c: CardInfo, dates: string[], purchase: { amount: number; da
   const carried = new Map<Bucket[], boolean>([[without, carriesBalance(c)], [withP, carriesBalance(c)]]);
   const step = (bs: Bucket[], date: string) => {
     let i = 0;
-    if (carried.get(bs)) for (const b of bs) { const x = Math.round(b.owed * periodicRate(bucketRate(b, date), 12)); b.owed += x; i += x; }
+    if (carried.get(bs)) for (const b of bs) { const x = interestOn(b.owed, rateOn(b, date)); b.owed += x; i += x; }
     const bal = total(bs);
     const rep = c.repayments.find((r) => r.date === date)?.amount ?? 0;
-    const min = minimumDue({ min_type: c.minType, min_fixed: c.minFixed, min_percent: c.minPercent, min_floor: c.minFloor, frequency: 'monthly' }, bal, i);
+    const min = minimumDue({ ...c, frequency: 'monthly' }, bal, i);
     const payment = Math.min(bal, Math.max(rep, min));
     let left = payment;
-    for (const b of [...bs].sort((x, y) => bucketRate(y, date) - bucketRate(x, date))) { const q = Math.min(left, b.owed); b.owed -= q; left -= q; }
+    for (const b of [...bs].sort((x, y) => rateOn(y, date) - rateOn(x, date))) { const q = Math.min(left, b.owed); b.owed -= q; left -= q; }
     carried.set(bs, total(bs) > 0);
     return { payment, interest: i };
   };

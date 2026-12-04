@@ -1,13 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { testDb } from './fixtures.ts';
+import { interestRate as periodicRate } from '../server/cards.ts';
 import { createRecurring, setPayment as tickOff } from '../server/recurring.ts';
 import { createGoal } from '../server/goals.ts';
 import { createAccount } from '../server/admin.ts';
 import { createTransaction, simpleToPostings } from '../server/ledger.ts';
 import { saveDebt } from '../server/debts.ts';
 import {
-  addMonthsToDate, buildOption, cardBaseline, instalmentSchedule, loadContext, paymentDates, periodicRate, pool, simulate,
+  addMonthsToDate, buildOption, cardBaseline, instalmentSchedule, loadContext, paymentDates, pool, simulate,
   type CardInfo, type Context,
 } from '../server/afford.ts';
 
