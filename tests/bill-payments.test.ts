@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { testDb } from './fixtures.ts';
 import { createOutsideEntry, createTransaction, deleteTransaction, mergeIntoTransfer, simpleToPostings } from '../server/ledger.ts';
-import { createRecurring, setPayment, repairOutsideInterest } from '../server/recurring.ts';
+import { autoMatch, createRecurring, setPayment, repairOutsideInterest } from '../server/recurring.ts';
 import { recordOutsideRepayment, updateOutsideRepayment } from '../server/debts.ts';
 import { createPlan, confirmPurchase } from '../server/purchases.ts';
 import { listAccounts } from '../server/queries.ts';
@@ -106,4 +106,17 @@ test('the repair after updating adds the interest older cash repayments missed, 
   assert.equal(owed(), 100000 - schedule.slice(0, 4).reduce((n, r) => n + r.principal, 0), 'the debt is down by what repaid it');
   assert.equal(repairOutsideInterest(db), 0, 'runs once');
   assert.equal(interestEntries(), 4);
+});
+
+test('a payment entered ahead of its date is matched as its due date comes round', () => {
+  const db = testDb();
+  const current = (db.prepare("SELECT id FROM accounts WHERE name = 'Northbank Current'").get() as { id: number }).id;
+  const rent = createRecurring(db, { name: 'Rent', type: 'bill', amount: 95000, frequency: 'monthly', startDate: '2027-03-01', accountId: current });
+  // Entered on 20 February, dated 1 March.
+  createTransaction(db, simpleToPostings({ kind: 'expense', date: '2027-03-01', description: 'Rent', accountId: current, amount: 95000 } as any), { matchBills: false });
+  const paid = () => !!db.prepare("SELECT 1 FROM recurring_payments WHERE recurring_id = ? AND due_date = '2027-03-01' AND status = 'paid'").get(rent);
+  autoMatch(db, undefined, '2027-02-20');
+  assert.equal(paid(), false, 'too far ahead to match yet');
+  autoMatch(db, undefined, '2027-02-25');
+  assert.equal(paid(), true, 'matched once the due date is near');
 });

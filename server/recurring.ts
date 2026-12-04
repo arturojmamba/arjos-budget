@@ -289,8 +289,7 @@ export function unlinkedBillSpending(db: DB, month: string): number {
  * whenever bills are viewed. Also keeps the expected amount in line with
  * what you actually paid most recently, so price rises are picked up.
  */
-export function autoMatch(db: DB, onlyId?: number) {
-  const today = todayIso();
+export function autoMatch(db: DB, onlyId?: number, today = todayIso()) {
   const items = (onlyId
     ? db.prepare('SELECT * FROM recurring WHERE id = ? AND active = 1').all(onlyId)
     : db.prepare('SELECT * FROM recurring WHERE active = 1').all()) as unknown as RecurringRow[];

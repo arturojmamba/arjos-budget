@@ -14,6 +14,7 @@ import { syncTrading212Full } from './t212.ts';
 import { autoMatch, repairOutsideInterest } from './recurring.ts';
 import { backupAndCopy } from './backupcopy.ts';
 import { repairRepaymentDates } from './debts.ts';
+import { todayIso } from './dates.ts';
 
 export interface StartOptions {
   dbFile: string;
@@ -88,7 +89,17 @@ export async function startServer(o: StartOptions): Promise<Running> {
     timers.push(setInterval(() => { try { dailyBackup(); } catch { /* next time */ } }, 6 * 60 * 60 * 1000));
     try { const n = repairRepaymentDates(db); if (n) log(`Moved ${n} debt repayment${n === 1 ? '' : 's'} in Bills and income to the debt's payment date`); } catch (e: any) { log(`Repayment dates: ${e.message}`); }
     try { const n = repairOutsideInterest(db); if (n) log(`Split out the interest on ${n} repayment${n === 1 ? '' : 's'} paid outside your accounts`); } catch (e: any) { log(`Repayment interest: ${e.message}`); }
-    try { autoMatch(db); } catch (e: any) { log(`Bill matching failed: ${e.message}`); }
+    // Bill matching runs after every change to transactions. It also looks a few days ahead of today, so a
+    // payment entered ahead of its date is matched as that date comes round: at start, and when the day changes.
+    let matchedOn = '';
+    const matchBills = () => {
+      const day = todayIso();
+      if (day === matchedOn) return;
+      matchedOn = day;
+      try { autoMatch(db); } catch (e: any) { log(`Bill matching failed: ${e.message}`); }
+    };
+    matchBills();
+    timers.push(setInterval(matchBills, 60 * 60 * 1000));
     timers.push(setTimeout(syncAll, 1500));
     timers.push(setInterval(syncAll, 6 * 60 * 60 * 1000));
     for (const t of timers) t.unref();

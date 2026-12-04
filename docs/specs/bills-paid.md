@@ -1,6 +1,6 @@
 # Bills owns whether a payment is paid, and what's still to pay
 
-Status: agreed, 2026-12-04. Steps 1–3 done.
+Status: agreed and done, 2026-12-04.
 
 ## Why
 
@@ -36,7 +36,7 @@ Other paths skip some of them:
 - **Overdue is 3 days after the due date, on every screen.**
 - **Still to pay** = everything not paid or skipped from today on, plus overdue payments from the last 31 days. Older unpaid ones are taken as missed. Income whose date has passed counts as arrived. Bills, Can I afford it?, the health notice, Plan and the Debts timeline all ask the Bills module, and use the expected amount, price changes included.
 - **Repayments already paid outside your accounts get their missing interest on upgrade.** This is a one-off repair at start, dated when each was paid, like `repairRepaymentDates`.
-- **Bill matching doesn't run on a read.** It runs after the ledger writes (as now), at start, and once a day, so a payment imported early is still matched when its due date comes round.
+- **Bill matching doesn't run on a read.** It runs after the ledger writes (as now), at start, and when the day changes, so a payment entered ahead of its date is matched as its due date comes round. (An imported payment is always matched when it's imported: matching looks 5 days ahead of today, and a payment can only match a due date up to 5 days after it.)
 - **Left as they are, as different questions:**
   - Debts' list of repayments a payment could tick off (62 days back);
   - Plan looking 10 days into the previous month for pay that counts towards this one.
@@ -53,6 +53,6 @@ Other paths skip some of them:
 3. **One "still to pay".** The Bills module answers it with the 3-day overdue rule and the 31-day window, and one "is this a bill payment?" condition replaces the 7 copies. Bills, Can I afford it?, the health notice and the Debts timeline use it, and `expectedAmountOn` goes. Tests: a bill 10 days overdue counts as still to pay on Bills, Afford and the timeline alike, and a price change shows in the timeline.
 
    (Done: `stillToPay`, `paidAPayment` and `expectedOn` in `recurring.ts`; `tests/still-to-pay.test.ts`. `occurrences` now takes the day it's asked about, so Plan, Debts and the health notice work out overdue from that day, not the computer's clock. Can I afford it?'s test world now ticks off November's rent and phone, which its balance already had.)
-4. **Matching off the read path.** `GET /api/recurring` no longer matches. Matching runs at start and once a day. Test: a payment imported a week early is matched once its due date is near.
+4. **Matching off the read path.** `GET /api/recurring` no longer matches. Matching runs at start and when the day changes. Test: a payment entered ahead of its date is matched once its due date is near. (Done: `autoMatch` takes the day it's run for; the check runs hourly in `start.ts` and matches when the date has changed.)
 
 Each step is its own commit, with its own tests.

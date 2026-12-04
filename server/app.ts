@@ -27,7 +27,7 @@ import { previewImport, commitImport, undoImport, listImports, listSkipped, rest
 import { PRESETS } from './importers/presets.ts';
 import { monthOf, todayIso, addDays, daysInMonth } from './dates.ts';
 import {
-  createRecurring, updateRecurring, reviewRecurring, deleteRecurring, listRecurring, occurrences, setPayment, suggestRecurring, dismissSuggestion, autoMatch, FREQUENCIES, STILL_TO_PAY_DAYS,
+  createRecurring, updateRecurring, reviewRecurring, deleteRecurring, listRecurring, occurrences, setPayment, suggestRecurring, dismissSuggestion, FREQUENCIES, STILL_TO_PAY_DAYS,
 } from './recurring.ts';
 import { listBudgets, createBudget, updateBudget, deleteBudget, reorderBudgets, suggestBudgets, budgetCategoryIds, budgetAccount, budgetGuide, updateGuide } from './budgets.ts';
 import { listDebts, debtPlan, saveDebtPlan, saveDebt, createDebt, deleteDebtDetails, linkCandidates, linkToDebt, reviewRepayments, debtTimeline, archiveDebt, addRepaymentToBills, DEBT_TYPES, allLateArrivals, recordOutsideRepayment, updateOutsideRepayment } from './debts.ts';
@@ -322,7 +322,7 @@ route('POST', '/api/import/commit', ({ db, body }) => {
 });
 
 // ---------- Bills, subscriptions, savings and income ----------
-route('GET', '/api/recurring', ({ db }) => { autoMatch(db); return listRecurring(db); });
+route('GET', '/api/recurring', ({ db }) => listRecurring(db));
 route('POST', '/api/recurring', ({ db, body }) => ({ id: createRecurring(db, body) }));
 route('PUT', '/api/recurring/:id', ({ db, params, body }) => { updateRecurring(db, id(params), body); return { ok: true }; });
 route('PUT', '/api/recurring/:id/review', ({ db, params, body }) => { reviewRecurring(db, id(params), body ?? {}); return { ok: true }; });
