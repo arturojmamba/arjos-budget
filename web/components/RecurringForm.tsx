@@ -253,17 +253,18 @@ function History({ item }: { item: Recurring }) {
           ))}
         </div>
       )}
-      {item.history.length === 0 ? <p className="muted">No payments matched yet. They're linked automatically when the transaction appears.</p> : (
+      {item.history.length === 0 ? <p className="muted">{item.isDebt ? 'No repayments yet. They show here once they’re on the debt’s account.' : 'No payments matched yet. They\'re linked automatically when the transaction appears.'}</p> : (
+        <>{item.isDebt && <p className="muted small">Every repayment to {item.transferAccountName}, as Accounts lists it.</p>}
         <ul className="history-list">
           {item.history.map((h) => (
-            <li key={h.dueDate}>
-              <span className="nowrap">{shortDate(h.dueDate)}</span>
-              <span className="grow muted small">{h.status === 'skipped' ? 'Skipped' : h.description ?? 'Marked as paid'}{h.paidDate && h.paidDate !== h.dueDate ? ` · paid ${shortDate(h.paidDate)}` : ''}</span>
+            <li key={h.dueDate ?? `t${h.transactionId}`}>
+              <span className="nowrap">{shortDate(h.dueDate ?? h.paidDate!)}</span>
+              <span className="grow muted small">{h.status === 'skipped' ? 'Skipped' : h.description ?? 'Marked as paid'}{h.dueDate != null && h.paidDate && h.paidDate !== h.dueDate ? ` · paid ${shortDate(h.paidDate)}` : ''}</span>
               {(() => { const x = item.extras.find((e) => e.date === (h.paidDate ?? h.dueDate)); return x ? <Badge tone="good">+{money(x.extra)} above usual</Badge> : null; })()}
               {h.status === 'paid' ? <><Badge tone="good">{item.type === 'income' ? 'Received' : 'Paid'}</Badge><span className="money strong-sm">{h.amount != null ? money(h.amount) : '—'}</span></> : <Badge>Skipped</Badge>}
             </li>
           ))}
-        </ul>
+        </ul></>
       )}
     </div>
   );

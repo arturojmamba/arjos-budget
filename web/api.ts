@@ -113,7 +113,8 @@ export interface Recurring {
   transferAccountId: number | null; transferAccountName: string | null; isDebt: boolean; categoryId: number | null; categoryName: string | null;
   categoryColour: string | null; categoryIcon: string | null; matchPattern: string | null; notes: string | null; active: boolean;
   monthly: number; next: { dueDate: string; status: OccurrenceStatus; expected: number } | null;
-  history: { dueDate: string; status: 'paid' | 'skipped'; amount: number | null; paidDate: string | null; transactionId: number | null; description: string | null }[];
+  /** dueDate is null for a debt repayment that isn't linked to a due date. */
+  history: { dueDate: string | null; status: 'paid' | 'skipped'; amount: number | null; paidDate: string | null; transactionId: number | null; description: string | null }[];
   priceChanges: { date: string; from: number; to: number }[]; lastChange: { date: string; from: number; to: number } | null;
   oneOff: boolean; extras: { date: string; expected: number; amount: number; extra: number }[]; extrasThisYear: number;
   shares: RecurringShare[]; sharedBack: number; yourShare: number; monthlyNet: number; shareCycles: ShareCycle[];

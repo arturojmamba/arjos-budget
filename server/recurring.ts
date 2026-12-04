@@ -647,6 +647,49 @@ export function contractsEnding(db: DB, today = todayIso()) {
     .map((r) => ({ id: r.id, name: r.name, amount: r.amount, frequency: r.frequency, contractEnd: r.contract_end, days: daysBetween(today, r.contract_end) }));
 }
 
+/** Most payments a bill's history lists. */
+const HISTORY_LIMIT = 24;
+
+export interface HistoryEntry {
+  /** The due date it paid, or null for a debt repayment that isn't linked to one. */
+  dueDate: string | null;
+  status: 'paid' | 'skipped';
+  amount: number | null;
+  paidDate: string | null;
+  transactionId: number | null;
+  description: string | null;
+}
+
+/** A bill's history: the due dates bill matching linked, or you marked paid or skipped. */
+function paymentHistory(db: DB, recurringId: number): HistoryEntry[] {
+  return (db.prepare(
+    `SELECT rp.due_date, rp.status, rp.amount, rp.paid_date, rp.transaction_id, t.description
+     FROM recurring_payments rp LEFT JOIN transactions t ON t.id = rp.transaction_id
+     WHERE rp.recurring_id = ? ORDER BY rp.due_date DESC LIMIT ${HISTORY_LIMIT}`,
+  ).all(recurringId) as any[]).map((h) => ({ dueDate: h.due_date, status: h.status, amount: h.amount, paidDate: h.paid_date, transactionId: h.transaction_id, description: h.description }));
+}
+
+/**
+ * A debt repayment's history: every repayment on the debt's account, the same ones Accounts lists,
+ * whether or not bill matching linked it to a due date (one made before the item was added, after it
+ * was archived, or for a different amount still shows). Repayments linked to another item's due date
+ * belong to that item. Due dates marked paid by hand or skipped show too.
+ */
+function repaymentHistory(db: DB, recurringId: number, debtAccountId: number): HistoryEntry[] {
+  const linked = paymentHistory(db, recurringId);
+  const own = new Set(linked.map((h) => h.transactionId).filter((id) => id != null));
+  const repayments = db.prepare(
+    `SELECT t.id, t.date, t.description, p.amount FROM postings p JOIN transactions t ON t.id = p.transaction_id
+     WHERE p.account_id = ? AND t.kind = 'transfer' AND p.amount > 0
+       AND NOT EXISTS (SELECT 1 FROM recurring_payments rp WHERE rp.transaction_id = t.id AND rp.recurring_id <> ?)
+     ORDER BY t.date DESC, t.id DESC LIMIT ${HISTORY_LIMIT}`,
+  ).all(debtAccountId, recurringId) as { id: number; date: string; description: string; amount: number }[];
+  const unlinked: HistoryEntry[] = repayments.filter((t) => !own.has(t.id))
+    .map((t) => ({ dueDate: null, status: 'paid', amount: t.amount, paidDate: t.date, transactionId: t.id, description: t.description }));
+  const on = (h: HistoryEntry) => h.paidDate ?? h.dueDate!;
+  return [...linked, ...unlinked].sort((a, b) => on(b).localeCompare(on(a))).slice(0, HISTORY_LIMIT);
+}
+
 export function listRecurring(db: DB) {
   const today = todayIso();
   const rows = db.prepare(
@@ -660,10 +703,8 @@ export function listRecurring(db: DB) {
   return rows.map((r) => {
     const upcoming = r.active ? allOcc.filter((o) => o.recurringId === r.id) : [];
     const next = upcoming.find((o) => o.status !== 'paid' && o.status !== 'skipped') ?? null;
-    const history = db.prepare(
-      `SELECT rp.*, t.description FROM recurring_payments rp LEFT JOIN transactions t ON t.id = rp.transaction_id
-       WHERE rp.recurring_id = ? ORDER BY rp.due_date DESC LIMIT 24`,
-    ).all(r.id) as any[];
+    const isDebt = r.type === 'saving' && !!r.transfer_account_type && isLiability(r.transfer_account_type);
+    const history = isDebt ? repaymentHistory(db, r.id, r.transfer_account_id) : paymentHistory(db, r.id);
     const changes = priceChanges(db, r);
     const oneOff = isOneOff(r);
     const extras = incomeExtras(db, r);
@@ -688,7 +729,7 @@ export function listRecurring(db: DB) {
       accountName: r.account_name,
       transferAccountId: r.transfer_account_id,
       transferAccountName: r.transfer_account_name,
-      isDebt: r.type === 'saving' && !!r.transfer_account_type && isLiability(r.transfer_account_type),
+      isDebt,
       categoryId: r.category_id,
       categoryName: r.category_name,
       categoryColour: r.category_colour,
@@ -706,7 +747,7 @@ export function listRecurring(db: DB) {
       extras: extras.slice(0, 12),
       extrasThisYear: extras.filter((e) => e.date.slice(0, 4) === today.slice(0, 4)).reduce((s, e) => s + e.extra, 0),
       next: next ? { dueDate: next.dueDate, status: next.status, expected: next.expected } : null,
-      history: history.map((h) => ({ dueDate: h.due_date, status: h.status, amount: h.amount, paidDate: h.paid_date, transactionId: h.transaction_id, description: h.description })),
+      history,
       priceChanges: changes,
       lastChange: changes.length ? changes[changes.length - 1] : null,
     };
