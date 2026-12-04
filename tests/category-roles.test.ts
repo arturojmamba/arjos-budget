@@ -7,6 +7,9 @@ import { yearReview } from '../server/reports.ts';
 import { cutBack } from '../server/insights.ts';
 import { suggestRecurring } from '../server/recurring.ts';
 import { addDays, todayIso } from '../server/dates.ts';
+import { createCategory, updateCategory } from '../server/admin.ts';
+import { essentialsPerMonth } from '../server/goals.ts';
+import { budgetGuide } from '../server/budgets.ts';
 
 /** Categories the app relies on are found by role, not name (docs/specs/category-roles.md). */
 
@@ -44,4 +47,37 @@ test('savings interest: the Interest category and those under it, renamed or not
   tx('income', '2026-06-30', 'INTEREST', 'Harbour Savings', 2000, easy);
   tx('income', '2026-06-15', 'KLARNA REFUND', 'Northbank Current', 9000, refund);
   assert.equal(savingsInterest(db, '2026-07-01').earned, 5000);
+});
+
+test('Essentials are marked: renamed Groceries is still essential, and ticking Childcare adds it', () => {
+  const { db, tx } = world();
+  const groceries = (db.prepare("SELECT id FROM categories WHERE name = 'Groceries' AND kind = 'expense'").get() as { id: number }).id;
+  db.prepare("UPDATE categories SET name = 'Food shop' WHERE id = ?").run(groceries);
+  const childcare = createCategory(db, { name: 'Childcare', kind: 'expense' });
+  tx('expense', '2026-10-10', 'TESCO', 'Northbank Current', 30000, groceries);
+  tx('expense', '2026-10-12', 'NURSERY', 'Northbank Current', 60000, childcare);
+  const today = '2026-11-20';
+  // The emergency fund's essentials and 50/30/20's needs: only the food shop until Childcare is ticked.
+  assert.equal(essentialsPerMonth(db, today), 30000);
+  assert.deepEqual([budgetGuide(db, '2026-10', today).actual.needs, budgetGuide(db, '2026-10', today).actual.wants], [30000, 60000]);
+  assert.equal(budgetGuide(db, '2026-10', today).categories.find((c: any) => c.categoryId === groceries)!.group, 'needs');
+  updateCategory(db, childcare, { isEssential: true });
+  assert.equal(essentialsPerMonth(db, today), 90000);
+  assert.deepEqual([budgetGuide(db, '2026-10', today).actual.needs, budgetGuide(db, '2026-10', today).actual.wants], [90000, 0]);
+  assert.equal(budgetGuide(db, '2026-10', today).categories.find((c: any) => c.categoryId === childcare)!.group, 'needs');
+});
+
+test('upgrading ticks Groceries, Transport and Education as essential', async () => {
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const { openDb } = await import('../server/db.ts');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coil-essential-'));
+  const file = path.join(dir, 'f.db');
+  let db = openDb(file);
+  db.exec('ALTER TABLE categories DROP COLUMN is_essential; PRAGMA user_version = 27');
+  db.close();
+  db = openDb(file);
+  const ticked = (db.prepare('SELECT name FROM categories WHERE is_essential = 1 ORDER BY name').all() as { name: string }[]).map((r) => r.name);
+  assert.deepEqual(ticked, ['Education', 'Groceries', 'Transport']);
+  db.close();
+  fs.rmSync(dir, { recursive: true, force: true });
 });

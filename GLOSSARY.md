@@ -93,7 +93,7 @@ The spending categories Budgets covers: everything except fixed categories and I
 _Avoid_: Everyday spending (that's wider)
 
 **Essentials**:
-What you'd still pay in a lean month: fixed categories plus Groceries, Transport and Education. The emergency fund is sized on them, and they're the "needs" in Budgets' 50/30/20 split.
+What you'd still pay in a lean month: fixed categories plus those marked Essential in Categories (Groceries, Transport and Education to start with). The emergency fund is sized on them, and they're the "needs" in Budgets' 50/30/20 split.
 _Avoid_: Everyday spending
 
 **Free to spend**:

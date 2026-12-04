@@ -117,6 +117,8 @@ export interface CategoryInput {
   colour?: string;
   icon?: string | null;
   isFixed?: boolean;
+  /** Essentials (see GLOSSARY.md): top-level spending categories only. */
+  isEssential?: boolean;
   rollForward?: boolean;
   archived?: boolean;
 }
@@ -136,10 +138,10 @@ export function createCategory(db: DB, input: CategoryInput): number {
   try {
     const res = db
       .prepare(
-        `INSERT INTO categories(name, kind, parent_id, colour, icon, is_fixed, roll_forward, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT IFNULL(MAX(sort_order), -1) + 1 FROM categories WHERE kind = ? AND IFNULL(parent_id, 0) = ?))`,
+        `INSERT INTO categories(name, kind, parent_id, colour, icon, is_fixed, is_essential, roll_forward, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT IFNULL(MAX(sort_order), -1) + 1 FROM categories WHERE kind = ? AND IFNULL(parent_id, 0) = ?))`,
       )
-      .run(name, input.kind, input.parentId ?? null, colour, iconValue(input.icon), input.isFixed ? 1 : 0, input.rollForward ? 1 : 0, input.kind, input.parentId ?? 0);
+      .run(name, input.kind, input.parentId ?? null, colour, iconValue(input.icon), input.isFixed ? 1 : 0, input.isEssential ? 1 : 0, input.rollForward ? 1 : 0, input.kind, input.parentId ?? 0);
     return Number(res.lastInsertRowid);
   } catch (e: any) {
     if (String(e.message).includes('UNIQUE')) throw new ValidationError('A category with that name already exists');
@@ -153,11 +155,12 @@ export function updateCategory(db: DB, id: number, input: Partial<CategoryInput>
   const colour = input.colour ?? cat.colour;
   if (!HEX.test(colour)) throw new ValidationError('Colour must be a hex value');
   try {
-    db.prepare('UPDATE categories SET name = ?, colour = ?, icon = ?, is_fixed = ?, roll_forward = ?, archived = ? WHERE id = ?').run(
+    db.prepare('UPDATE categories SET name = ?, colour = ?, icon = ?, is_fixed = ?, is_essential = ?, roll_forward = ?, archived = ? WHERE id = ?').run(
       input.name !== undefined ? str(input.name, 'Name', 60) : cat.name,
       colour,
       input.icon !== undefined ? iconValue(input.icon) : cat.icon,
       input.isFixed !== undefined ? (input.isFixed ? 1 : 0) : cat.is_fixed,
+      input.isEssential !== undefined ? (input.isEssential ? 1 : 0) : cat.is_essential,
       input.rollForward !== undefined ? (input.rollForward ? 1 : 0) : cat.roll_forward,
       input.archived !== undefined ? (input.archived ? 1 : 0) : cat.archived,
       id,

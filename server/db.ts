@@ -614,6 +614,13 @@ export const MIGRATIONS: string[] = [
   WHERE id = (SELECT id FROM categories WHERE name = 'Interest' AND kind = 'income' AND parent_id IS NULL ORDER BY id LIMIT 1)
     AND NOT EXISTS (SELECT 1 FROM categories WHERE role = 'savings_interest');
   `,
+  // v28: Essentials are marked, not named: Groceries, Transport and Education start ticked (fixed categories
+  // are always essential). See GLOSSARY.md.
+  `
+  ALTER TABLE categories ADD COLUMN is_essential INTEGER NOT NULL DEFAULT 0;
+  UPDATE categories SET is_essential = 1
+  WHERE kind = 'expense' AND parent_id IS NULL AND name IN ('Groceries', 'Transport', 'Education');
+  `,
 ];
 
 export function openDb(file: string): DB {

@@ -472,7 +472,7 @@ export function budgetGuide(db: DB, month: string, today = todayIso()) {
   const pay = takeHome(db, today);
   const custom = readJsonSetting<Record<string, number | null>>(db, 'budget_guide', {});
   const split = readJsonSetting(db, 'budget_split', DEFAULT_SPLIT);
-  const cats = db.prepare("SELECT id, name, colour, icon, is_fixed, role FROM categories WHERE kind = 'expense' AND parent_id IS NULL AND archived = 0 ORDER BY sort_order, name").all() as { id: number; name: string; colour: string; icon: string | null; is_fixed: number; role: string | null }[];
+  const cats = db.prepare("SELECT id, name, colour, icon, is_fixed, is_essential, role FROM categories WHERE kind = 'expense' AND parent_id IS NULL AND archived = 0 ORDER BY sort_order, name").all() as { id: number; name: string; colour: string; icon: string | null; is_fixed: number; is_essential: number; role: string | null }[];
   const budgets = db.prepare(
     `SELECT b.id, b.name, b.percent, bc.category_id FROM budgets b JOIN budget_categories bc ON bc.budget_id = b.id WHERE b.archived = 0`,
   ).all() as { id: number; name: string; percent: number | null; category_id: number }[];
@@ -496,7 +496,7 @@ export function budgetGuide(db: DB, month: string, today = todayIso()) {
   // 50/30/20 for the month: needs = Essentials; wants = everything else;
   // savings = money moved into savings, pots and investments.
   let needs = 0, wants = 0;
-  for (const c of spendingByCategory(db, month)) (isEssential({ is_fixed: c.isFixed, name: c.categoryId == null ? null : c.name }) ? (needs += c.amount) : (wants += c.amount));
+  for (const c of spendingByCategory(db, month)) (isEssential({ is_fixed: c.isFixed, is_essential: c.isEssential }) ? (needs += c.amount) : (wants += c.amount));
   // Saved, as everywhere else: new money into savings, less any taken back out.
   const saved = Math.max(0, figures(db, month).saved);
 

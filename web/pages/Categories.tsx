@@ -73,7 +73,7 @@ export function Categories() {
                 <span className="drag-handle" aria-hidden="true"><Icon name="grip" size={16} strokeWidth={3} /></span>
                 <Bubble colour={p.colour} icon={p.icon} size={32} />
                 <span className="grow">
-                  {p.name} {p.isFixed && <span className="tag">Fixed</span>} {p.rollForward && <span className="tag">Counts next month if paid late</span>}
+                  {p.name} {p.isFixed && <span className="tag">Fixed</span>} {p.isEssential && !p.isFixed && <span className="tag">Essential</span>} {p.rollForward && <span className="tag">Counts next month if paid late</span>}
                   {p.archived && <Badge>Archived</Badge>}
                   {p.kind === 'expense' && looksLikeTransfer(p.name) && <span title="Payments in this category count as spending. Card repayments and moves between your own accounts should be transfers instead."><Badge tone="warn">Counts as spending</Badge></span>}
                 </span>
@@ -136,6 +136,7 @@ function CategoryForm({ cat, kind: kindIn, parentId, onClose }: { cat: Category 
   const [colour, setColour] = useState(cat?.colour ?? parent?.colour ?? COLOURS[0]);
   const [icon, setIcon] = useState<string | null>(cat?.icon ?? (parent ? null : 'package'));
   const [isFixed, setFixed] = useState(cat?.isFixed ?? false);
+  const [isEssential, setEssential] = useState(cat?.isEssential ?? false);
   const [rollForward, setRollForward] = useState(cat?.rollForward ?? false);
   const [reassign, setReassign] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -144,7 +145,7 @@ function CategoryForm({ cat, kind: kindIn, parentId, onClose }: { cat: Category 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     try {
-      const body = { name, kind, parentId: cat ? undefined : parentId ?? null, colour, icon, isFixed, rollForward };
+      const body = { name, kind, parentId: cat ? undefined : parentId ?? null, colour, icon, isFixed, isEssential, rollForward };
       if (cat) await api.put(`/api/categories/${cat.id}`, body);
       else await api.post('/api/categories', body);
       toast(cat ? 'Category updated' : 'Category created');
@@ -212,6 +213,10 @@ function CategoryForm({ cat, kind: kindIn, parentId, onClose }: { cat: Category 
           {kind === 'expense' && !parent && (
             <label className="check"><input type="checkbox" checked={isFixed} onChange={(e) => setFixed(e.target.checked)} />
               <span>Fixed cost (rent, bills, subscriptions). Shown separately from day-to-day spending.</span></label>
+          )}
+          {kind === 'expense' && !parent && !isFixed && (
+            <label className="check"><input type="checkbox" checked={isEssential} onChange={(e) => setEssential(e.target.checked)} />
+              <span>Essential: you'd still pay it in a lean month (like groceries). Your emergency fund is sized on essentials, and they're the needs in Budgets' 50/30/20.</span></label>
           )}
           {kind === 'income' && !parent && (
             <label className="check"><input type="checkbox" checked={rollForward} onChange={(e) => setRollForward(e.target.checked)} />

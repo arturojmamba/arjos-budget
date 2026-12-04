@@ -7,7 +7,7 @@ export interface Account {
 }
 export interface Category {
   id: number; name: string; kind: 'expense' | 'income'; parentId: number | null; colour: string; icon: string | null;
-  isFixed: boolean; rollForward: boolean; archived: boolean; sortOrder: number; transactionCount: number;
+  isFixed: boolean; isEssential: boolean; rollForward: boolean; archived: boolean; sortOrder: number; transactionCount: number;
   /** A category the app relies on: Interest & Fees, Bonuses, Subscriptions or the Interest income category. */
   role: 'interest' | 'bonus' | 'subscriptions' | 'savings_interest' | null;
 }

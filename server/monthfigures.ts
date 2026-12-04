@@ -122,12 +122,12 @@ export const BUDGETED_SQL = `(IFNULL(top.is_fixed, 0) = 0 AND NOT ${IS_INTEREST_
 export const isBudgeted = (c: { is_fixed: number | boolean | null; role: string | null }) => !c.is_fixed && c.role !== 'interest';
 
 /**
- * Essentials: what you'd still pay in a lean month: fixed categories plus groceries, transport and
- * education. The emergency fund is sized on them, and they're the "needs" of a 50/30/20 split.
+ * Essentials: what you'd still pay in a lean month: fixed categories plus those marked Essential in Categories
+ * (Groceries, Transport and Education to start with). The emergency fund is sized on them, and they're the
+ * "needs" of a 50/30/20 split.
  */
-const ESSENTIAL_NAMES = ['Groceries', 'Transport', 'Education'];
-export const ESSENTIALS_SQL = `(top.is_fixed = 1 OR top.name IN (${ESSENTIAL_NAMES.map((n) => `'${n}'`).join(', ')}))`;
-export const isEssential = (c: { is_fixed: number | boolean | null; name: string | null }) => !!c.is_fixed || (c.name != null && ESSENTIAL_NAMES.includes(c.name));
+export const ESSENTIALS_SQL = '(top.is_fixed = 1 OR top.is_essential = 1)';
+export const isEssential = (c: { is_fixed: number | boolean | null; is_essential: number | boolean | null }) => !!c.is_fixed || !!c.is_essential;
 
 // ---------------------------------------------------------------------------
 // Breakdowns: the same spending, split by category, month, week or day. They add up to `figures`.
@@ -139,6 +139,8 @@ export interface CategorySpend {
   colour: string;
   icon: string | null;
   isFixed: boolean;
+  /** Marked Essential in Categories (fixed categories are essential whether marked or not). */
+  isEssential: boolean;
   role: string | null;
   amount: number;
   /** How many transactions. */
@@ -150,11 +152,11 @@ const byTopCategory = (db: DB, span: Span, kind: 'expense' | 'income'): Category
   const sign = kind === 'expense' ? '-' : '';
   return (db.prepare(
     `SELECT top.id AS id, IFNULL(top.name, 'Uncategorised') AS name, IFNULL(top.colour, '#94a3b8') AS colour, top.icon AS icon,
-            IFNULL(top.is_fixed, 0) AS fixed, top.role AS role, SUM(${sign}p.amount) AS amount, COUNT(DISTINCT t.id) AS n
+            IFNULL(top.is_fixed, 0) AS fixed, IFNULL(top.is_essential, 0) AS essential, top.role AS role, SUM(${sign}p.amount) AS amount, COUNT(DISTINCT t.id) AS n
      FROM postings p JOIN transactions t ON t.id = p.transaction_id ${TOP_JOIN}
      WHERE t.kind = '${kind}' AND ${w.sql} GROUP BY top.id ORDER BY amount DESC`,
   ).all(...w.params) as any[]).map((x) => ({
-    categoryId: x.id, name: x.name, colour: x.colour, icon: x.icon, isFixed: !!x.fixed, role: x.role, amount: x.amount, count: x.n,
+    categoryId: x.id, name: x.name, colour: x.colour, icon: x.icon, isFixed: !!x.fixed, isEssential: !!x.essential, role: x.role, amount: x.amount, count: x.n,
   }));
 };
 

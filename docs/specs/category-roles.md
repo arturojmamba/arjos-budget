@@ -1,6 +1,6 @@
 # Categories the app relies on are found by role or mark, not name
 
-Status: agreed, 2026-12-04. Step 1 done.
+Status: done, 2026-12-04.
 
 ## Why
 
@@ -45,5 +45,6 @@ Left as they are, on purpose:
    - Essentials (`ESSENTIALS_SQL`, `isEssential`) use the mark.
    - GLOSSARY's Essentials entry says so.
    - Test: renamed Groceries is still essential; ticking Childcare adds it to the emergency fund's essentials and 50/30/20's needs.
+   - (Done: `is_essential` on categories, the tick and tag in Categories (hidden for fixed categories, which are always essential), and tests in `tests/category-roles.test.ts`. Tests that rewind the database to an older version also drop the new column. On the demo data the emergency fund's essentials, 50/30/20, goals and spare savings were unchanged.)
 
 Each step is its own commit, with its own tests.
