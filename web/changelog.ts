@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.23",
+    "date": "2026-12-04",
+    "changes": [
+      "Transactions: money in has one \"Money back for\" choice, for someone paying you back their share or a refund for a purchase, with a search across both. It opens by itself when someone owes you enough to cover it"
+    ]
+  },
+  {
     "version": "1.21.22",
     "date": "2026-12-04",
     "changes": [
