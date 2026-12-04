@@ -75,6 +75,18 @@ test('a bill lists its earlier payments by name and amount, not other spending',
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM recurring_payments WHERE recurring_id = ?').get(rid) as { n: number }).n, 1, 'nothing new is linked');
 });
 
+test('an item whose amount varies lists only its linked payments: the name alone could be another charge', () => {
+  const { db, northbank, item } = setup();
+  const cat = (db.prepare("SELECT id FROM categories WHERE name = 'Subscriptions'").get() as { id: number }).id;
+  const spend = (date: string, amount: number) => createTransaction(db, simpleToPostings({ kind: 'expense', date, description: 'APPLE.COM/BILL', accountId: northbank, categoryId: cat, amount }));
+  spend('2026-08-07', 499); // before it was added, but which subscription? Not listed
+  const rid = createRecurring(db, { name: 'Apple', type: 'subscription', amount: 899, variable: true, frequency: 'monthly', startDate: '2026-09-07', accountId: northbank, categoryId: cat, matchPattern: 'APPLE.COM/BILL' } as any);
+  spend('2026-09-07', 899);
+  spend('2026-09-18', 349); // another Apple subscription, billed the same way
+  autoMatch(db, rid, '2026-09-25');
+  assert.deepEqual(item(rid).history.map((x) => [x.paidDate, x.dueDate]), [['2026-09-07', '2026-09-07']]);
+});
+
 test('an income lists every matching payment into its account, not only the paydays it was linked to', () => {
   const { db, northbank, item } = setup();
   const pay = (db.prepare("SELECT id FROM categories WHERE name = 'Salary'").get() as { id: number } | undefined)?.id ?? null;

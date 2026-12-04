@@ -274,7 +274,8 @@ function History({ item }: { item: Recurring }) {
 function historyRule(item: Recurring): string {
   if (item.isDebt) return `Every repayment to ${item.transferAccountName}, as Accounts lists it.`;
   if (item.type === 'saving' && !item.matchPattern) return `Every transfer from ${item.accountName} to ${item.transferAccountName}.`;
-  return `Every payment ${item.type === 'income' ? 'into' : 'from'} ${item.accountName} that matches “${item.matchPattern || item.name}”${item.variable ? '' : item.type === 'income' ? ' and is at least half its usual amount' : ' at about its usual amount'}, including ones from before you added it.`;
+  if (item.variable) return 'Only payments linked to it show here: its amount varies, so its name alone could match other charges.';
+  return `Every payment ${item.type === 'income' ? 'into' : 'from'} ${item.accountName} that matches “${item.matchPattern || item.name}”${item.type === 'income' ? ' and is at least half its usual amount' : ' at about its usual amount'}, including ones from before you added it.`;
 }
 
 /** Who paid you back, per due date. */

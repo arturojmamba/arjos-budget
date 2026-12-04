@@ -681,7 +681,9 @@ export interface HistoryEntry {
  * An item's history: the due dates linked to it or marked paid or skipped by hand, plus every payment
  * matching's rule says is its own, at any date (paid before you added it, or after you archived it), newest
  * first. A debt lists every repayment into it, from any account and of any amount, as Accounts does.
- * Payments linked to another item belong to that item. Showing them changes nothing else.
+ * An item whose amount varies lists only its linked payments: with no amount to check, its name can't tell
+ * its payments from others of the same name (several Apple subscriptions, say). Payments linked to another
+ * item belong to that item. Showing them changes nothing else.
  */
 function history(db: DB, r: RecurringRow, isDebt: boolean): HistoryEntry[] {
   const linked = (db.prepare(
@@ -690,7 +692,8 @@ function history(db: DB, r: RecurringRow, isDebt: boolean): HistoryEntry[] {
      WHERE rp.recurring_id = ? ORDER BY rp.due_date DESC`,
   ).all(r.id) as any[]).map((h): HistoryEntry => ({ dueDate: h.due_date, status: h.status, amount: h.amount, paidDate: h.paid_date, transactionId: h.transaction_id, description: h.description }));
   const own = new Set(linked.map((h) => h.transactionId));
-  const unlinked = candidates(db, r, { anyAccount: isDebt }).filter((c) => !own.has(c.id) && isItsPayment(r, c) && (isDebt || fitsAmount(r, c, expectedOn(db, r, c.date))))
+  const unlinked = (r.variable && !isDebt ? [] : candidates(db, r, { anyAccount: isDebt }))
+    .filter((c) => !own.has(c.id) && isItsPayment(r, c) && (isDebt || fitsAmount(r, c, expectedOn(db, r, c.date))))
     .map((c): HistoryEntry => ({ dueDate: null, status: 'paid', amount: c.amount, paidDate: c.date, transactionId: c.id, description: c.description }));
   const on = (h: HistoryEntry) => h.paidDate ?? h.dueDate!;
   return [...linked, ...unlinked].sort((a, b) => on(b).localeCompare(on(a)) || (b.transactionId ?? 0) - (a.transactionId ?? 0)).slice(0, HISTORY_LIMIT);

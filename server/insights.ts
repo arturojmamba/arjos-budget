@@ -210,7 +210,8 @@ export function cutBack(db: DB, today = todayIso()) {
   // Subscriptions: what they cost a year, your share if shared, and whether one has gone quiet.
   const recurring = listRecurring(db);
   const subs = recurring.filter((r: any) => r.type === 'subscription' && r.active).map((r: any) => {
-    const paid = (r.history ?? []).filter((h: any) => h.status === 'paid');
+    // Only payments linked to a due date: History also lists name matches that may be another charge.
+    const paid = (r.history ?? []).filter((h: any) => h.status === 'paid' && h.dueDate != null);
     const last = paid.length ? paid[0].paidDate ?? paid[0].dueDate : null;
     return {
       id: r.id, name: r.name, monthly: r.monthlyNet ?? r.monthly, yearly: Math.round((r.monthlyNet ?? r.monthly) * 12),
