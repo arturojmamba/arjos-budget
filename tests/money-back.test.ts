@@ -90,9 +90,44 @@ test('upgrading moves pay-backs and refunds into one table, unchanged', () => {
     { id: 7, transaction_id: back, for_transaction_id: meal, owed_id: owed, amount: 2000, was_kind: 'income', was_category_id: null, was_period: '2026-11' },
     { id: rows[1].id, transaction_id: refund, for_transaction_id: shoes, owed_id: null, amount: 1500, was_kind: 'income', was_category_id: null, was_period: '2026-10' },
   ]);
-  assert.equal(getTransaction(db, back)!.paysBack?.name, 'Sam');
-  assert.equal(getTransaction(db, refund)!.refundFor?.forTransactionId, shoes);
+  assert.equal(getTransaction(db, back)!.moneyBack?.name, 'Sam');
+  assert.equal(getTransaction(db, refund)!.moneyBack?.forTransactionId, shoes);
   assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name IN ('owed_payments', 'refund_links')").get(), undefined, 'the old tables are gone');
   db.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('one endpoint links either kind of money back, and one unlinks it', async () => {
+  const { startServer } = await import('../server/start.ts');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coil-moneyback-api-'));
+  const file = path.join(dir, 'f.db');
+  let db = openDb(file);
+  const acc = (db.prepare('SELECT id FROM accounts ORDER BY id LIMIT 1').get() as { id: number }).id;
+  const cat = (db.prepare("SELECT id FROM categories WHERE name = 'Shopping'").get() as { id: number }).id;
+  const spend = (description: string, amount: number) => createTransaction(db, simpleToPostings({ kind: 'expense', date: '2026-10-01', description, accountId: acc, categoryId: cat, amount }));
+  const moneyIn = (description: string, amount: number) => createTransaction(db, simpleToPostings({ kind: 'income', date: '2026-10-10', description, accountId: acc, categoryId: null, amount }));
+  const dinner = spend('DINNER', 6000);
+  setOwed(db, dinner, [{ name: 'Sam', amount: 2000 }]);
+  const sam = getTransaction(db, dinner)!.owed[0].id;
+  const shoes = spend('SHOES', 2000);
+  const fromSam = moneyIn('FROM SAM', 2000);
+  const refund = moneyIn('SHOE REFUND', 2000);
+  db.close();
+
+  const app = await startServer({ dbFile: file, backupDir: path.join(dir, 'backups'), port: 0, quiet: true });
+  const call = (method: string, id: number, body?: object) =>
+    fetch(`${app.url}/api/transactions/${id}/money-back`, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  assert.equal((await call('POST', fromSam, { owedId: sam })).status, 200);
+  assert.equal((await call('POST', refund, { purchaseId: shoes })).status, 200);
+  db = openDb(file);
+  assert.deepEqual({ ...getTransaction(db, fromSam)!.moneyBack }, { forTransactionId: dinner, forDescription: 'DINNER', forDate: '2026-10-01', owedId: sam, name: 'Sam' });
+  assert.deepEqual({ ...getTransaction(db, refund)!.moneyBack }, { forTransactionId: shoes, forDescription: 'SHOES', forDate: '2026-10-01', owedId: null, name: null });
+  assert.equal((await call('DELETE', fromSam)).status, 200);
+  assert.equal((await call('DELETE', refund)).status, 200);
+  assert.equal(getTransaction(db, fromSam)!.moneyBack, null);
+  assert.equal(getTransaction(db, refund)!.moneyBack, null);
+  assert.equal((await call('DELETE', refund)).status, 400, "it isn't money back any more");
+  db.close();
+  await app.close();
   fs.rmSync(dir, { recursive: true, force: true });
 });

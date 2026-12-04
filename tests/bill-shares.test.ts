@@ -52,7 +52,7 @@ test('bill shares: unmatching the cycle releases pay-backs; a part payment owes 
   setPayment(db, bill, { dueDate: due, status: 'unpaid' });
   assert.deepEqual(owed(p), []);
   assert.equal(getTransaction(db, back)!.kind, 'income');
-  assert.equal(getTransaction(db, back)!.paysBack, null);
+  assert.equal(getTransaction(db, back)!.moneyBack, null);
   setPayment(db, bill, { dueDate: due, status: 'paid', transactionId: p });
   assert.equal(owed(p).length, 2, 'linked by hand: owed again');
   deleteTransaction(db, p);
@@ -86,10 +86,10 @@ test('bill shares: money in before the bill is paid waits, then pays back that c
   // Sam pays a few days early; Priya pays into another account than the one set for her.
   const other = (db.prepare("SELECT id FROM accounts WHERE name != 'Northbank Current' AND type = 'current' LIMIT 1").get() as { id: number } | undefined)?.id;
   const early = createTransaction(db, simpleToPostings({ kind: 'income', date: addDays(due, -4), description: 'SAM FOR STREAMLY', accountId: acc, amount: 600, categoryId: null }));
-  assert.equal(getTransaction(db, early)!.paysBack, null, 'nothing owed yet');
+  assert.equal(getTransaction(db, early)!.moneyBack, null, 'nothing owed yet');
   const p = pay();
   const back = getTransaction(db, early)!;
-  assert.equal(back.paysBack?.name, 'Sam');
+  assert.equal(back.moneyBack?.name, 'Sam');
   assert.equal(back.kind, 'expense');
   assert.equal(back.period, getTransaction(db, p)!.period);
   assert.equal(back.postings[0].categoryId, cat('Entertainment'));
@@ -131,7 +131,7 @@ test('bill shares: money filed into the bill\'s category the old way is plain mo
   const old = createTransaction(db, simpleToPostings({ kind: 'expense', refund: true, date: addDays(due, 1), description: 'SAM', accountId: acc, amount: 600, categoryId: cat('Entertainment') }));
   const arrived = getTransaction(db, old)!.period;
   pay();
-  assert.equal(getTransaction(db, old)!.paysBack?.name, 'Sam');
+  assert.equal(getTransaction(db, old)!.moneyBack?.name, 'Sam');
   unlinkPayback(db, old);
   const t = getTransaction(db, old)!;
   assert.equal(t.kind, 'income');

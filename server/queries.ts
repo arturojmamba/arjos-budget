@@ -177,10 +177,8 @@ export interface TransactionView {
   paidOutside: 'cash' | 'in_kind' | 'other' | null;
   /** People who owe you part of this payment. */
   owed: OwedView[];
-  /** Money in that pays someone's share of a payment back. */
-  paysBack: { owedId: number; name: string; forTransactionId: number; forDescription: string; forDate: string } | null;
-  /** Money in that refunds a purchase: it counts against that purchase, in its category and month. */
-  refundFor: { forTransactionId: number; forDescription: string; forDate: string } | null;
+  /** Money in filed against an earlier payment: someone's share paid back (owedId, name) or a refund for a purchase. */
+  moneyBack: MoneyBackFor | null;
   postings: {
     id: number;
     accountId: number;
@@ -326,7 +324,7 @@ function hydrate(db: DB, txns: any[]): TransactionView[] {
     date: t.date,
     period: t.period,
     owed: owed.get(t.id) ?? [],
-    ...moneyBackFields(back.get(t.id)),
+    moneyBack: back.get(t.id) ?? null,
     description: t.description,
     merchant: t.merchant,
     kind: t.kind,
@@ -483,11 +481,4 @@ export function monthsWithData(db: DB): string[] {
   const months = new Set(rows.map((r) => r.period));
   months.add(monthOf(todayIso()));
   return [...months].sort().reverse();
-}
-
-/** Money back as the web sees it: a pay-back says whose share, a refund just what it's for. */
-function moneyBackFields(b: MoneyBackFor | undefined): Pick<TransactionView, 'paysBack' | 'refundFor'> {
-  if (!b) return { paysBack: null, refundFor: null };
-  const forWhat = { forTransactionId: b.forTransactionId, forDescription: b.forDescription, forDate: b.forDate };
-  return b.owedId != null ? { paysBack: { owedId: b.owedId, name: b.name!, ...forWhat }, refundFor: null } : { paysBack: null, refundFor: forWhat };
 }

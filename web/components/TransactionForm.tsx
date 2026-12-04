@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { api, qs, type Transaction, type OwedItem, type RefundCandidate } from '../api.ts';
-import { money, parseAmount, penceToInput, monthLabel, addMonths, looksLikeTransfer, shortDate } from '../format.ts';
+import { api, qs, type Transaction } from '../api.ts';
+import { money, parseAmount, penceToInput, monthLabel, addMonths, looksLikeTransfer } from '../format.ts';
 import { AccountSelect, CategorySelect, Field, Modal, Segmented, useApp, useConfirm } from './ui.tsx';
 import { Icon } from './Icon.tsx';
 import { OutsideRepaymentForm } from './OutsideRepayment.tsx';
+import { MoneyBackLinked, MoneyBackPicker, type MoneyBackChoice } from './MoneyBack.tsx';
 
 type Mode = 'expense' | 'income' | 'transfer' | 'repayment';
 
@@ -63,18 +64,12 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
   // Split with people: who owes you part of it. Your spending only drops when they pay you back.
   const [people, setPeople] = useState<Person[] | null>(() =>
     transaction?.owed?.some((o) => !o.fromBill) ? transaction.owed.filter((o) => !o.fromBill).map((o) => ({ id: o.id, name: o.name, amount: penceToInput(o.amount), paid: o.paid })) : null);
-  // Money in: whose share of a payment it pays back.
-  const [owedList, setOwedList] = useState<OwedItem[]>([]);
-  const [payFor, setPayFor] = useState<number | null>(null);
-  // Money in: the purchase it refunds (it then counts against that purchase, in its month).
-  const [refundSearch, setRefundSearch] = useState<string | null>(null);
-  const [refundOptions, setRefundOptions] = useState<RefundCandidate[]>([]);
-  const [refundOf, setRefundOf] = useState<number | null>(null);
+  // Money in: what it's money back for (someone's share, or a purchase).
+  const [back, setBack] = useState<MoneyBackChoice | null>(null);
 
   const isTransfer = mode === 'transfer' || mode === 'repayment';
-  // Someone's pay-back: its kind, category and month follow the payment it pays back.
-  // A refund for a purchase: the same, following the purchase.
-  const locked = !!transaction?.paysBack || !!transaction?.refundFor;
+  // Money back: its kind, category and month follow the payment it's for.
+  const locked = !!transaction?.moneyBack;
 
   useEffect(() => {
     if (transaction || picked || isTransfer || parts) return;
@@ -95,22 +90,7 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
   const canOwe = mode === 'expense' && !refund;
   const incoming = !isTransfer && (mode === 'income' ? !refund : refund) && !locked
     && !(transaction && transaction.postings.length > 1) && !parts;
-  useEffect(() => {
-    if (!incoming || owedList.length) return;
-    api.get<{ items: OwedItem[] }>('/api/owed').then((r) => setOwedList(r.items)).catch(() => { /* optional */ });
-  }, [incoming]); // eslint-disable-line
   const pence = parseAmount(amount);
-  const payable = owedList.filter((o) => o.date <= date && (!pence || o.remaining >= pence) && o.transactionId !== transaction?.id);
-  const refunding = incoming && refundSearch != null && !payFor;
-  useEffect(() => {
-    if (!refunding) return;
-    const t = setTimeout(() => {
-      api.get<{ items: RefundCandidate[] }>(`/api/refund-candidates${qs({ date, amount: pence ?? undefined, search: refundSearch || undefined, excludeId: transaction?.id })}`)
-        .then((r) => setRefundOptions(r.items)).catch(() => { /* optional */ });
-    }, 250);
-    return () => clearTimeout(t);
-  }, [refunding, date, pence, refundSearch]); // eslint-disable-line
-  const refundPick = refunding ? refundOptions.find((o) => o.id === refundOf) ?? null : null;
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -154,8 +134,7 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
       if (transaction) await api.put(`/api/transactions/${transaction.id}`, body);
       else id = (await api.post<{ id: number }>('/api/transactions', body)).id;
       if (owed || hadOwed) await api.put(`/api/transactions/${id}/owed`, { people: owed ?? [] });
-      if (payFor && incoming && payable.some((o) => o.id === payFor)) await api.post(`/api/owed/${payFor}/link`, { transactionId: id });
-      else if (refundPick) await api.post(`/api/transactions/${id}/refund`, { purchaseId: refundPick.id });
+      if (incoming && back) await api.post(`/api/transactions/${id}/money-back`, back);
       localStorageSet(LAST_ACCOUNT_KEY, String(accountId));
       toast(transaction ? 'Transaction updated' : 'Transaction added');
       refresh();
@@ -170,20 +149,8 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
   async function unlink() {
     if (!transaction) return;
     try {
-      await api.del(`/api/transactions/${transaction.id}/payback`);
-      toast('No longer counted as a pay-back');
-      refresh();
-      onClose();
-    } catch (err: any) {
-      setError(err.message);
-    }
-  }
-
-  async function notARefund() {
-    if (!transaction) return;
-    try {
-      await api.del(`/api/transactions/${transaction.id}/refund`);
-      toast('No longer counted as a refund for a purchase');
+      await api.del(`/api/transactions/${transaction.id}/money-back`);
+      toast(transaction.moneyBack?.name != null ? 'No longer counted as a pay-back' : 'No longer counted as a refund for a purchase');
       refresh();
       onClose();
     } catch (err: any) {
@@ -277,46 +244,8 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
         {canOwe && people && (
           <PeopleParts people={people} setPeople={setPeople} total={pence} onRemove={() => { setPeople(null); setError(null); }} />
         )}
-        {transaction?.paysBack && (
-          <p className="hint-box"><Icon name="info" size={16} />
-            <span>{transaction.paysBack.name} paying you back for {transaction.paysBack.forDescription} ({shortDate(transaction.paysBack.forDate)}). It takes their share off that payment's category, in that payment's month. <button type="button" className="link-btn" onClick={unlink}>Not a pay-back</button></span>
-          </p>
-        )}
-        {transaction?.refundFor && (
-          <p className="hint-box"><Icon name="info" size={16} />
-            <span>A refund for {transaction.refundFor.forDescription} ({shortDate(transaction.refundFor.forDate)}). It counts as money back on that purchase's category, in that purchase's month. <button type="button" className="link-btn" onClick={notARefund}>Not a refund for a purchase</button></span>
-          </p>
-        )}
-        {incoming && !payFor && refundSearch == null && (
-          <button type="button" className="link-btn split-link" onClick={() => setRefundSearch('')}>This refunds a purchase</button>
-        )}
-        {refunding && (
-          <Field label="Refund for" hint={refundPick
-            ? `Counts as money back on ${refundPick.categoryName ?? 'that purchase'} in ${monthLabel(refundPick.period)}, instead of the category above.`
-            : 'Money back for something you bought: it comes off what that cost, in the month you bought it.'}>
-            <div className="refund-pick">
-              <input type="search" placeholder="Search your purchases" value={refundSearch ?? ''} onChange={(e) => setRefundSearch(e.target.value)} aria-label="Search your purchases" />
-              <select value={refundOf ?? ''} onChange={(e) => setRefundOf(e.target.value ? Number(e.target.value) : null)} aria-label="The purchase it refunds">
-                <option value="">Choose the purchase</option>
-                {refundOptions.map((o) => <option key={o.id} value={o.id}>{o.description}, {shortDate(o.date)} ({money(o.amount)})</option>)}
-              </select>
-              <button type="button" className="link-btn" onClick={() => { setRefundSearch(null); setRefundOf(null); }}>Not a refund</button>
-            </div>
-          </Field>
-        )}
-        {incoming && payable.length > 0 && (
-          <Field label="Paid back for" hint={(() => {
-            const o = payable.find((x) => x.id === payFor);
-            return o ? `Counts as money back on ${o.categoryName ?? 'that payment'} in ${monthLabel(o.date.slice(0, 7))}, instead of the category above.` : 'Someone paying you back their share: it comes off what you spent on it, in that month.';
-          })()}>
-            <select value={payFor ?? ''} onChange={(e) => setPayFor(e.target.value ? Number(e.target.value) : null)}>
-              <option value="">Nothing: plain money in</option>
-              {payable.map((o) => (
-                <option key={o.id} value={o.id}>{o.name}: {o.description}, {shortDate(o.date)} ({money(o.remaining)} owed)</option>
-              ))}
-            </select>
-          </Field>
-        )}
+        {transaction?.moneyBack && <MoneyBackLinked back={transaction.moneyBack} onUnlink={unlink} />}
+        {incoming && <MoneyBackPicker date={date} amount={pence} excludeId={transaction?.id} onChange={setBack} />}
         {mode === 'expense' && !parts && categoryId != null && looksLikeTransfer(categories.find((c) => c.id === categoryId)?.name ?? '') && (
           <p className="hint-box hint-warn"><Icon name="alert" size={16} />
             <span>This would count as <strong>spending</strong>. If it's paying off a card or loan, use <button type="button" className="link-btn" onClick={() => { setMode('repayment'); setCategoryId(null); }}>Debt repayment</button>. If it's money to another of your own accounts, use <button type="button" className="link-btn" onClick={() => { setMode('transfer'); setCategoryId(null); }}>Transfer</button>. Paying a friend back? Add what you owe them under Debts, then record it as a debt repayment.</span></p>

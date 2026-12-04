@@ -29,7 +29,7 @@ test('owed: spending drops only when money arrives, in the month of the payment'
   assert.equal(eating('2026-11'), 0);
   const t = getTransaction(db, meal)!;
   assert.deepEqual(t.owed.map((o) => [o.name, o.paid, o.remaining]), [['Sam', 2000, 0], ['Priya', 0, 2000]]);
-  assert.equal(getTransaction(db, back)!.paysBack?.name, 'Sam');
+  assert.equal(getTransaction(db, back)!.moneyBack?.name, 'Sam');
   assert.deepEqual(outstandingOwed(db).map((o) => [o.name, o.remaining]), [['Priya', 2000]]);
 });
 
@@ -67,7 +67,7 @@ test('owed: editing the payment moves its pay-backs; deleting it releases them',
   assert.equal(getTransaction(db, back)!.postings[0].categoryId, cat('Groceries'));
   deleteTransaction(db, meal);
   assert.equal(getTransaction(db, back)!.kind, 'income');
-  assert.equal(getTransaction(db, back)!.paysBack, null);
+  assert.equal(getTransaction(db, back)!.moneyBack, null);
 });
 
 test('owed: guesses and candidates by name, amount and date', () => {
@@ -93,5 +93,5 @@ test('owed: pay-backs follow a bulk recategorise and a deleted category, and bul
   assert.equal(getTransaction(db, back)!.postings[0].categoryId, cat('Groceries'), 'followed the payment');
   deleteCategory(db, cat('Groceries'), cat('Shopping'));
   assert.equal(getTransaction(db, back)!.postings[0].categoryId, cat('Shopping'));
-  assert.equal(getTransaction(db, back)!.paysBack?.name, 'Sam', 'still linked');
+  assert.equal(getTransaction(db, back)!.moneyBack?.name, 'Sam', 'still linked');
 });

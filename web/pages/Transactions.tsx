@@ -308,8 +308,10 @@ export function savingDirection(t: Transaction): 'in' | 'out' | null {
 
 /** Who owes you part of a payment, or what a payment in is money back for. */
 function owedLine(t: Transaction): React.ReactNode {
-  if (t.paysBack) return <span title={`For ${t.paysBack.forDescription}, ${shortDate(t.paysBack.forDate)}`}>Paid back by {t.paysBack.name}</span>;
-  if (t.refundFor) return <span title={`Counts in the purchase's category and month (${shortDate(t.refundFor.forDate)})`}>Refund for {t.refundFor.forDescription}</span>;
+  const b = t.moneyBack;
+  if (b) return b.name != null
+    ? <span title={`For ${b.forDescription}, ${shortDate(b.forDate)}`}>Paid back by {b.name}</span>
+    : <span title={`Counts in the purchase's category and month (${shortDate(b.forDate)})`}>Refund for {b.forDescription}</span>;
   const owed = (t.owed ?? []).filter((o) => o.paid > 0 || !o.forgiven);
   if (!owed.length) return null;
   const say = (o: NonNullable<Transaction['owed']>[number]) =>

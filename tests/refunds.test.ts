@@ -29,7 +29,7 @@ test('an insurance payout two months later counts against the car, in July', () 
   assert.deepEqual({ ...filed(payout) }, { kind: 'expense', period: '2026-07', categoryId: cat('Shopping'), amount: 887100 });
   assert.equal(month('2026-07').spending, before.jul.spending - 887100, 'July: the car less the payout, £371 under nothing');
   assert.equal(month('2026-09').income, before.sep.income - 887100, 'September no longer has it as income');
-  assert.deepEqual(getTransaction(db, payout)!.refundFor, { forTransactionId: car, forDescription: 'UB CARS LTD', forDate: '2026-07-08' });
+  assert.deepEqual(getTransaction(db, payout)!.moneyBack, { forTransactionId: car, forDescription: 'UB CARS LTD', forDate: '2026-07-08', owedId: null, name: null });
 });
 
 test('unlinking puts it back exactly as it was', () => {
@@ -38,7 +38,7 @@ test('unlinking puts it back exactly as it was', () => {
   linkRefund(db, payout, car);
   unlinkRefund(db, payout);
   assert.deepEqual({ ...filed(payout) }, was);
-  assert.equal(getTransaction(db, payout)!.refundFor, null);
+  assert.equal(getTransaction(db, payout)!.moneyBack, null);
   assert.throws(() => unlinkRefund(db, payout), /isn't money back/);
 });
 

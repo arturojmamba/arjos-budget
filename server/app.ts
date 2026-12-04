@@ -267,10 +267,14 @@ route('PUT', '/api/transactions/:id/owed', ({ db, params, body }) => { setOwed(d
 route('GET', '/api/owed', ({ db }) => ({ items: outstandingOwed(db) }));
 route('GET', '/api/owed/:id/payments-in', ({ db, params }) => ({ items: paymentsInFor(db, id(params)) }));
 route('POST', '/api/owed/:id/link', ({ db, params, body }) => { linkPayback(db, id(params), Number(body.transactionId)); return { ok: true }; });
-route('DELETE', '/api/transactions/:id/payback', ({ db, params }) => { unlinkMoneyBack(db, id(params)); return { ok: true }; });
 route('GET', '/api/refund-candidates', ({ db, query }) => ({ items: refundCandidates(db, { date: query.get('date') ?? '', amount: query.get('amount') ? Number(query.get('amount')) : null, search: query.get('search') ?? '', excludeId: query.get('excludeId') ? Number(query.get('excludeId')) : null }) }));
-route('POST', '/api/transactions/:id/refund', ({ db, params, body }) => { linkRefund(db, id(params), Number(body.purchaseId)); return { ok: true }; });
-route('DELETE', '/api/transactions/:id/refund', ({ db, params }) => { unlinkMoneyBack(db, id(params)); return { ok: true }; });
+// Money back: money in paying someone's share back ({ owedId }) or refunding a purchase ({ purchaseId }).
+route('POST', '/api/transactions/:id/money-back', ({ db, params, body }) => {
+  if (body.owedId != null) linkPayback(db, Number(body.owedId), id(params));
+  else linkRefund(db, id(params), Number(body.purchaseId));
+  return { ok: true };
+});
+route('DELETE', '/api/transactions/:id/money-back', ({ db, params }) => { unlinkMoneyBack(db, id(params)); return { ok: true }; });
 route('POST', '/api/owed/:id/forgive', ({ db, params, body }) => { forgiveOwed(db, id(params), body.forgive !== false); return { ok: true }; });
 route('POST', '/api/transactions/bulk-categorise', ({ db, body }) => {
   if (!Array.isArray(body.ids)) throw new ValidationError('ids required');
