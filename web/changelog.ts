@@ -3,6 +3,17 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.12",
+    "date": "2026-12-04",
+    "changes": [
+      "Debts: a repayment paid in cash or by someone else now splits out the interest on a finance purchase, so the debt clears to exactly £0. Ones you've already recorded are fixed when you update",
+      "Bills and income: unticking a repayment, or deleting the transaction it was matched to, also removes the interest it split out",
+      "Can I afford it?: a bill that's more than 5 days overdue stays in the forecast until you tick it off or skip it, as on Bills",
+      "Overdue means the same everywhere: 3 days after the due date, for up to a month",
+      "Debts: the timeline uses each repayment's current amount, so a price change moves the date you're debt-free"
+    ]
+  },
+  {
     "version": "1.21.11",
     "date": "2026-12-03",
     "changes": [
