@@ -3,6 +3,16 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.15",
+    "date": "2026-12-04",
+    "changes": [
+      "Categories: tick a spending category as Essential (like Childcare) and it counts towards your emergency fund and the needs in Budgets' 50/30/20. Groceries, Transport and Education start ticked",
+      "Renaming Subscriptions, Interest or Groceries no longer changes what Reports, Insights, the savings allowance or your emergency fund count",
+      "Savings allowance: interest counts when it's in your Interest category or one under it, not any category with \"interest\" in its name",
+      "Bills and income: new income starts in the category your pay uses"
+    ]
+  },
+  {
     "version": "1.21.14",
     "date": "2026-12-04",
     "changes": [
