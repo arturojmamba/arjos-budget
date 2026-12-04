@@ -669,6 +669,18 @@ function paymentHistory(db: DB, recurringId: number): HistoryEntry[] {
   ).all(recurringId) as any[]).map((h) => ({ dueDate: h.due_date, status: h.status, amount: h.amount, paidDate: h.paid_date, transactionId: h.transaction_id, description: h.description }));
 }
 
+/** Not linked to another item's due date: a payment linked to one belongs to that item. */
+const NOT_ANOTHER_ITEMS = 'NOT EXISTS (SELECT 1 FROM recurring_payments rp WHERE rp.transaction_id = t.id AND rp.recurring_id <> ?)';
+
+/** The linked due dates, plus the payments on the account that aren't linked to one, newest first. */
+function withUnlinked(linked: HistoryEntry[], payments: { id: number; date: string; description: string; amount: number }[]): HistoryEntry[] {
+  const own = new Set(linked.map((h) => h.transactionId).filter((id) => id != null));
+  const unlinked: HistoryEntry[] = payments.filter((t) => !own.has(t.id))
+    .map((t) => ({ dueDate: null, status: 'paid', amount: t.amount, paidDate: t.date, transactionId: t.id, description: t.description }));
+  const on = (h: HistoryEntry) => h.paidDate ?? h.dueDate!;
+  return [...linked, ...unlinked].sort((a, b) => on(b).localeCompare(on(a))).slice(0, HISTORY_LIMIT);
+}
+
 /**
  * A debt repayment's history: every repayment on the debt's account, the same ones Accounts lists,
  * whether or not bill matching linked it to a due date (one made before the item was added, after it
@@ -676,18 +688,26 @@ function paymentHistory(db: DB, recurringId: number): HistoryEntry[] {
  * belong to that item. Due dates marked paid by hand or skipped show too.
  */
 function repaymentHistory(db: DB, recurringId: number, debtAccountId: number): HistoryEntry[] {
-  const linked = paymentHistory(db, recurringId);
-  const own = new Set(linked.map((h) => h.transactionId).filter((id) => id != null));
   const repayments = db.prepare(
     `SELECT t.id, t.date, t.description, p.amount FROM postings p JOIN transactions t ON t.id = p.transaction_id
-     WHERE p.account_id = ? AND t.kind = 'transfer' AND p.amount > 0
-       AND NOT EXISTS (SELECT 1 FROM recurring_payments rp WHERE rp.transaction_id = t.id AND rp.recurring_id <> ?)
+     WHERE p.account_id = ? AND t.kind = 'transfer' AND p.amount > 0 AND ${NOT_ANOTHER_ITEMS}
      ORDER BY t.date DESC, t.id DESC LIMIT ${HISTORY_LIMIT}`,
   ).all(debtAccountId, recurringId) as { id: number; date: string; description: string; amount: number }[];
-  const unlinked: HistoryEntry[] = repayments.filter((t) => !own.has(t.id))
-    .map((t) => ({ dueDate: null, status: 'paid', amount: t.amount, paidDate: t.date, transactionId: t.id, description: t.description }));
-  const on = (h: HistoryEntry) => h.paidDate ?? h.dueDate!;
-  return [...linked, ...unlinked].sort((a, b) => on(b).localeCompare(on(a))).slice(0, HISTORY_LIMIT);
+  return withUnlinked(paymentHistory(db, recurringId), repayments);
+}
+
+/**
+ * An income's history: every income into its account that matches its name, the same rule bill
+ * matching uses, whether or not it's linked to a due date (pay from before you added it still shows).
+ * Showing it changes nothing else: what's linked, expected pay and extra pay are as before.
+ */
+function incomeHistory(db: DB, r: RecurringRow): HistoryEntry[] {
+  const income = (db.prepare(
+    `SELECT t.id, t.date, t.description, t.merchant, SUM(p.amount) AS amount FROM transactions t JOIN postings p ON p.transaction_id = t.id
+     WHERE t.kind = 'income' AND p.account_id = ? AND p.amount > 0 AND ${NOT_ANOTHER_ITEMS}
+     GROUP BY t.id ORDER BY t.date DESC, t.id DESC`,
+  ).all(r.account_id, r.id) as unknown as (Candidate & { id: number })[]).filter((c) => matchesPattern(r, c));
+  return withUnlinked(paymentHistory(db, r.id), income.slice(0, HISTORY_LIMIT));
 }
 
 export function listRecurring(db: DB) {
@@ -704,7 +724,7 @@ export function listRecurring(db: DB) {
     const upcoming = r.active ? allOcc.filter((o) => o.recurringId === r.id) : [];
     const next = upcoming.find((o) => o.status !== 'paid' && o.status !== 'skipped') ?? null;
     const isDebt = r.type === 'saving' && !!r.transfer_account_type && isLiability(r.transfer_account_type);
-    const history = isDebt ? repaymentHistory(db, r.id, r.transfer_account_id) : paymentHistory(db, r.id);
+    const history = isDebt ? repaymentHistory(db, r.id, r.transfer_account_id) : r.type === 'income' ? incomeHistory(db, r) : paymentHistory(db, r.id);
     const changes = priceChanges(db, r);
     const oneOff = isOneOff(r);
     const extras = incomeExtras(db, r);

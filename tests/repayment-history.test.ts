@@ -67,3 +67,20 @@ test('other bills still list only their linked due dates', () => {
   autoMatch(db, rid, '2026-10-25');
   assert.deepEqual(item(rid).history.map((x) => x.dueDate), ['2026-10-05']);
 });
+
+test('an income lists every matching payment into its account, not only the paydays it was linked to', () => {
+  const { db, northbank, item } = setup();
+  const pay = (db.prepare("SELECT id FROM categories WHERE name = 'Salary'").get() as { id: number } | undefined)?.id ?? null;
+  const income = (date: string, description: string, amount: number) => createTransaction(db, simpleToPostings({ kind: 'income', date, description, accountId: northbank, categoryId: pay, amount }));
+  // Paid before the income was added to Bills.
+  income('2026-08-28', 'ACME LTD SALARY', 300000);
+  income('2026-09-30', 'ACME LTD SALARY', 250000);
+  income('2026-09-15', 'SOMEONE ELSE', 4000); // doesn't match its name
+  const rid = createRecurring(db, { name: 'Pay', type: 'income', amount: 250000, frequency: 'monthly', schedule: 'last_working_day', startDate: '2026-11-30', accountId: northbank, categoryId: pay, matchPattern: 'ACME LTD' } as any);
+  income('2026-11-30', 'ACME LTD SALARY', 250000);
+  autoMatch(db, rid, '2026-12-02');
+  const h = item(rid).history;
+  assert.deepEqual(h.map((x) => [x.paidDate, x.amount, x.dueDate]), [['2026-11-30', 250000, '2026-11-30'], ['2026-09-30', 250000, null], ['2026-08-28', 300000, null]]);
+  assert.deepEqual(item(rid).extras, [], 'pay before it was added is shown, not counted as extra pay');
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM recurring_payments WHERE recurring_id = ?').get(rid) as { n: number }).n, 1, 'nothing new is linked');
+});
