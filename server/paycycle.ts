@@ -1,5 +1,5 @@
 /**
- * Pay cycle: your pay, its paydays, the month each payday funds, and how far through
+ * Pay cycle: your pay, take-home, its paydays, the month each payday funds, and how far through
  * the cycle today is (see GLOSSARY.md: Your pay, Payday, Pay cycle, Funded month).
  *
  * Every screen and rule that needs a payday asks here; nothing else works one out.
@@ -13,6 +13,7 @@ import { type DB, getSetting } from './db.ts';
 import { addMonths, daysBetween, daysInMonth, monthOf, todayIso } from './dates.ts';
 import { lastWorkingDay } from './calendar.ts';
 import { dateInMonth, expectedOn } from './recurring.ts';
+import { figures } from './monthfigures.ts';
 
 export interface YourPay { id: number; name: string; amount: number; schedule: 'fixed' | 'last_working_day'; start_date: string; account_id: number; category_id: number | null }
 
@@ -119,4 +120,39 @@ function shape(hasPay: boolean, start: string, end: string, previous: string, fu
   const progress = Math.min(1, Math.max(0, (daysIn + 0.5) / span));
   const daysLeft = Math.max(1, daysBetween(today, end) + (hasPay ? 0 : 1));
   return { hasPay, start, end, previous, fundedMonth: funded, daysIn, daysLeft, progress };
+}
+
+// ---------------------------------------------------------------------------
+// Take-home (see GLOSSARY.md): what % budgets, the 50/30/20 guide and goals' % amounts are worked out from.
+
+export interface TakeHome { amount: number | null; source: 'manual' | 'income' | 'average' | 'none'; derived: number | null; derivedSource: 'income' | 'average' | 'none' }
+
+const PER_YEAR: Record<string, number> = { weekly: 52, fortnightly: 26, four_weekly: 13, monthly: 12, quarterly: 4, annually: 1 };
+
+/**
+ * Take-home a month: your own figure if you set one; else every regular income in Bills and income (bonuses and
+ * one-offs left out) at its expected amount today, as a monthly amount; else your average income over the last
+ * three months. With two jobs it's both: Your pay is only the bigger.
+ */
+export function takeHome(db: DB, today = todayIso()): TakeHome {
+  const manual = Number(getSetting(db, 'take_home', '0'));
+  const regular = db.prepare(
+    `SELECT r.id, r.amount, r.frequency FROM recurring r LEFT JOIN categories c ON c.id = r.category_id
+     LEFT JOIN categories top ON top.id = IFNULL(c.parent_id, c.id)
+     WHERE r.type = 'income' AND r.active = 1
+       AND NOT (r.frequency = 'annually' AND IFNULL(r.end_date, '') = r.start_date)  -- a one-off isn't regular
+       AND IFNULL(top.role, '') != 'bonus'`,
+  ).all() as { id: number; amount: number; frequency: string }[];
+  let derived: number | null = null;
+  let derivedSource: TakeHome['derivedSource'] = 'none';
+  if (regular.length) {
+    derived = Math.round(regular.reduce((s, r) => s + (expectedOn(db, r, today) * PER_YEAR[r.frequency]) / 12, 0));
+    derivedSource = 'income';
+  } else {
+    const months = [1, 2, 3].map((n) => addMonths(monthOf(today), -n));
+    const got = months.map((m) => figures(db, m).income).filter((n) => n !== 0);
+    if (got.length) { derived = Math.round(got.reduce((s, n) => s + n, 0) / got.length); derivedSource = 'average'; }
+  }
+  if (manual > 0) return { amount: manual, source: 'manual', derived, derivedSource };
+  return { amount: derived, source: derivedSource, derived, derivedSource };
 }

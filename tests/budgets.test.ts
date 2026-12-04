@@ -152,12 +152,13 @@ test('overlapping budgets are not double counted in the month total', () => {
 test('budgets as a % of take-home pay follow pay changes without rewriting the past', async () => {
   const { db, acc, cat, view } = setup();
   const { createRecurring } = await import('../server/recurring.ts');
-  const { takeHome, updateGuide, budgetGuide } = await import('../server/budgets.ts');
+  const { updateGuide, budgetGuide } = await import('../server/budgets.ts');
+  const { takeHome } = await import('../server/paycycle.ts');
   assert.equal(takeHome(db, '2026-11-12').source, 'none');
   assert.throws(() => createBudget(db, { name: 'Food', period: 'monthly', percent: 1000, categoryIds: [cat('Groceries')] }, '2026-10-01'), /take-home pay/);
 
   createRecurring(db, { name: 'Salary', type: 'income', amount: 300000, frequency: 'monthly', schedule: 'last_working_day', startDate: '2026-09-30', accountId: acc('Northbank Current'), categoryId: cat('Salary') });
-  assert.deepEqual([takeHome(db, '2026-11-12').amount, takeHome(db, '2026-11-12').source], [300000, 'salary']);
+  assert.deepEqual([takeHome(db, '2026-11-12').amount, takeHome(db, '2026-11-12').source], [300000, 'income']);
   createBudget(db, { name: 'Food', period: 'monthly', percent: 1000, categoryIds: [cat('Groceries')] }, '2026-10-01');
   createBudget(db, { name: 'Lunch', period: 'weekly', percent: 250, categoryIds: [cat('Eating Out')] }, '2026-10-01');
   assert.equal(view('2026-10', '2026-10-15', 'Food').limit, 30000, '10% of £3,000');
@@ -166,6 +167,7 @@ test('budgets as a % of take-home pay follow pay changes without rewriting the p
 
   // Pay rise in November: new limit from November, October unchanged.
   db.exec("UPDATE recurring SET amount = 350000 WHERE name = 'Salary'");
+  db.exec("INSERT INTO recurring_amounts (recurring_id, effective_date, amount, detected) SELECT id, '2026-11-01', 350000, 0 FROM recurring WHERE name = 'Salary'");
   assert.equal(view('2026-11', '2026-11-12', 'Food').limit, 35000);
   assert.equal(view('2026-10', '2026-11-12', 'Food').limit, 30000);
 

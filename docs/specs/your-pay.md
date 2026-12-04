@@ -1,6 +1,6 @@
 # Your pay and take-home in one module
 
-Status: agreed, 2026-12-04. Steps 1 and 2 done.
+Status: done, 2026-12-04.
 
 ## Why
 
@@ -60,5 +60,6 @@ There are also four smaller problems:
    - Budgets and Goals import it from there.
    - GLOSSARY gets a Take-home entry.
    - Test: with a salary and a second monthly income in an unmarked category, Your pay is the salary, Take-home is both, and Payday, Budget % and Goal % each show the figure the glossary says.
+   - (Done: `takeHome` in `server/paycycle.ts`; its source "salary" is now "income", and Budgets says "your regular income in Bills and income" and "Use Bills and income". The budgets test that raised pay by editing the stored amount now records the rise as Bills does. On the demo data (one salary) every figure was unchanged.)
 
 Each step is its own commit, with its own tests.

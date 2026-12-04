@@ -166,7 +166,7 @@ test('anything in a Fixed category, or salary, is suggested after one payment; N
 
 test('bonuses: inside the salary payment, paid separately, or expected as a one-off', async () => {
   const { db, acc, cat } = setup();
-  const { takeHome } = await import('../server/budgets.ts');
+  const { takeHome } = await import('../server/paycycle.ts');
   const northbank = acc('Northbank Current');
   const pay = (date: string, amount: number, desc = 'ACME SALARY', category = 'Salary') =>
     createTransaction(db, simpleToPostings({ kind: 'income', date, description: desc, accountId: northbank, categoryId: cat(category), amount }));

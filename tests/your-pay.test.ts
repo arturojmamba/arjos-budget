@@ -3,10 +3,9 @@ import assert from 'node:assert/strict';
 import { testDb } from './fixtures.ts';
 import { createRecurring, occurrences } from '../server/recurring.ts';
 import { createTransaction } from '../server/ledger.ts';
-import { payCycle, yourPay } from '../server/paycycle.ts';
+import { payCycle, takeHome, yourPay } from '../server/paycycle.ts';
 import { payday } from '../server/payday.ts';
 import { plan } from '../server/plan.ts';
-import { takeHome } from '../server/budgets.ts';
 import { openDb } from '../server/db.ts';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -82,4 +81,28 @@ test('upgrading gives the Bonuses category its role', () => {
   assert.equal((db.prepare("SELECT name FROM categories WHERE role = 'bonus'").get() as { name: string }).name, 'Bonuses');
   db.close();
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('with a salary and a side income: Your pay is the salary, Take-home is both, and each screen shows its own', async () => {
+  const { db, current, cat } = world();
+  const { createBudget, listBudgets } = await import('../server/budgets.ts');
+  const { createGoal, listGoals } = await import('../server/goals.ts');
+  const today = '2026-11-20';
+  const salary = createRecurring(db, { name: 'Salary', type: 'income', amount: 300000, frequency: 'monthly', schedule: 'last_working_day', startDate: '2026-01-30', accountId: current, categoryId: cat('Salary') } as any);
+  // A side income in a category not marked "counts next month": it used to be left out of Take-home.
+  createRecurring(db, { name: 'Tutoring', type: 'income', amount: 50000, frequency: 'monthly', startDate: '2026-01-10', accountId: current, categoryId: cat('Freelance') });
+  assert.equal(yourPay(db, today)!.id, salary);
+  assert.equal(payday(db, '2026-11-30', today).pay.expected, 300000, 'Payday expects Your pay');
+  assert.deepEqual([takeHome(db, today).amount, takeHome(db, today).source], [350000, 'income']);
+  // 10% of £3,500 for a budget and a goal.
+  const groceries = (db.prepare("SELECT id FROM categories WHERE name = 'Groceries'").get() as { id: number }).id;
+  createBudget(db, { name: 'Food', period: 'monthly', percent: 1000, categoryIds: [groceries] }, today);
+  assert.equal(listBudgets(db, '2026-11', today).budgets.find((b: any) => b.name === 'Food')!.limit, 35000);
+  const saver = (db.prepare("SELECT id FROM accounts WHERE type = 'savings' ORDER BY id LIMIT 1").get() as { id: number }).id;
+  createGoal(db, { name: 'Holiday', accountId: saver, monthlyPercent: 1000 } as any, today);
+  assert.equal(listGoals(db, today).goals.find((g: any) => g.name === 'Holiday')!.monthlyTarget, 35000);
+  // A pay rise moves both from its date.
+  db.prepare("INSERT INTO recurring_amounts (recurring_id, effective_date, amount, detected) VALUES (?, '2026-12-01', 320000, 0)").run(salary);
+  assert.equal(takeHome(db, '2026-12-02').amount, 370000);
+  assert.equal(takeHome(db, today).amount, 350000);
 });

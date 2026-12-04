@@ -19,7 +19,7 @@ import { ValidationError, assertPence } from './money.ts';
 import { addMonths, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
 import { isLiability } from './ledger.ts';
 import { listAccounts, type AccountView } from './queries.ts';
-import { takeHome } from './budgets.ts';
+import { takeHome } from './paycycle.ts';
 
 export type GoalMode = 'rest' | 'share';
 

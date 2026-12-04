@@ -15,6 +15,7 @@
  */
 import { BUDGETED_SQL, isBudgeted, isEssential, figures, categorySpending, spendingByCategory, spendingByMonthAndCategory, monthEnd } from './monthfigures.ts';
 import { type DB, tx } from './db.ts';
+import { takeHome } from './paycycle.ts';
 import { ValidationError, assertPence, perMonth } from './money.ts';
 import { addDays, addMonths, daysBetween, daysInMonth, monthOf, todayIso } from './dates.ts';
 
@@ -432,35 +433,6 @@ export const DEFAULT_GUIDE: Record<string, number> = {
 };
 /** Day-to-day categories treated as needs in the 50/30/20 view (fixed costs always are). */
 export const DEFAULT_SPLIT = { needs: 5000, wants: 3000, savings: 2000 };
-
-export interface TakeHome { amount: number | null; source: 'manual' | 'salary' | 'average' | 'none'; derived: number | null; derivedSource: 'salary' | 'average' | 'none' }
-
-/** Monthly take-home pay: your own figure if set, else your salary bills entry, else average income. */
-export function takeHome(db: DB, today = todayIso()): TakeHome {
-  const manual = db.prepare("SELECT value FROM settings WHERE key = 'take_home'").get() as { value: string } | undefined;
-  // Salary-like recurring income (categories marked "paid at the end of the month"), else any recurring income.
-  const rec = db.prepare(
-    `SELECT r.amount, r.frequency, IFNULL(c.roll_forward, 0) AS salary FROM recurring r LEFT JOIN categories c ON c.id = r.category_id
-     LEFT JOIN categories top ON top.id = IFNULL(c.parent_id, c.id)
-     WHERE r.type = 'income' AND r.active = 1
-       AND NOT (r.frequency = 'annually' AND IFNULL(r.end_date, '') = r.start_date)  -- one-off bonuses aren't regular pay
-       AND IFNULL(top.role, '') != 'bonus'`,
-  ).all() as { amount: number; frequency: string; salary: number }[];
-  const perYear: Record<string, number> = { weekly: 52, fortnightly: 26, four_weekly: 13, monthly: 12, quarterly: 4, annually: 1 };
-  const pick = rec.some((r) => r.salary) ? rec.filter((r) => r.salary) : rec;
-  let derived: number | null = null;
-  let derivedSource: TakeHome['derivedSource'] = 'none';
-  if (pick.length) {
-    derived = Math.round(pick.reduce((s, r) => s + (r.amount * perYear[r.frequency]) / 12, 0));
-    derivedSource = 'salary';
-  } else {
-    const months = [1, 2, 3].map((n) => addMonths(monthOf(today), -n));
-    const r = months.map((m) => ({ period: m, n: figures(db, m).income })).filter((x) => x.n !== 0);
-    if (r.length) { derived = Math.round(r.reduce((s, x) => s + x.n, 0) / r.length); derivedSource = 'average'; }
-  }
-  if (manual && Number(manual.value) > 0) return { amount: Number(manual.value), source: 'manual', derived, derivedSource };
-  return { amount: derived, source: derivedSource, derived, derivedSource };
-}
 
 function scaleMonthly(monthly: number, period: BudgetPeriod): number {
   return period === 'weekly' ? Math.round((monthly * 12) / 52) : period === 'annual' ? monthly * 12 : monthly;

@@ -26,7 +26,7 @@ export interface BudgetList {
 }
 interface Suggestion { categoryId: number; name: string; colour: string; icon: string | null; average: number; suggested: number; months: number; percent: number | null; recommended: number | null }
 interface Guide {
-  takeHome: { amount: number | null; source: 'manual' | 'salary' | 'average' | 'none'; derived: number | null; derivedSource: string };
+  takeHome: { amount: number | null; source: 'manual' | 'income' | 'average' | 'none'; derived: number | null; derivedSource: string };
   split: { needs: number; wants: number; savings: number };
   actual: { needs: number; wants: number; savings: number };
   categories: { categoryId: number; name: string; colour: string; icon: string | null; group: 'needs' | 'wants'; percent: number | null; custom: boolean; amount: number | null; average: number; budgetId: number | null; budgetName: string | null }[];
@@ -336,7 +336,7 @@ function BudgetForm({ budget, draft, goal = false, takeHome, others, onClose }: 
           </Field>
         </div>
         <Segmented value={mode} onChange={setMode} options={[{ value: 'amount', label: 'Fixed amount' }, { value: 'percent', label: '% of take-home pay' }]} />
-        {mode === 'percent' && !takeHome && <p className="form-error">Set your take-home pay in the guide below (or add your salary under Bills and income) to use percentages.</p>}
+        {mode === 'percent' && !takeHome && <p className="form-error">Set your take-home pay in the guide below (or add your pay under Bills and income) to use percentages.</p>}
         {mode === 'percent' && <p className="muted small">The limit updates automatically when your pay changes. Past months keep the limit they had.</p>}
         <Field label="Every">
           <Segmented<Period> value={period} onChange={setPeriod} options={[{ value: 'weekly', label: 'Week' }, { value: 'monthly', label: 'Month' }, { value: 'annual', label: 'Year' }]} />
@@ -453,7 +453,7 @@ function PayGuide({ month, onCreate, startOpen = false }: { month: string; onCre
     refresh();
   }
 
-  const sourceText = g.takeHome.source === 'manual' ? 'set by you' : g.takeHome.source === 'salary' ? 'from your salary in Bills and income' : g.takeHome.source === 'average' ? 'average income, last 3 months' : 'not set';
+  const sourceText = g.takeHome.source === 'manual' ? 'set by you' : g.takeHome.source === 'income' ? 'your regular income in Bills and income' : g.takeHome.source === 'average' ? 'average income, last 3 months' : 'not set';
   const parts: { key: 'needs' | 'wants' | 'savings'; label: string; colour: string; note: string }[] = [
     { key: 'needs', label: 'Needs', colour: 'var(--spend)', note: 'Rent, bills, groceries, transport' },
     { key: 'wants', label: 'Wants', colour: 'var(--wants)', note: 'Eating out, shopping, fun' },
@@ -474,7 +474,7 @@ function PayGuide({ month, onCreate, startOpen = false }: { month: string; onCre
             <div className="row gap">
               <div className="amount-field" style={{ width: 150 }}><span>£</span><input inputMode="decimal" value={pay} onChange={(e) => setPay(e.target.value)} autoFocus /></div>
               <button className="btn btn-sm" onClick={savePay}>Save</button>
-              {g.takeHome.source === 'manual' && <button className="link-btn" onClick={() => { setPay(''); setTimeout(savePay, 0); }}>Use salary</button>}
+              {g.takeHome.source === 'manual' && <button className="link-btn" onClick={() => { setPay(''); setTimeout(savePay, 0); }}>Use Bills and income</button>}
             </div>
           )}
           <span className="muted small">{sourceText}</span>
