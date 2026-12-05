@@ -4,6 +4,7 @@ import { money, shortDate } from '../format.ts';
 import { AccountSelect, Badge, Card, CategorySelect, Empty, Field, Modal, Money, NewCategoryModal, Segmented, useApp, useConfirm, useData, usePaged, usePageAdd } from '../components/ui.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { navigate } from '../router.ts';
+import { keepChoices } from '../importChoices.ts';
 
 type Kind = 'expense' | 'income' | 'transfer';
 type Action = 'create' | 'skip' | 'link' | 'merge_transfer' | 'move';
@@ -95,7 +96,8 @@ export function Import() {
         mapping: opts.mapping !== undefined ? opts.mapping : null,
       });
       setPreview(p);
-      setRows(p.rows);
+      // The same file again (Flip signs, another mapping): keep what you'd already chosen row by row.
+      setRows((prev) => (opts.file ? p.rows : keepChoices(prev, p.rows)));
       if (!opts.mapping) setMapping(p.mapping);
     } catch (e: any) {
       setError(e.message);
