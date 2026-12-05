@@ -493,7 +493,7 @@ function Deposits({ m, setEarlier }: { m: NonNullable<Isa['matching']>; setEarli
           <div className="sub-list">
             <span className="muted small">{m.matched.length} match a bank transfer. Only on one side:</span>
             {m.t212Only.map((x, i) => (
-              <div key={`t${i}`} className="row small gap wrap"><span className="nowrap">{shortDate(x.date)}</span><span className="grow muted">Trading 212 only: {x.note}</span><strong>{money(x.amount, { sign: true })}</strong>
+              <div key={`t${i}`} className="row small gap wrap dep-row"><span className="nowrap">{shortDate(x.date)}</span><span className="grow muted">Trading 212 only: {x.note}</span><strong>{money(x.amount, { sign: true })}</strong>
                 {x.type === 'TRANSFER' && x.amount > 0 && (
                   <label className="check earlier-year" title="Money paid into another ISA in earlier tax years doesn't use this year's allowance. It still counts as money put in.">
                     <input type="checkbox" checked={x.earlierYear} onChange={(e) => setEarlier(x.reference, e.target.checked)} /> From earlier years
@@ -501,7 +501,7 @@ function Deposits({ m, setEarlier }: { m: NonNullable<Isa['matching']>; setEarli
                 )}
               </div>
             ))}
-            {m.bankOnly.map((x, i) => <div key={`b${i}`} className="row small gap"><span className="nowrap">{shortDate(x.date)}</span><span className="grow muted">Bank only ({x.from ?? '?'}): {x.note}</span><strong>{money(x.amount, { sign: true })}</strong></div>)}
+            {m.bankOnly.map((x, i) => <div key={`b${i}`} className="row small gap wrap dep-row"><span className="nowrap">{shortDate(x.date)}</span><span className="grow muted">Bank only ({x.from ?? '?'}): {x.note}</span><strong>{money(x.amount, { sign: true })}</strong></div>)}
           </div>
         )}
       </div>

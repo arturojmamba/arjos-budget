@@ -229,7 +229,8 @@ Coil is used every day, so most things don't move. Motion has to have a purpose:
 Coil is also opened on an iPhone (Safari, through Tailscale, or saved to the Home Screen). Everything at 760px wide or less lives in the last section of `web/styles.css`, after every desktop rule, so it wins; desktop widths don't change.
 
 - **Navigation is a tab bar at the bottom** (Overview, Transactions, Budgets, Bills, More), in glass, clear of the home indicator. More opens as a sheet with a grabber.
-- **Dialogs are sheets from the bottom edge**, rounded at the top, with the title and the Save bar pinned. A tall sheet scrolls with its overlay, never inside itself, so the no-scroll-bar rule above still holds.
+- **Dialogs take the whole screen**, with the title and the Save bar pinned, and the page behind can't scroll while one (or the More sheet) is open. A tall dialog scrolls with its overlay, never inside itself, so the no-scroll-bar rule above still holds.
+  <!-- 2026-12-05: "when on phone, just make them full sized. Them popping up lets me still scroll the background and its not very nice" -->
 - **Fingers, not pointers.** Buttons are at least 40px tall (icon buttons 40px, small ones 32px), fields use 16px text so Safari doesn't zoom, and nothing relies on hover or drag: drag handles hide and the arrows do the job.
 - **Safe areas.** The top bar, tab bar, sheets and toasts pad by `env(safe-area-inset-*)` for the Dynamic Island and home indicator.
 - Check new screens at 393×852 (iPhone 15 Pro) as well as 1280 and 800.

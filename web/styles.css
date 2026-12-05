@@ -2100,7 +2100,7 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
    segmented thumb, menus and toasts. Content (cards, tables, dialogs' forms) stays solid. Glass is a light tint
    that blurs and brightens what's behind it, with an edge that catches the light, and a highlight that follows
    the pointer. Never glass on glass. */
-.sidebar, .topbar .month-nav, .topbar .privacy-btn, .topbar .afford-btn, .menu, .toast:not(.toast-error) {
+.sidebar, .topbar .month-nav, .topbar .privacy-btn, .topbar .afford-btn, .topbar .inbox-btn, .menu, .toast:not(.toast-error) {
   background: var(--glass);
   -webkit-backdrop-filter: blur(16px) saturate(180%) brightness(1.04); backdrop-filter: blur(16px) saturate(180%) brightness(1.04);
   box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 -1px 0 var(--glass-lo), inset 0 0 0 0.5px var(--glass-lo), var(--glass-shade);
@@ -2120,7 +2120,7 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
   inset: 0 -100vw -20px; box-shadow: none !important; }
 .topbar .privacy-btn { border: 0; }
 .topbar .privacy-btn.on { background: color-mix(in srgb, var(--accent) 30%, var(--glass)); color: var(--accent-text); }
-.topbar .afford-btn { border: 0; }
+.topbar .afford-btn, .topbar .inbox-btn { border: 0; }
 /* The primary Add is tinted glass: the gold, with the same lit edge. */
 .topbar .btn-primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -1px 0 rgba(0, 0, 0, 0.08), 0 2px 8px color-mix(in srgb, var(--accent) 45%, transparent); }
 
@@ -2143,12 +2143,12 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 
 /* Reduce transparency: glass goes solid. More contrast: solid with a real edge. Reduce motion: the thumb doesn't swell. */
 @media (prefers-reduced-transparency: reduce) {
-  .sidebar, .topbar .month-nav, .topbar .privacy-btn, .topbar .afford-btn, .menu { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .sidebar, .topbar .month-nav, .topbar .privacy-btn, .topbar .afford-btn, .topbar .inbox-btn, .menu { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .toast:not(.toast-error) { background: var(--text); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .topbar::before { background: var(--bg); -webkit-mask-image: none; mask-image: none; -webkit-backdrop-filter: none; backdrop-filter: none; inset: 0 -100vw; }
 }
 @media (prefers-contrast: more) {
-  .sidebar, .topbar .month-nav, .topbar .privacy-btn, .topbar .afford-btn, .menu { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 1px var(--border-strong); }
+  .sidebar, .topbar .month-nav, .topbar .privacy-btn, .topbar .afford-btn, .topbar .inbox-btn, .menu { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 1px var(--border-strong); }
   .topbar::before { background: var(--bg); -webkit-mask-image: none; mask-image: none; inset: 0 -100vw; box-shadow: 0 1px 0 var(--border-strong) !important; }
 }
 @media (prefers-reduced-motion: reduce) { .segmented[data-moving] .segmented-thumb { scale: none; } }
@@ -2273,15 +2273,21 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
     padding-bottom: calc(72px + env(safe-area-inset-bottom)); animation: sheet-up 320ms var(--spring); }
   .more-panel::before { content: ''; grid-column: 1 / -1; justify-self: center; width: 36px; height: 5px; border-radius: 3px; background: var(--border-strong); margin-bottom: 4px; }
 
-  /* Dialogs become sheets from the bottom: the thumb's end of the screen. */
-  .overlay { padding: calc(24px + env(safe-area-inset-top)) 0 0; overscroll-behavior: contain; }
-  /* margin-top: auto keeps a short sheet on the bottom edge; a tall one scrolls with the overlay. */
-  .modal, .modal-wide { max-width: none; margin-top: auto; border-radius: 20px 20px 0 0;
-    padding-bottom: env(safe-area-inset-bottom); animation: sheet-up 340ms var(--spring); transform-origin: 50% 100%; }
+  /* Dialogs take the whole screen, like a pushed page: no page peeking round the edges, nothing behind
+     to scroll by mistake. The title and the Save bar stay put while the form scrolls between them. */
+  .overlay { padding: 0; background: var(--surface); overscroll-behavior: contain; }
+  .modal, .modal-wide { max-width: none; margin: 0; min-height: 100%; border-radius: 0; box-shadow: none;
+    display: flex; flex-direction: column; animation: sheet-up 340ms var(--spring); transform-origin: 50% 100%; }
   .overlay.leaving .modal { animation: sheet-down 220ms var(--ease-out) forwards; }
-  .modal-head { position: sticky; top: 0; z-index: 2; background: var(--surface); padding: 16px 16px 8px; }
-  .modal-body { padding: 8px 16px 16px; }
-  .modal-foot { position: sticky; bottom: 0; background: var(--surface); padding: 12px 16px; }
+  .modal-head { position: sticky; top: 0; z-index: 2; background: var(--surface);
+    padding: calc(8px + env(safe-area-inset-top)) 12px 8px 16px; box-shadow: 0 1px 0 var(--border); }
+  .modal-head h2 { font-size: 20px; }
+  /* While a dialog or the More sheet is open the page behind stays still. */
+  html:has(.overlay), html:has(.more-sheet) { overflow: hidden; }
+  html:has(.overlay) body, html:has(.more-sheet) body { overflow: hidden; }
+  .modal-body { flex: 1; padding: 16px 16px 24px; }
+  .modal-foot { position: sticky; bottom: 0; z-index: 2; background: var(--surface); padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    box-shadow: 0 -1px 0 var(--border); }
   .modal .segmented { overflow-x: auto; scrollbar-width: none; max-width: 100%; }
   .modal .segmented::-webkit-scrollbar { display: none; }
 
@@ -2300,6 +2306,16 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
   /* Notifications: a panel across the top, not a popover off the edge. */
   .inbox-panel { position: fixed; top: calc(60px + env(safe-area-inset-top)); left: 12px; right: 12px; width: auto; transform-origin: top right; }
   .inbox-del { opacity: 1; }
+
+  /* Overview's Coming up has no icon column, so it keeps the plain row: date, name, amount. */
+  .due-list.compact .due { display: flex; }
+  /* Deposits on one side only: date and amount on the first line, the note under them. */
+  .dep-row > strong { margin-left: auto; }
+  .dep-row > .grow { order: 2; flex: 1 0 100%; }
+  .dep-row > .earlier-year { order: 3; margin-left: 0; }
+  /* Safari draws date fields at their own width; make them a field like the others. */
+  input[type="date"] { -webkit-appearance: none; appearance: none; display: block; width: 100%; min-width: 0; text-align: left; }
+  input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 
   /* Categories: dragging needs a mouse, so the arrows do the reordering, and the count makes room. */
   .cat-manage .drag-handle, .cat-manage .cat-count { display: none; }
