@@ -501,6 +501,35 @@ export function refile(db: DB, id: number, to: { kind: Kind; categoryId: number 
   });
 }
 
+/**
+ * Split part of a one-account payment off into a new payment like it: same date, words, account, kind,
+ * category and month, for `amount` of it. The bank's fingerprint stays on the original, so a re-import
+ * still recognises it. Money back for several purchases uses this (refunds.ts).
+ */
+export function splitOff(db: DB, fromId: number, amount: number): number {
+  return tx(db, () => {
+    const t = txnRow(db, fromId);
+    const ps = db.prepare('SELECT account_id, amount, category_id, bank_description FROM postings WHERE transaction_id = ?').all(fromId) as
+      { account_id: number; amount: number; category_id: number | null; bank_description: string | null }[];
+    if (ps.length !== 1 || amount <= 0 || amount >= Math.abs(ps[0].amount)) throw new ValidationError('Only part of a one-account payment can be split off');
+    const sign = Math.sign(ps[0].amount);
+    const id = Number(db.prepare('INSERT INTO transactions (date, period, description, merchant, kind, notes, import_batch_id) SELECT date, period, description, merchant, kind, notes, import_batch_id FROM transactions WHERE id = ?')
+      .run(t.id).lastInsertRowid);
+    db.prepare('INSERT INTO postings (transaction_id, account_id, amount, category_id, bank_description) VALUES (?, ?, ?, ?, ?)')
+      .run(id, ps[0].account_id, sign * amount, ps[0].category_id, ps[0].bank_description);
+    db.prepare('UPDATE postings SET amount = amount - ? WHERE transaction_id = ?').run(sign * amount, fromId);
+    return id;
+  });
+}
+
+/** Undo splitOff: the part's amount goes back into the payment it came from, and the part is deleted. */
+export function joinBack(db: DB, intoId: number, partId: number) {
+  tx(db, () => {
+    db.prepare('UPDATE postings SET amount = amount + (SELECT SUM(amount) FROM postings WHERE transaction_id = ?) WHERE transaction_id = ?').run(partId, intoId);
+    deleteTransaction(db, partId);
+  });
+}
+
 /** Leave transactions without a category for now (skip), or count them as needing one again. All or none. */
 export function skipCategory(db: DB, ids: number[], skip: boolean) {
   tx(db, () => {

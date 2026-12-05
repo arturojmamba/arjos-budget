@@ -38,7 +38,7 @@ export interface Owed {
 }
 /** Someone who still owes you, from GET /api/owed. */
 export interface RefundOf { id: number; description: string; date: string; amount: number }
-export interface MoneyBack { forTransactionId: number; forDescription: string; forDate: string; owedId: number | null; name: string | null }
+export interface MoneyBack { forTransactionId: number; forDescription: string; forDate: string; owedId: number | null; name: string | null; split?: { total: number; parts: number } | null }
 export interface OwedItem {
   id: number; name: string; amount: number; paid: number; remaining: number; transactionId: number; date: string; description: string; categoryName: string | null;
 }

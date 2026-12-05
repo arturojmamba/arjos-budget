@@ -27,3 +27,7 @@ Status: done, 2026-12-04.
 ## Later: one table for money back
 
 Refunds first copied pay-backs' link table and rules. Pay-backs and refunds now share one `money_back` table (v30) and one module, `server/moneyback.ts`, which the ledger calls once per change. That fixed three gaps the copy had opened: a payment could be linked as both, a refund for a bill payment came off everyday spending instead of the bill, and the Transactions list didn't label refunds. On the real data every month's figures and all 33 links were unchanged.
+
+## Later: one refund for several purchases
+
+Money in can refund more than one purchase (an employer paying back two expenses at once). A payment counts towards one month, so it's split: a part for each purchase, each in that purchase's category and month. The purchases get what they cost, oldest first, and the last gets the rest, so a refund for more than they cost stays a refund. The bank's payment keeps the oldest purchase's part and its import fingerprint; the other parts are new payments with `money_back.split_of` pointing at it (v32). Unlinking any part, or deleting one of the purchases, joins them back into one payment, exactly as it was.

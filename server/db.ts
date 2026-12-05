@@ -665,6 +665,12 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE transactions ADD COLUMN category_skipped INTEGER NOT NULL DEFAULT 0;
   `,
+  // v32: money in refunding several purchases is split, a part per purchase, each in its purchase's month.
+  // A part split off keeps the payment it came from (split_of), so unlinking joins them back (moneyback.ts).
+  `
+  ALTER TABLE money_back ADD COLUMN split_of INTEGER REFERENCES transactions(id) ON DELETE SET NULL;
+  CREATE INDEX money_back_split ON money_back(split_of);
+  `,
 ];
 
 export function openDb(file: string): DB {

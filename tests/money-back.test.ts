@@ -120,8 +120,8 @@ test('one endpoint links either kind of money back, and one unlinks it', async (
   assert.equal((await call('POST', fromSam, { owedId: sam })).status, 200);
   assert.equal((await call('POST', refund, { purchaseId: shoes })).status, 200);
   db = openDb(file);
-  assert.deepEqual({ ...getTransaction(db, fromSam)!.moneyBack }, { forTransactionId: dinner, forDescription: 'DINNER', forDate: '2026-10-01', owedId: sam, name: 'Sam' });
-  assert.deepEqual({ ...getTransaction(db, refund)!.moneyBack }, { forTransactionId: shoes, forDescription: 'SHOES', forDate: '2026-10-01', owedId: null, name: null });
+  assert.deepEqual({ ...getTransaction(db, fromSam)!.moneyBack }, { forTransactionId: dinner, forDescription: 'DINNER', forDate: '2026-10-01', owedId: sam, name: 'Sam', split: null });
+  assert.deepEqual({ ...getTransaction(db, refund)!.moneyBack }, { forTransactionId: shoes, forDescription: 'SHOES', forDate: '2026-10-01', owedId: null, name: null, split: null });
   assert.equal((await call('DELETE', fromSam)).status, 200);
   assert.equal((await call('DELETE', refund)).status, 200);
   assert.equal(getTransaction(db, fromSam)!.moneyBack, null);

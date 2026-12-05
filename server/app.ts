@@ -36,7 +36,7 @@ import { setValuation, deleteValuation, investmentHistory, trading212Config, syn
 import { resetTrading212, startSync, syncStatus, syncTrading212Full } from './t212.ts';
 import { saveShares } from './shares.ts';
 import { setOwed, linkPayback, forgiveOwed, outstandingOwed, paymentsInFor } from './owed.ts';
-import { refundCandidates, linkRefund } from './refunds.ts';
+import { refundCandidates, linkRefunds } from './refunds.ts';
 import { unlink as unlinkMoneyBack } from './moneyback.ts';
 import { portfolio, holdingDetail, investmentAccounts } from './investing.ts';
 import { isaStatus, isaAllowanceSummary } from './isa.ts';
@@ -269,10 +269,10 @@ route('GET', '/api/owed', ({ db }) => ({ items: outstandingOwed(db) }));
 route('GET', '/api/owed/:id/payments-in', ({ db, params }) => ({ items: paymentsInFor(db, id(params)) }));
 route('POST', '/api/owed/:id/link', ({ db, params, body }) => { linkPayback(db, id(params), Number(body.transactionId)); return { ok: true }; });
 route('GET', '/api/refund-candidates', ({ db, query }) => ({ items: refundCandidates(db, { date: query.get('date') ?? '', amount: query.get('amount') ? Number(query.get('amount')) : null, search: query.get('search') ?? '', excludeId: query.get('excludeId') ? Number(query.get('excludeId')) : null }) }));
-// Money back: money in paying someone's share back ({ owedId }) or refunding a purchase ({ purchaseId }).
+// Money back: money in paying someone's share back ({ owedId }) or refunding purchases ({ purchaseIds }, or one purchaseId).
 route('POST', '/api/transactions/:id/money-back', ({ db, params, body }) => {
   if (body.owedId != null) linkPayback(db, Number(body.owedId), id(params));
-  else linkRefund(db, id(params), Number(body.purchaseId));
+  else linkRefunds(db, id(params), Array.isArray(body.purchaseIds) ? body.purchaseIds : [body.purchaseId]);
   return { ok: true };
 });
 route('DELETE', '/api/transactions/:id/money-back', ({ db, params }) => { unlinkMoneyBack(db, id(params)); return { ok: true }; });

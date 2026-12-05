@@ -163,7 +163,7 @@ function TransactionFormInner({ transaction, onClose, defaults, onOpen }: {
     if (!transaction) return;
     try {
       await api.del(`/api/transactions/${transaction.id}/money-back`);
-      toast(transaction.moneyBack?.name != null ? 'No longer counted as a pay-back' : 'No longer counted as a refund for a purchase');
+      toast(transaction.moneyBack?.name != null ? 'No longer counted as a pay-back' : transaction.moneyBack?.split ? 'No longer a refund: joined back into one payment' : 'No longer counted as a refund for a purchase');
       refresh();
       onClose();
     } catch (err: any) {

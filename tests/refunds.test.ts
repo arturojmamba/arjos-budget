@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { testDb } from './fixtures.ts';
 import { createTransaction, deleteTransaction, updateTransaction, recategorise, simpleToPostings } from '../server/ledger.ts';
-import { linkRefund, refundCandidates } from '../server/refunds.ts';
+import { linkRefund, linkRefunds, refundCandidates, shares } from '../server/refunds.ts';
 import { unlink as unlinkRefund } from '../server/moneyback.ts';
 import { getTransaction } from '../server/queries.ts';
 import { figures } from '../server/monthfigures.ts';
@@ -29,7 +29,7 @@ test('an insurance payout two months later counts against the car, in July', () 
   assert.deepEqual({ ...filed(payout) }, { kind: 'expense', period: '2026-07', categoryId: cat('Shopping'), amount: 887100 });
   assert.equal(month('2026-07').spending, before.jul.spending - 887100, 'July: the car less the payout, £371 under nothing');
   assert.equal(month('2026-09').income, before.sep.income - 887100, 'September no longer has it as income');
-  assert.deepEqual(getTransaction(db, payout)!.moneyBack, { forTransactionId: car, forDescription: 'UB CARS LTD', forDate: '2026-07-08', owedId: null, name: null });
+  assert.deepEqual(getTransaction(db, payout)!.moneyBack, { forTransactionId: car, forDescription: 'UB CARS LTD', forDate: '2026-07-08', owedId: null, name: null, split: null });
 });
 
 test('the purchase shows the refunds linked to it, and loses them when unlinked', () => {
@@ -89,4 +89,73 @@ test('the purchases offered: the year before, closest in amount first, searchabl
   assert.equal(items[0].id, car);
   assert.ok(!items.some((i) => i.description === 'TOO OLD'));
   assert.deepEqual(refundCandidates(db, { date: '2026-09-03', search: 'coff' }).map((i) => i.description), ['COFFEE']);
+});
+
+/** An employer paying back two expenses at once, a month apart. */
+function expenses() {
+  const { db, northbank, cat, filed, month } = setup();
+  const order = (date: string, amount: number) => createTransaction(db, simpleToPostings({ kind: 'expense', date, description: 'DELIVEROO', accountId: northbank, categoryId: cat('Eating Out'), amount }));
+  const oct = order('2026-10-23', 10549);
+  const nov = order('2026-11-06', 10714);
+  const pay = createTransaction(db, simpleToPostings({ kind: 'income', date: '2026-11-23', description: 'ACCENTURE', accountId: northbank, categoryId: null, amount: 22073 }));
+  const count = () => (db.prepare('SELECT COUNT(*) AS n FROM transactions').get() as { n: number }).n;
+  const balance = () => (db.prepare('SELECT SUM(amount) AS n FROM postings WHERE account_id = ?').get(northbank) as { n: number }).n;
+  return { db, cat, filed, month, oct, nov, pay, count, balance };
+}
+
+test('shares: each purchase in full, oldest first, the rest on the last', () => {
+  assert.deepEqual(shares(22073, [10549, 10714]), [10549, 11524]);
+  assert.deepEqual(shares(15000, [10549, 10714]), [10549, 4451]);
+  assert.throws(() => shares(10000, [10549, 10714]), /only covers the first 1/);
+  assert.throws(() => shares(10549, [10549, 10714]), /only covers the first 1/);
+});
+
+test('a refund for two purchases in different months is split, each part in its purchase\'s month', () => {
+  const { db, cat, filed, month, oct, nov, pay, count, balance } = expenses();
+  const before = { n: count(), bal: balance(), oct: month('2026-10').spending, nov: month('2026-11') };
+  linkRefunds(db, pay, [nov, oct]);
+  assert.equal(count(), before.n + 1, 'one part split off');
+  assert.equal(balance(), before.bal, 'the account balance is the same');
+  const [part] = getTransaction(db, nov)!.refunds;
+  assert.deepEqual({ ...filed(pay) }, { kind: 'expense', period: '2026-10', categoryId: cat('Eating Out'), amount: 10549 }, 'the bank payment keeps the oldest');
+  assert.deepEqual({ ...filed(part.id) }, { kind: 'expense', period: '2026-11', categoryId: cat('Eating Out'), amount: 11524 });
+  assert.equal(month('2026-10').spending, before.oct - 10549);
+  assert.equal(month('2026-11').spending, before.nov.spending - 11524);
+  assert.equal(month('2026-11').income, before.nov.income - 22073);
+  assert.deepEqual(getTransaction(db, pay)!.moneyBack!.split, { total: 22073, parts: 2 });
+  assert.deepEqual(getTransaction(db, part.id)!.moneyBack!.split, { total: 22073, parts: 2 });
+  // The fingerprint for re-importing stays on the bank's payment only.
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM postings WHERE transaction_id = ? AND import_hash IS NOT NULL').get(part.id) as { n: number }).n, 0);
+});
+
+test('unlinking either part joins the payment back as it was', () => {
+  for (const which of ['bank', 'part'] as const) {
+    const { db, filed, oct, nov, pay, count, balance } = expenses();
+    const was = { ...filed(pay) }, n = count(), bal = balance();
+    linkRefunds(db, pay, [oct, nov]);
+    const part = getTransaction(db, nov)!.refunds[0].id;
+    unlinkRefund(db, which === 'bank' ? pay : part);
+    assert.deepEqual({ ...filed(pay) }, was, which);
+    assert.equal(count(), n, which);
+    assert.equal(balance(), bal, which);
+    assert.deepEqual(getTransaction(db, oct)!.refunds, []);
+    assert.deepEqual(getTransaction(db, nov)!.refunds, []);
+  }
+});
+
+test('deleting one of the purchases puts the split payment back as it was', () => {
+  const { db, filed, oct, nov, pay, count } = expenses();
+  const was = { ...filed(pay) }, n = count();
+  linkRefunds(db, pay, [oct, nov]);
+  deleteTransaction(db, nov);
+  assert.deepEqual({ ...filed(pay) }, was);
+  assert.equal(count(), n - 1, 'only the purchase is gone');
+});
+
+test('several purchases: each must be spending on or before the refund', () => {
+  const { db, cat, oct, pay } = expenses();
+  const northbank = (db.prepare("SELECT id FROM accounts WHERE name = 'Northbank Current'").get() as { id: number }).id;
+  const later = createTransaction(db, simpleToPostings({ kind: 'expense', date: '2026-11-30', description: 'DELIVEROO', accountId: northbank, categoryId: cat('Eating Out'), amount: 1000 }));
+  assert.throws(() => linkRefunds(db, pay, [oct, later]), /after the refund/);
+  assert.throws(() => linkRefunds(db, pay, []), /Choose a purchase/);
 });
