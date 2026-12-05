@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, qs } from '../api.ts';
 import { money, monthLabel, parseAmount, penceToInput, shortDate } from '../format.ts';
-import { AccountSelect, Badge, Card, Empty, Field, Modal, Money, Segmented, Stat, useApp, useConfirm, useData, usePageAdd, LoadError } from '../components/ui.tsx';
+import { AccountSelect, Badge, Card, Empty, Field, Modal, Money, MoreOptions, Segmented, StepHeader, StepPane, useSteps, Stat, useApp, useConfirm, useData, usePageAdd, LoadError } from '../components/ui.tsx';
 import { Icon, CatGlyph } from '../components/Icon.tsx';
 import { navigate } from '../router.ts';
 import { EmojiPicker } from './Categories.tsx';
@@ -211,8 +211,10 @@ function GoalForm({ goal, preset, list, onClose }: { goal: Goal | null; preset?:
   const [startWith, setStartWith] = useState('');
   const [notes, setNotes] = useState(goal?.notes ?? '');
   const [error, setError] = useState<string | null>(null);
-  // Monthly amount, icon and notes are optional extras: open when editing a goal that uses them.
-  const [more, setMore] = useState(!!(goal && (goal.monthlyFixed || goal.monthlyPercent || goal.notes)));
+  // A new goal goes in steps: what it is, the target, then optional extras. Editing is one screen, with the
+  // extras under More options (open when the goal uses them).
+  const stepped = !goal;
+  const { step, dir, go } = useSteps(setError);
   const hasEmergency = list.goals.some((g) => !g.archived && g.isEmergency && g.id !== goal?.id);
   const balance = acctInfo?.balance ?? accounts.find((a) => a.id === accountId)?.balance ?? 0;
 
@@ -223,8 +225,17 @@ function GoalForm({ goal, preset, list, onClose }: { goal: Goal | null; preset?:
   const freeNow = acctInfo ? (acctInfo.hasRest ? (list.goals.find((g) => g.account?.id === accountId && g.mode === 'rest')?.saved ?? 0) : acctInfo.unassigned)
     : accounts.find((a) => a.id === accountId)?.balance ?? 0;
 
-  async function save(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (stepped && step === 0) {
+      if (!name.trim()) return setError('Give the goal a name');
+      if (!accountId) return setError('Choose the account the money is in');
+      return go(1);
+    }
+    return save();
+  }
+
+  async function save() {
     setError(null);
     const body = {
       name, icon, accountId, mode, target: target ? parseAmount(target) : null, deadline: deadline || null,
@@ -259,18 +270,9 @@ function GoalForm({ goal, preset, list, onClose }: { goal: Goal | null; preset?:
     onClose();
   }
 
-  return (
-    <Modal title={goal ? `Edit ${goal.name}` : 'New goal'} onClose={onClose} wide
-      footer={<>
-        {goal && <button type="button" className="btn btn-ghost-danger" onClick={remove}><Icon name="trash" size={16} /> Delete</button>}
-        {goal && <button type="button" className="btn btn-ghost" onClick={archive}>{goal.archived ? 'Restore' : 'Archive'}</button>}
-        <span className="spacer" />
-        <button type="button" className="btn" onClick={onClose}>Cancel</button>
-        <button type="submit" form="goal-form" className="btn btn-primary">Save</button>
-      </>}>
-      <form id="goal-form" className="form" onSubmit={save}>
+  const whatFields = <>
         <div className="grid-2">
-          <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Japan trip" autoFocus={!goal} /></Field>
+          <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Japan trip" /></Field>
           <Field label="Where the money is"><AccountSelect value={accountId} onChange={setAccountId} filter={(a) => !a.isLiability} /></Field>
         </div>
         {accountId && (others.length === 0 ? (
@@ -293,6 +295,8 @@ function GoalForm({ goal, preset, list, onClose }: { goal: Goal | null; preset?:
             <div className="amount-field" style={{ maxWidth: 220 }}><span>£</span><input inputMode="decimal" value={startWith} onChange={(e) => setStartWith(e.target.value)} placeholder="0.00" /></div>
           </Field>
         )}
+  </>;
+  const targetFields = <>
         <div className="grid-2">
           <Field label="Target (optional)">
             <div className="amount-field"><span>£</span><input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="5000.00" /></div>
@@ -311,10 +315,8 @@ function GoalForm({ goal, preset, list, onClose }: { goal: Goal | null; preset?:
             </div>
           </div>
         )}
-        <button type="button" className="link-btn small goal-more" aria-expanded={more} onClick={() => setMore(!more)}>
-          <Icon name={more ? 'chevron-up' : 'chevron-down'} size={14} /> {more ? 'Fewer options' : 'Monthly plan, icon and notes'}
-        </button>
-        {more && <div className="form reveal">
+  </>;
+  const extraFields = <>
           <Field label="Plan to add each month" hint="Shown against what you add.">
             <Segmented value={monthlyMode} onChange={setMonthlyMode} options={[{ value: 'none', label: 'No plan' }, { value: 'amount', label: 'A set amount' }, { value: 'percent', label: '% of take-home pay' }]} />
             {monthlyMode === 'amount' && <div className="amount-field" style={{ maxWidth: 220, marginTop: 8 }}><span>£</span><input inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value)} placeholder="500.00" /></div>}
@@ -325,9 +327,31 @@ function GoalForm({ goal, preset, list, onClose }: { goal: Goal | null; preset?:
               </div>
             )}
           </Field>
-          <Field label="Icon"><EmojiPicker value={icon} onChange={setIcon} colour={goal?.colour ?? accounts.find((a) => a.id === accountId)?.colour ?? '#0ea5e9'} /></Field>
           <Field label="Notes"><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Flights booked in March" /></Field>
-        </div>}
+  </>;
+  const iconField = <Field label="Icon"><EmojiPicker value={icon} onChange={setIcon} colour={goal?.colour ?? accounts.find((a) => a.id === accountId)?.colour ?? '#0ea5e9'} /></Field>;
+
+  return (
+    <Modal title={goal ? `Edit ${goal.name}` : 'New goal'} onClose={onClose}
+      footer={<>
+        {goal && <button type="button" className="btn btn-ghost-danger" onClick={remove}><Icon name="trash" size={16} /> Delete</button>}
+        {goal && <button type="button" className="btn btn-ghost" onClick={archive}>{goal.archived ? 'Restore' : 'Archive'}</button>}
+        {stepped && step > 0 && <button type="button" className="btn" onClick={() => go(step - 1)}>Back</button>}
+        <span className="spacer" />
+        {(!stepped || step === 0) && <button type="button" className="btn" onClick={onClose}>Cancel</button>}
+        {stepped && step === 1 && <button type="button" className="btn" onClick={() => go(2)}>Add extras</button>}
+        <button type="submit" form="goal-form" className="btn btn-primary">{stepped && step === 0 ? 'Next' : 'Save'}</button>
+      </>}>
+      <form id="goal-form" className="form" onSubmit={submit}>
+        {stepped ? <>
+          <StepHeader step={step} titles={['The goal', 'Target', 'Extras (optional)']} />
+          <StepPane key={step} dir={dir}>{[whatFields, targetFields, <>{extraFields}{iconField}</>][step]}</StepPane>
+        </> : <>
+          {whatFields}
+          {targetFields}
+          <MoreOptions label="Monthly plan and notes" open={!!(goal.monthlyFixed || goal.monthlyPercent || goal.notes)}>{extraFields}</MoreOptions>
+          <MoreOptions label="Icon">{iconField}</MoreOptions>
+        </>}
         {error && <p className="form-error">{error}</p>}
       </form>
       {confirmNode}
@@ -348,7 +372,6 @@ function MoveModal({ g, list, onClose }: { g: Goal; list: GoalList; onClose: () 
   const [fromGoal, setFromGoal] = useState<number | ''>('');
   const [note, setNote] = useState('');
   const [date, setDate] = useState(meta.today);
-  const [details, setDetails] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { data: moves } = useData<{ id: number; date: string; amount: number; note: string | null }[]>(() => api.get(`/api/goals/${g.id}/moves`), []);
   const acct = list.accounts.find((a) => a.id === g.account?.id);
@@ -400,15 +423,12 @@ function MoveModal({ g, list, onClose }: { g: Goal; list: GoalList; onClose: () 
             </select>
           </Field>
         )}
-        <button type="button" className="link-btn small goal-more" aria-expanded={details} onClick={() => setDetails(!details)}>
-          <Icon name={details ? 'chevron-up' : 'chevron-down'} size={14} /> {details ? 'Fewer details' : date === meta.today ? 'Date and note' : `${shortDate(date)}, note`}
-        </button>
-        {details && (
-          <div className="grid-2 reveal">
+        <MoreOptions label={date === meta.today ? 'Date and note' : `Date and note · ${shortDate(date)}`}>
+          <div className="grid-2">
             <Field label="Date"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
             <Field label="Note (optional)"><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="November payday" /></Field>
           </div>
-        )}
+        </MoreOptions>
         {error && <p className="form-error">{error}</p>}
         {moves && moves.length > 0 && (
           <div>

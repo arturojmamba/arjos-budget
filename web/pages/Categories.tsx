@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, type Category, type Rule } from '../api.ts';
-import { Bubble, Card, CategorySelect, AccountSelect, Field, Modal, Segmented, useApp, useConfirm, useData, Empty, Badge, usePageAdd } from '../components/ui.tsx';
+import { Bubble, Card, CategorySelect, AccountSelect, Field, Modal, MoreOptions, Segmented, StepHeader, StepPane, useSteps, useApp, useConfirm, useData, Empty, Badge, usePageAdd } from '../components/ui.tsx';
 import { SuggestedRules, type RuleSuggestion } from '../components/RuleSuggestions.tsx';
 import { setParams, useRoute } from '../router.ts';
 import { Icon, CatGlyph, CATEGORY_ICONS } from '../components/Icon.tsx';
@@ -142,8 +142,20 @@ function CategoryForm({ cat, kind: kindIn, parentId, onClose }: { cat: Category 
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function save(e: React.FormEvent) {
+  // A new category goes in two steps: what it is, then how it looks. Editing is one screen, with the look tucked away.
+  const stepped = !cat;
+  const { step, dir, go } = useSteps(setError);
+
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (stepped && step === 0) {
+      if (!name.trim()) return setError('Enter a name');
+      return go(1);
+    }
+    return save();
+  }
+
+  async function save() {
     try {
       const body = { name, kind, parentId: cat ? undefined : parentId ?? null, colour, icon, isFixed, isEssential, rollForward };
       if (cat) await api.put(`/api/categories/${cat.id}`, body);
@@ -171,14 +183,50 @@ function CategoryForm({ cat, kind: kindIn, parentId, onClose }: { cat: Category 
     onClose();
   }
 
+  const whatFields = <>
+    {!cat && !parentId && (
+      <Field label="Type">
+        <Segmented<'expense' | 'income'> value={kind} onChange={setKind} options={[{ value: 'expense', label: 'Spending' }, { value: 'income', label: 'Income' }]} />
+      </Field>
+    )}
+    <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} /></Field>
+    {kind === 'expense' && looksLikeTransfer(name) && (
+      <p className="hint-box hint-warn"><Icon name="alert" size={16} />
+        <span>Anything in a spending category counts as spending. Card and loan repayments, savings and moves between your own accounts don't need a category. Record them as a <strong>Transfer</strong> or <strong>Debt repayment</strong> instead, so they aren't counted twice.</span></p>
+    )}
+    {kind === 'expense' && !parent && (
+      <label className="check"><input type="checkbox" checked={isFixed} onChange={(e) => setFixed(e.target.checked)} />
+        <span>Fixed cost (rent, bills, subscriptions). Shown separately from day-to-day spending.</span></label>
+    )}
+    {kind === 'expense' && !parent && !isFixed && (
+      <label className="check"><input type="checkbox" checked={isEssential} onChange={(e) => setEssential(e.target.checked)} />
+        <span>Essential: you'd still pay it in a lean month (like groceries). Your emergency fund is sized on essentials, and they're the needs in Budgets' 50/30/20.</span></label>
+    )}
+    {kind === 'income' && !parent && (
+      <label className="check"><input type="checkbox" checked={rollForward} onChange={(e) => setRollForward(e.target.checked)} />
+        <span>Paid at the end of the month for the next month (like your salary)</span></label>
+    )}
+  </>;
+  const lookFields = <>
+    <Field label="Colour">
+      <div className="swatches">
+        {COLOURS.map((c) => <button type="button" key={c} className={`swatch ${c === colour ? 'on' : ''}`} style={{ background: c }} onClick={() => setColour(c)} aria-label={`Colour ${c}`} />)}
+      </div>
+    </Field>
+    <Field label={parent ? 'Icon (optional)' : 'Icon'}>
+      <EmojiPicker value={icon} onChange={setIcon} colour={colour} allowNone={!!parent} />
+    </Field>
+  </>;
+
   return (
     <Modal title={cat ? `Edit ${cat.name}` : parent ? `New subcategory of ${parent.name}` : 'New category'} onClose={onClose}
       footer={!deleting ? <>
         {cat && <button type="button" className="btn btn-ghost-danger" onClick={() => setDeleting(true)}><Icon name="trash" size={16} /> Delete</button>}
         {cat && <button type="button" className="btn btn-ghost" onClick={toggleArchive}>{cat.archived ? 'Unarchive' : 'Archive'}</button>}
+        {stepped && step > 0 && <button type="button" className="btn" onClick={() => go(step - 1)}>Back</button>}
         <span className="spacer" />
-        <button type="button" className="btn" onClick={onClose}>Cancel</button>
-        <button type="submit" form="cat-form" className="btn btn-primary">Save</button>
+        {(!stepped || step === 0) && <button type="button" className="btn" onClick={onClose}>Cancel</button>}
+        <button type="submit" form="cat-form" className="btn btn-primary">{stepped && step === 0 ? 'Next' : 'Save'}</button>
       </> : <>
         <span className="spacer" />
         <button type="button" className="btn" onClick={() => setDeleting(false)}>Back</button>
@@ -191,37 +239,14 @@ function CategoryForm({ cat, kind: kindIn, parentId, onClose }: { cat: Category 
           {error && <p className="form-error">{error}</p>}
         </div>
       ) : (
-        <form id="cat-form" className="form" onSubmit={save}>
-          {!cat && !parentId && (
-            <Field label="Type">
-              <Segmented<'expense' | 'income'> value={kind} onChange={setKind} options={[{ value: 'expense', label: 'Spending' }, { value: 'income', label: 'Income' }]} />
-            </Field>
-          )}
-          <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} /></Field>
-          <Field label="Colour">
-            <div className="swatches">
-              {COLOURS.map((c) => <button type="button" key={c} className={`swatch ${c === colour ? 'on' : ''}`} style={{ background: c }} onClick={() => setColour(c)} aria-label={`Colour ${c}`} />)}
-            </div>
-          </Field>
-          <Field label={parent ? 'Icon (optional)' : 'Icon'}>
-            <EmojiPicker value={icon} onChange={setIcon} colour={colour} allowNone={!!parent} />
-          </Field>
-          {kind === 'expense' && looksLikeTransfer(name) && (
-            <p className="hint-box hint-warn"><Icon name="alert" size={16} />
-              <span>Anything in a spending category counts as spending. Card and loan repayments, savings and moves between your own accounts don't need a category. Record them as a <strong>Transfer</strong> or <strong>Debt repayment</strong> instead, so they aren't counted twice.</span></p>
-          )}
-          {kind === 'expense' && !parent && (
-            <label className="check"><input type="checkbox" checked={isFixed} onChange={(e) => setFixed(e.target.checked)} />
-              <span>Fixed cost (rent, bills, subscriptions). Shown separately from day-to-day spending.</span></label>
-          )}
-          {kind === 'expense' && !parent && !isFixed && (
-            <label className="check"><input type="checkbox" checked={isEssential} onChange={(e) => setEssential(e.target.checked)} />
-              <span>Essential: you'd still pay it in a lean month (like groceries). Your emergency fund is sized on essentials, and they're the needs in Budgets' 50/30/20.</span></label>
-          )}
-          {kind === 'income' && !parent && (
-            <label className="check"><input type="checkbox" checked={rollForward} onChange={(e) => setRollForward(e.target.checked)} />
-              <span>Paid at the end of the month for the next month (like your salary)</span></label>
-          )}
+        <form id="cat-form" className="form" onSubmit={submit}>
+          {stepped ? <>
+            <StepHeader step={step} titles={['Name and type', 'Colour and icon']} />
+            <StepPane key={step} dir={dir}>{step === 0 ? whatFields : lookFields}</StepPane>
+          </> : <>
+            {whatFields}
+            <MoreOptions label="Colour and icon">{lookFields}</MoreOptions>
+          </>}
           {error && <p className="form-error">{error}</p>}
         </form>
       )}
@@ -433,7 +458,8 @@ export function EmojiPicker({ value, onChange, colour, allowNone }: { value: str
   const [custom, setCustom] = useState('');
   const isIcon = !!value && /^[a-z0-9-]+$/.test(value);
   const known = isIcon || EMOJI_GROUPS.some((g) => g.emojis.includes(value ?? ''));
-  const [moreOpen, setMoreOpen] = useState(!!value && !isIcon);
+  // The emoji list starts closed: the bubble above already shows the current choice, emoji or not.
+  const [moreOpen, setMoreOpen] = useState(false);
   return (
     <div className="emoji-picker">
       <div className="emoji-current">

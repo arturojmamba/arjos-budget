@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { api, type Recurring, type RecurringType, type Frequency } from '../api.ts';
 import { FREQUENCY_LABELS, money, parseAmount, penceToInput, shortDate } from '../format.ts';
-import { AccountSelect, Badge, CategorySelect, Field, Modal, MoreOptions, Segmented, StepHeader, StepPane, useApp, useConfirm } from './ui.tsx';
+import { AccountSelect, Badge, CategorySelect, Field, Modal, MoreOptions, Segmented, StepHeader, StepPane, useSteps, useApp, useConfirm } from './ui.tsx';
 import { Icon } from './Icon.tsx';
 
 export interface RecurringDraft {
@@ -104,9 +104,7 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
 
   // Adding something new goes in steps: what it is, when it's paid, then anything extra (optional).
   const stepped = !item;
-  const [step, setStep] = useState(0);
-  const [dir, setDir] = useState<1 | -1>(1);
-  const go = (to: number) => { setError(null); setDir(to > step ? 1 : -1); setStep(to); };
+  const { step, dir, go } = useSteps(setError);
 
   const whatFields = <>
           <Segmented<RecurringType> value={type} onChange={changeType} options={[

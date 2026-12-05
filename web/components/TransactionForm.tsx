@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, qs, type Transaction } from '../api.ts';
 import { money, parseAmount, penceToInput, monthLabel, addMonths, looksLikeTransfer } from '../format.ts';
-import { AccountSelect, CategorySelect, Field, Modal, Segmented, useApp, useConfirm } from './ui.tsx';
+import { AccountSelect, CategorySelect, Field, Modal, MoreOptions, Segmented, useApp, useConfirm } from './ui.tsx';
 import { Icon } from './Icon.tsx';
 import { OutsideRepaymentForm } from './OutsideRepayment.tsx';
 import { MoneyBackLinked, MoneyBackPicker, type MoneyBackChoice } from './MoneyBack.tsx';
@@ -58,7 +58,7 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
   const [picked, setPicked] = useState(!!existing?.categoryId);
   const [notes, setNotes] = useState(transaction?.notes ?? '');
   const [period, setPeriod] = useState<string>(transaction && transaction.period !== transaction.date.slice(0, 7) ? transaction.period : '');
-  const [showMore, setShowMore] = useState(!!period || !!transaction?.notes);
+  const showMore = !!period || !!transaction?.notes;
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // Split with people: who owes you part of it. Your spending only drops when they pay you back.
@@ -271,10 +271,7 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
             <span>{mode === 'expense' ? 'This is a refund, money back that reduces spending' : 'This is a reversal, money taken back'}</span>
           </label>
         )}
-        {!showMore ? (
-          <button type="button" className="link-btn" onClick={() => setShowMore(true)}>{locked ? 'Add notes' : 'Add notes or change the month it counts towards'}</button>
-        ) : (
-          <>
+        <MoreOptions label={locked ? 'Notes' : 'Notes and month'} open={showMore}>
             <Field label="Notes"><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
             {!locked && <Field label="Counts towards" hint="Salary paid in the last few days of a month automatically counts towards the next month.">
               <select value={period} onChange={(e) => setPeriod(e.target.value)}>
@@ -285,8 +282,7 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
                 })}
               </select>
             </Field>}
-          </>
-        )}
+        </MoreOptions>
         {error && <p className="form-error">{error}</p>}
       </form>
       {confirmNode}

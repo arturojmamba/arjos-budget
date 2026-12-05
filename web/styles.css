@@ -913,7 +913,6 @@ input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); marg
 .chip-btn { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px; border: 1px dashed var(--border); background: var(--surface); cursor: pointer; font: inherit; font-size: 13px; color: var(--text); }
 .chip-btn:hover { border-color: var(--accent); color: var(--accent-text); }
 .chip-btn.on { border-style: solid; border-color: var(--accent); color: var(--accent-text); }
-.goal-more { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; }
 .goal-how { margin: -4px 0 0; }
 .moves-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .moves-list li { display: flex; gap: 8px; align-items: center; }

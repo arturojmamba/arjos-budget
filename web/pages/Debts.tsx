@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, qs, type OwedItem } from '../api.ts';
 import { addMonths, money, monthLabel, parseAmount, penceToInput, pct, shortDate } from '../format.ts';
-import { AccountSelect, Badge, Card, Field, Modal, Money, MoreOptions, Progress, Segmented, StepHeader, StepPane, Stat, useApp, useConfirm, useData, usePageAdd, LoadError } from '../components/ui.tsx';
+import { AccountSelect, Badge, Card, Field, Modal, Money, MoreOptions, Progress, Segmented, StepHeader, StepPane, useSteps, Stat, useApp, useConfirm, useData, usePageAdd, LoadError } from '../components/ui.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { LateArrivals } from '../components/LateArrivals.tsx';
 import { OutsideRepaymentForm } from '../components/OutsideRepayment.tsx';
@@ -590,9 +590,7 @@ function DebtForm({ item, startType, onClose }: { item: DebtItem | null; startTy
   const [notes, setNotes] = useState(det?.notes ?? '');
   const [addRepayment, setAddRepayment] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [step, setStep] = useState(0);
-  const [dir, setDir] = useState<1 | -1>(1);
-  const go = (to: number) => { setError(null); setDir(to > step ? 1 : -1); setStep(to); };
+  const { step, dir, go } = useSteps(setError);
 
   const bp = (s: string) => { const n = Number(s.replace('%', '')); return Number.isFinite(n) ? Math.round(n * 100) : NaN; };
 

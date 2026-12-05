@@ -257,6 +257,14 @@ export function MoreOptions({ open: initial = false, label = 'More options', chi
   );
 }
 
+/** Step state for a dialog that adds something in steps. `go` moves to a step and clears the error; `dir` says which way the pane slides. */
+export function useSteps(clearError?: (e: null) => void) {
+  const [step, setStep] = useState(0);
+  const [dir, setDir] = useState<1 | -1>(1);
+  const go = (to: number) => { clearError?.(null); setDir(to > step ? 1 : -1); setStep(to); };
+  return { step, dir, go };
+}
+
 /** Where you are in a stepped dialog: "Step 2 of 3 · When", with a dot per step. */
 export function StepHeader({ step, titles }: { step: number; titles: string[] }) {
   return (

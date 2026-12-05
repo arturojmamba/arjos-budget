@@ -162,6 +162,9 @@ Panels 12px radius; inputs and insets 8px; dialogs 16px; buttons, badges, chips 
 
 - **Buttons:** capsule, 36px. Primary is gold with navy text; hover darkens the accent; secondary is a grey fill with no border.
 - **Segmented controls** are a grey well with a glass thumb (white, #636366 in dark mode) that slides to the selection.
+- **Dialogs that add something go in steps when one screen would be too much** (Add bill, Add a debt, Pay in 3, New category, New goal): a step header ("Step 2 of 3 · When"), Next, Back, and optional extras last, which can be skipped. `useSteps`, `StepHeader` and `StepPane` do this. Short dialogs (Add transaction, Add account, New budget, rules) stay one screen. Editing is always one screen, with less-used fields under **More options** (`MoreOptions`), open when they already hold something; the icon picker always sits under its own section. No hand-made "show more" links in dialogs.
+  Why: "make the popups consistent throughout the app meaning using steps when the popups are too overbearing".
+  <!-- 2026-12-05 -->
 - **Figures** (stat tiles and other headline amounts) use SF Pro Rounded, as Apple's Health and Fitness do.
 - **Colour tags:** an account's colour is a 10px dot, never a bar.
 - **Calendar:** cells have no box; today is the date in an accent circle; the picked day is a grey fill.
