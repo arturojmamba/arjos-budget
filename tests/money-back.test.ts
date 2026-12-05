@@ -71,7 +71,7 @@ test('upgrading moves pay-backs and refunds into one table, unchanged', () => {
   const shoes = add('expense', '2026-09', -2000, cat);
   const refund = add('expense', '2026-09', 1500, cat);
   // As version 29 left them.
-  db.exec(`ALTER TABLE transactions DROP COLUMN category_skipped; DROP TABLE money_back;
+  db.exec(`DROP TABLE inbox; ALTER TABLE transactions DROP COLUMN category_skipped; DROP TABLE money_back;
     CREATE TABLE owed_payments (id INTEGER PRIMARY KEY, owed_id INTEGER NOT NULL REFERENCES owed(id) ON DELETE CASCADE,
       transaction_id INTEGER NOT NULL UNIQUE REFERENCES transactions(id) ON DELETE CASCADE, amount INTEGER NOT NULL CHECK (amount > 0),
       was_kind TEXT NOT NULL, was_category_id INTEGER, was_period TEXT NOT NULL);

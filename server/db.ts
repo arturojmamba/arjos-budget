@@ -671,6 +671,21 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE money_back ADD COLUMN split_of INTEGER REFERENCES transactions(id) ON DELETE SET NULL;
   CREATE INDEX money_back_split ON money_back(split_of);
   `,
+  // v33: the notifications inbox on Overview: every notice, kept until you delete it (server/inbox.ts).
+  // A deleted one stays as a row (deleted_at) so it isn't added again while it's still due.
+  `
+  CREATE TABLE inbox (
+    id INTEGER PRIMARY KEY,
+    key TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    route TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    read_at TEXT,
+    deleted_at TEXT
+  );
+  `,
 ];
 
 export function openDb(file: string): DB {

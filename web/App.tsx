@@ -1,4 +1,5 @@
 import { UpdateBanner } from './components/Updates.tsx';
+import { InboxButton } from './components/Inbox.tsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Account, type Appearance, type Category, type Meta, type Profile, APP_NAME } from './api.ts';
 import { AppContext, Modal, useCurrentPageAdd, useGlassLight } from './components/ui.tsx';
@@ -240,6 +241,7 @@ export function App() {
                 aria-label={hidden ? 'Show balances' : 'Hide balances'} title={`${hidden ? 'Show' : 'Hide'} balances (H)`}>
                 <Icon name={hidden ? 'eye-off' : 'eye'} size={18} />
               </button>
+              {page.path === '/' && <InboxButton />}
               {page.path === '/' && <a className="btn afford-btn lit" href="#/afford" title="Try a purchase before you buy it (G then F)"><Icon name="scale" size={16} /> <span>Can I afford it?</span></a>}
               {pageAdd?.label !== null && (
                 <button className="btn btn-primary add-btn lit" onClick={() => (pageAdd ? pageAdd.run() : setAdding(true))} disabled={pageAdd?.disabled}

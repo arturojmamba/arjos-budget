@@ -15,6 +15,7 @@ import { listBudgets } from './budgets.ts';
 import { weekly, weekStart } from './insights.ts';
 import { ValidationError } from './money.ts';
 import { balanceCheckins } from './checkins.ts';
+import { addToInbox } from './inbox.ts';
 
 export interface NotifySettings {
   enabled: boolean;
@@ -242,5 +243,6 @@ export function runNotifications(db: DB, now: Date, show: (n: Notice) => boolean
   for (const n of dueNotifications(db, today, s)) {
     if (show(n)) { markSent(db, noticeKeys(n), today); shown.push(n); }
   }
+  addToInbox(db, shown);
   return shown;
 }

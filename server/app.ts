@@ -51,6 +51,7 @@ import { monthPlan } from './plan.ts';
 import { performance } from './performance.ts';
 import { payday, paydayStatus, setCheck, setPaydayBudgets, completePayday, reopenPayday, paydayLogs, addPaydayItem, deletePaydayItem } from './payday.ts';
 import { notifySettings, updateNotifySettings } from './notify.ts';
+import { inbox, markRead, deleteFromInbox } from './inbox.ts';
 import { spendingExplorer, cutBack, habits, budgetRecord, cashFlow, compareDrivers, weekly } from './insights.ts';
 
 type Handler = (ctx: { db: DB; params: Record<string, string>; query: URLSearchParams; body: any; session?: string; setCookie: (c: string) => void }) => unknown;
@@ -499,6 +500,11 @@ route('PUT', '/api/afford/plans/:id', ({ db, params, body }) => { updatePlan(db,
 route('PUT', '/api/afford/plans/:id/status', ({ db, params, body }) => { setPlanStatus(db, id(params), body?.status); return getPlan(db, id(params)); });
 route('DELETE', '/api/afford/plans/:id', ({ db, params }) => { deletePlan(db, id(params)); return { ok: true }; });
 route('POST', '/api/afford/plans/:id/confirm', ({ db, params, body }) => { const r = confirmPurchase(db, id(params), body ?? {}); affordCache.delete(db); return r; });
+
+// ---------- Notifications inbox (Overview's bell) ----------
+route('GET', '/api/inbox', ({ db }) => inbox(db));
+route('POST', '/api/inbox/read', ({ db, body }) => { markRead(db, Array.isArray(body?.ids) ? body.ids.map(Number) : undefined); return { ok: true }; });
+route('DELETE', '/api/inbox/:id', ({ db, params }) => { deleteFromInbox(db, params.id === 'all' ? 'all' : id(params)); return { ok: true }; });
 
 // ---------- Notifications (desktop app) ----------
 const notifyState = (db: Parameters<typeof notifySettings>[0]) => {

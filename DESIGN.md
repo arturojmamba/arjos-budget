@@ -175,6 +175,8 @@ Panels 12px radius; inputs and insets 8px; dialogs 16px; buttons, badges, chips 
   <!-- 2026-12-05 -->
 - **Coil score:** one number out of 100 for each Monday-to-Sunday week, like Health's sleep score: Spending 50, Steadiness 30, Surprises 20, in bands Very low 0–40, Low 41–60, OK 61–80, High 81–95, Very high 96+. The ring (`ScoreRing`) has a segment per part, sized by what it's worth and filled clockwise from the top, each in its own colour (`--score-spending`, `--score-steadiness`, `--score-surprises`); it is not a pace ring. Past weeks are points on a thin line with the axis on the right (`ScoreHistory`). Overview leads with last week's full score, since this week isn't over; the weekly report shows its own week, "so far" while it's running. The (i) opens the explainer (`ScoreAbout`). Worked out in server/score.ts.
   <!-- 2026-12-05 -->
+- **Notifications:** a bell in Overview's top bar. It's red while something is unread and plain otherwise; opening it reads everything, and what was new keeps a blue dot until it closes. The popover is anchored to the bell, newest first, 5 to a page. Notices stay until deleted (each one, or Delete all after a confirm). The inbox holds everything Coil works out to tell you, whether or not system notifications are on (server/inbox.ts).
+  <!-- 2026-12-05 -->
 - **Figures** (stat tiles and other headline amounts) use SF Pro Rounded, as Apple's Health and Fitness do.
 - **Colour tags:** an account's colour is a 10px dot, never a bar.
 - **Calendar:** cells have no box; today is the date in an accent circle; the picked day is a grey fill.

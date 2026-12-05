@@ -22,6 +22,7 @@ import { startServer, type Running } from '../server/start.ts';
 import { backup } from '../server/db.ts';
 import { Updater } from './update.ts';
 import { runNotifications, notifySettings, updateNotice, wasSent, markSent, type Notice } from '../server/notify.ts';
+import { addToInbox } from '../server/inbox.ts';
 import type { DesktopHost } from '../server/app.ts';
 
 const PRODUCT = 'Coil';
@@ -250,7 +251,7 @@ function startNotifications(updater: Updater | null) {
       const st = updater?.info().state;
       if (s.enabled && s.updates && st?.status === 'ready' && !win?.isFocused()) {
         const n = updateNotice(st.available.version);
-        if (!wasSent(running.db, n.key) && showNotice(n)) markSent(running.db, [n.key]);
+        if (!wasSent(running.db, n.key) && showNotice(n)) { markSent(running.db, [n.key]); addToInbox(running.db, [n]); }
       }
     } catch (e) { console.error('Notifications:', e); }
   };
