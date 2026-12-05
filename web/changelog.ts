@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.36",
+    "date": "2026-12-05",
+    "changes": [
+      "Coil fits your phone: a tab bar at the bottom with More for the other pages, dialogs that slide up as sheets with Save always in reach, bigger buttons for fingers, and fields that don't make Safari zoom. Add it to your Home Screen from Safari's Share menu and it opens full screen with its own icon"
+    ]
+  },
+  {
     "version": "1.21.35",
     "date": "2026-12-05",
     "changes": [
