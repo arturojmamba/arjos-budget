@@ -2008,3 +2008,8 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 :is(.activity, .insight-list, .tx-mini, .untracked) li:first-child, :is(.place-list, .cut-list) li:first-child button { background-image: none; }
 /* Big figures inside cards use the rounded face too. */
 .budget-left, .goal-saved, .cut-hero-num, .pay-big .money, .glance-pay strong, .isa-head strong, .payday-summary strong, .donut-value, .rules-stats strong, .amount-input { font-family: var(--figure-font); }
+
+/* ---------- Apple layout: Plan ---------- */
+/* A goal group is a section with a title; the account's colour is a dot beside it, as Mail shows mailbox colours. */
+.goal-acct-head .acct-colour { width: 10px; height: 10px !important; border-radius: 50%; align-self: center; }
+.goal-acct-head h2 { font-size: 17px; letter-spacing: var(--track-head); }
