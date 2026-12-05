@@ -187,7 +187,7 @@ export function App() {
   return (
     <AppContext.Provider value={ctx}>
       <div className="shell">
-        <aside className="sidebar on-navy">
+        <aside className="sidebar">
           <div className="brand"><BrandMark /><span>{APP_NAME}</span></div>
           <nav>
             {NAV_GROUPS.map((g, gi) => (
@@ -213,7 +213,7 @@ export function App() {
 
         <main className="main">
           <UpdateBanner />
-          <header ref={topbarRef} className={`topbar ${page.path === '/' ? 'on-navy band-top' : ''}`}>
+          <header ref={topbarRef} className="topbar">
             <div className="topbar-title">
               {backTo && (
                 <button type="button" className="back-link" onClick={goBack}>
@@ -310,8 +310,8 @@ export function applyAppearance(a: Appearance, p?: Profile) {
   r.style.setProperty('--accent', a.accent);
   // Text on the accent, and the accent as text, chosen so they stay readable whatever accent you pick.
   r.style.setProperty('--accent-ink', contrast(a.accent, '#0f1a2e') >= contrast(a.accent, '#ffffff') ? '#0f1a2e' : '#ffffff');
-  r.style.setProperty('--accent-text-light', readableOn(a.accent, '#fffdf8', '#000000'));
-  r.style.setProperty('--accent-text-dark', readableOn(a.accent, '#111c30', '#ffffff'));
+  r.style.setProperty('--accent-text-light', readableOn(a.accent, '#ffffff', '#000000'));
+  r.style.setProperty('--accent-text-dark', readableOn(a.accent, '#232325', '#ffffff'));
   setShowPence(a.showPence);
   const title = `${APP_NAME} · Personal finance`;
   document.title = title;

@@ -20,7 +20,6 @@ export function Overview({ month }: { month: string }) {
   const { data: upcoming } = useData<Occurrence[]>(() => api.get('/api/upcoming?days=35'), []);
   const { data: budgets } = useData<BudgetList>(() => api.get(`/api/budgets${qs({ month })}`), [month]);
   const { data: cycle } = useData<PayCycle>(() => api.get('/api/pay-cycle'), []);
-  const statsRef = useNavyBand();
   if (error) return <LoadError title="Couldn't load your summary" error={error} />;
   if (!s || !plan) return <div className="loading" />;
   const isCurrent = month === meta.currentMonth;
@@ -105,7 +104,7 @@ export function Overview({ month }: { month: string }) {
       {hasData && isCurrent && <PaydayCard />}
       {hasData && <HealthBanner />}
 
-      <div ref={statsRef} className={`stats ${heroOn ? 'stats-hero' : ''} on-navy band-stats`}>
+      <div className={`stats ${heroOn ? 'stats-hero' : ''}`}>
         {heroOn && cycle && <FreeHero s={s} plan={plan} cycle={cycle} />}
         <Stat label="Income" value={<Money value={s.income} />}
           sub={plan.incomeExpected > s.income ? `${money(plan.incomeExpected - s.income, { compact: true })} still expected`
@@ -438,24 +437,3 @@ function HealthBanner() {
   );
 }
 
-/** Paints the navy band on the page behind the greeting and the headline tiles, sized to end just below them. */
-function useNavyBand() {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const main = document.querySelector<HTMLElement>('.main');
-    if (!main) return;
-    const fit = () => {
-      const el = ref.current;
-      if (!el) return;
-      const h = el.getBoundingClientRect().bottom - main.getBoundingClientRect().top + 26;
-      main.style.setProperty('--band-h', `${Math.round(h)}px`);
-      main.classList.add('has-band');
-    };
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(main);
-    if (ref.current) ro.observe(ref.current);
-    return () => { ro.disconnect(); main.classList.remove('has-band'); main.style.removeProperty('--band-h'); };
-  });
-  return ref;
-}
