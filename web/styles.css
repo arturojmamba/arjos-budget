@@ -51,7 +51,7 @@
   --wants: #8b5cf6;
   /* A purchase you're simulating (Can I afford it?). */
   --purchase: #af52de;
-  /* The money score's three parts (web/components/score.tsx). */
+  /* The Coil score's three parts (web/components/score.tsx). */
   --score-spending: var(--spend);
   --score-steadiness: #5856d6;
   --score-surprises: #ff2d55;
@@ -2163,7 +2163,7 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
   .debt-history.cleared span:hover { background: var(--spend); }
 }
 
-/* ---------- Money score (1.22) ---------- */
+/* ---------- Coil score (1.22) ---------- */
 .score-ring { display: block; flex-shrink: 0; }
 .score-number { fill: var(--text); font-family: var(--figure-font); font-weight: 700; letter-spacing: var(--track-display); font-variant-numeric: tabular-nums; }
 .score-arc { transition: stroke-dasharray 650ms var(--ease-out); }
@@ -2194,7 +2194,7 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 @media (prefers-reduced-motion: reduce) { .score-arc { transition: none; } }
 .score-history-head { margin: 20px 0 8px; }
 
-/* The money score on Overview: ring, what it means, the weeks behind it. */
+/* The Coil score on Overview: ring, what it means, the weeks behind it. */
 .ov-score { display: grid; grid-template-columns: auto minmax(180px, 240px) minmax(0, 1fr); gap: 24px; align-items: center; }
 .ov-score-ring { background: none; border: 0; padding: 0; cursor: pointer; border-radius: 50%; display: block; }
 .ov-score-ring:active { transform: scale(0.97); transition: transform 100ms ease-out; }

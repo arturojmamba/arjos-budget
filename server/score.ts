@@ -1,5 +1,5 @@
 /**
- * The money score: one number out of 100 for each Monday-to-Sunday week, made of three parts.
+ * The Coil score: one number out of 100 for each Monday-to-Sunday week, made of three parts.
  *
  *   Spending (50)    Day-to-day spending against your usual week. Full marks at or under usual; it
  *                    falls as you go over and reaches 0 at 75% more than usual.

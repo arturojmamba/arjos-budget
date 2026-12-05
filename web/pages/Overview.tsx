@@ -135,7 +135,7 @@ export function Overview({ month }: { month: string }) {
         )}
       </div>
 
-      {/* How last week went, as one number: the money score */}
+      {/* How last week went, as one number: the Coil score */}
       {hasData && isCurrent && <ScoreCard />}
 
       {/* Then what this month still asks of you: budgets and what's due */}
@@ -442,7 +442,7 @@ function HealthBanner() {
 }
 
 /**
- * The money score on Overview: last week's ring (a full week, as a night is for sleep), how it moved
+ * The Coil score on Overview: last week's ring (a full week, as a night is for sleep), how it moved
  * from the week before, and the weeks behind it. Opens the weekly summary.
  */
 function ScoreCard() {
@@ -456,10 +456,10 @@ function ScoreCard() {
   // This week is the report's default, so it opens without a week in the address.
   const open = (from: string) => navigate(`/reports${qs({ tab: 'week', week: from === now?.from ? undefined : from })}`);
   return (
-    <Card title="Money score" action={<span className="row gap"><ScoreAboutButton /><button className="link-btn" onClick={() => open(s.from)}>Last week</button></span>}>
+    <Card title="Coil score" action={<span className="row gap"><ScoreAboutButton /><button className="link-btn" onClick={() => open(s.from)}>Last week</button></span>}>
       <div className="ov-score">
         <button type="button" className="ov-score-ring" onClick={() => open(s.from)} aria-label={`Open last week: ${s.score}, ${s.band}`}>
-          <ScoreRing score={s} size={120} label="Last week's money score" />
+          <ScoreRing score={s} size={120} label="Last week's Coil score" />
         </button>
         <div className="ov-score-text">
           <p className="score-band">{s.band}</p>

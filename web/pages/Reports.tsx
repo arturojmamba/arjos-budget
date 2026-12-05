@@ -355,7 +355,7 @@ function Week({ week }: { week: string | null }) {
 }
 
 /** Day-to-day spending against last week and a usual week, then the fixed costs, each figure once. */
-/** The week's money score: the ring and what made it, then the weeks before as points on a line. */
+/** The week's Coil score: the ring and what made it, then the weeks before as points on a line. */
 function WeekScoreCard({ week, current }: { week: string; current: boolean }) {
   const { meta } = useApp();
   const { data } = useData<ScoreData>(() => api.get(`/api/score${qs({ week, weeks: 26 })}`), [week]);
@@ -363,7 +363,7 @@ function WeekScoreCard({ week, current }: { week: string; current: boolean }) {
   const s = data.week;
   const pick = (from: string) => setParams('/reports', { tab: 'week', week: from >= mondayOf(meta.today) ? undefined : from });
   return (
-    <Card title="Money score" action={<ScoreAboutButton />}>
+    <Card title="Coil score" action={<ScoreAboutButton />}>
       {s ? (
         <div className="score-card">
           <div className="score-side">
@@ -375,7 +375,7 @@ function WeekScoreCard({ week, current }: { week: string; current: boolean }) {
             <ScoreParts score={s} />
           </div>
         </div>
-      ) : <p className="muted">Your money score starts once there are two full weeks of spending before this one. It compares each week with your own usual week.</p>}
+      ) : <p className="muted">Your Coil score starts once there are two full weeks of spending before this one. It compares each week with your own usual week.</p>}
       {data.history.length > 1 && <>
         <p className="field-label score-history-head">Last {data.history.length} weeks</p>
         <ScoreHistory history={data.history} selected={week} onPick={pick} />

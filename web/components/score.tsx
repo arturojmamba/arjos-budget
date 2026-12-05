@@ -1,5 +1,5 @@
 /**
- * The money score: a ring of three parts, the weeks behind it as points on a line, and what it means.
+ * The Coil score: a ring of three parts, the weeks behind it as points on a line, and what it means.
  * See server/score.ts for how it's worked out.
  */
 import React, { useState } from 'react';
@@ -48,7 +48,7 @@ export function ScoreRing({ score, size = 168, label }: { score: WeekScore; size
   let at = 0;
   return (
     <svg className="score-ring" width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img"
-      aria-label={`${label ?? 'Money score'}: ${score.score} out of 100, ${score.band}`}>
+      aria-label={`${label ?? 'Coil score'}: ${score.score} out of 100, ${score.band}`}>
       <g transform={`rotate(-90 ${size / 2} ${size / 2})`}>
         {PARTS.map((p) => {
           const len = (c * p.max) / 100 - gap;
@@ -136,7 +136,7 @@ export function ScoreHistory({ history, selected, onPick, height = 180 }: {
     <div className="viz score-history" ref={ref}>
       <div className="viz-plot" style={{ height }} onMouseLeave={() => setHover(null)}>
         {W > 0 && (
-          <svg width={W} height={height} role="img" aria-label={`Money score, last ${history.length} weeks`}>
+          <svg width={W} height={height} role="img" aria-label={`Coil score, last ${history.length} weeks`}>
             {ticks.map((t) => (
               <g key={t}>
                 <line x1={padL} x2={W - padR} y1={y(t)} y2={y(t)} className="viz-grid" />
@@ -176,9 +176,9 @@ export function ScoreHistory({ history, selected, onPick, height = 180 }: {
 /** What the score is and how it's worked out, in the way Health explains its sleep score. */
 export function ScoreAbout({ onClose }: { onClose: () => void }) {
   return (
-    <Modal title="About your money score" onClose={onClose}>
+    <Modal title="About your Coil score" onClose={onClose}>
       <div className="form score-about">
-        <p>Your money score is worked out each week, Monday to Sunday, from your day-to-day spending (50 points), how steady it was through the week (30 points) and surprises that knocked your plan (20 points). Your total score ranges from Very low to Very high:</p>
+        <p>Your Coil score is worked out each week, Monday to Sunday, from your day-to-day spending (50 points), how steady it was through the week (30 points) and surprises that knocked your plan (20 points). Your total score ranges from Very low to Very high:</p>
         <ul className="score-bands">{BANDS.map((b) => <li key={b.band}><strong>{b.band}</strong><span className="muted">{b.range}</span></li>)}</ul>
         <ul className="score-parts">
           <li><i style={{ background: PARTS[0].colour }} aria-hidden="true" /><span className="grow"><strong>Spending, 50 points.</strong> <span className="muted">Your day-to-day spending against a usual week (the middle of your last 8). Full marks at or under usual; it falls as you go over, to nothing at 75% more. Rent, bills and other fixed costs are left out, and so are one-offs.</span></span></li>
@@ -196,7 +196,7 @@ export function ScoreAboutButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="icon-btn sm" aria-label="About your money score" title="About your money score" onClick={() => setOpen(true)}><Icon name="info" size={16} /></button>
+      <button type="button" className="icon-btn sm" aria-label="About your Coil score" title="About your Coil score" onClick={() => setOpen(true)}><Icon name="info" size={16} /></button>
       {open && <ScoreAbout onClose={() => setOpen(false)} />}
     </>
   );
