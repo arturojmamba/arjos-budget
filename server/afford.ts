@@ -31,6 +31,8 @@ import { everydaySpending } from './monthfigures.ts';
 import { listAccounts } from './queries.ts';
 import { listGoals } from './goals.ts';
 import { plan } from './plan.ts';
+import { budgetCategoryIds as categoryIds, listBudgets } from './budgets.ts';
+import { perMonth } from './money.ts';
 import { isYourPay, yourPay } from './paycycle.ts';
 import { instalmentAmounts } from './debts.ts';
 import { firstDueIncluding, interestOn, interestRate, minimumDue, rateOn, statementClose } from './cards.ts';
@@ -139,9 +141,20 @@ export interface Context {
   accounts: ContextAccount[];
   /** Income, bills, loan repayments, saving and goal amounts from today to `end` (not cards, not day-to-day). */
   events: CashEvent[];
-  everyday: { average: number; spentThisMonth: number; months: number;
+  everyday: {
+    /** What the forecast spends a month: your budgets where you have them, your average for everything else. */
+    monthly: number;
+    /** Your average over the last full months with spending in them. */
+    average: number;
+    /** The part of `monthly` that comes from your budgets (bills inside a budget left out, they're dated events). */
+    budgeted: number;
+    spentThisMonth: number; months: number;
     /** Share of day-to-day spending that goes on each card (by account id): paid off on its due dates instead of the day you spend. */
     cardShare: Record<string, number> };
+  /** Free to spend this month, the same figure as Overview: pay less bills, saving and debts, less what you've spent. */
+  freeToSpend: number;
+  /** What's still unspent in your monthly budgets this month (bills inside them left out). */
+  budgetLeft: number;
   /** This month as the This month card counts it (income, bills, loan repayments, saving), so the figures match. */
   thisMonth: { income: number; bills: number; debts: number; saving: number };
   /** Your pay a month, and the regular saving and investing a month (used for overrides and the floor). */
@@ -621,6 +634,7 @@ export function loadContext(db: DB, today = todayIso(), months = 60): Context {
   // Day-to-day spending: the average of the last three full months with spending in them.
   const recent = [1, 2, 3, 4, 5, 6].map((n) => addMonths(monthOf(today), -n));
   const seen: number[] = [];
+  const seenMonths: string[] = [];
   const onCards = new Map<number, number>();
   for (const m of recent) {
     if (seen.length === 3) break;
@@ -628,6 +642,7 @@ export function loadContext(db: DB, today = todayIso(), months = 60): Context {
     const e = everydaySpending(db, m) - unlinkedBillSpending(db, m);
     if (e <= 0) continue;
     seen.push(e);
+    seenMonths.push(m);
     for (const r of db.prepare(
       `SELECT p.account_id AS id, -SUM(p.amount) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id JOIN accounts a ON a.id = p.account_id
        WHERE t.kind = 'expense' AND t.period = ? AND a.type = 'credit_card'
@@ -643,6 +658,35 @@ export function loadContext(db: DB, today = todayIso(), months = 60): Context {
   if (!seen.length) missing.push({ what: 'No day-to-day spending history yet', fix: 'Import a few months of statements, or enter your typical monthly spending below.' });
   else if (seen.length < 3) missing.push({ what: `Day-to-day spending is based on only ${seen.length} month${seen.length === 1 ? '' : 's'}`, fix: 'Import more history for a steadier average, or enter your own figure below.' });
   const now = plan(db, monthOf(today), today);
+
+  // What the forecast spends a month: your budgets for the categories they cover (less any bill inside a
+  // budget, which is already a dated event), and your average for everything else. Annual budgets, and
+  // weekly ones inside a monthly budget, leave their categories to the average.
+  const spendBudgets = (listBudgets(db, monthOf(today), today).budgets as any[]).filter((b) => b.kind === 'spending');
+  const monthlyCats = new Set(spendBudgets.filter((b) => b.period === 'monthly').flatMap((b) => categoryIds(db, b.id)));
+  const billsIn = new Map<string, number>(), unpaidIn = new Map<string, number>();
+  for (const i of now.bills.items) if (i.coveredBy) {
+    billsIn.set(i.coveredBy, (billsIn.get(i.coveredBy) ?? 0) + i.amount);
+    if (!i.paid) unpaidIn.set(i.coveredBy, (unpaidIn.get(i.coveredBy) ?? 0) + i.amount);
+  }
+  const covered = new Set<number>();
+  let budgeted = 0, budgetLeft = 0;
+  for (const b of spendBudgets) {
+    const cats = categoryIds(db, b.id);
+    if (b.period === 'annual' || (b.period === 'weekly' && cats.every((c) => monthlyCats.has(c)))) continue;
+    budgeted += Math.max(0, perMonth(b.limit, b.period) - (billsIn.get(b.name) ?? 0));
+    if (b.period === 'monthly') budgetLeft += Math.max(0, b.available - b.spent - (unpaidIn.get(b.name) ?? 0));
+    cats.forEach((c) => covered.add(c));
+  }
+  // Your past spending in those categories, bill payments left out (as they are from the average).
+  const coveredSpend = (m: string) => covered.size ? (db.prepare(
+    `SELECT IFNULL(SUM(-p.amount), 0) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id
+     WHERE t.kind = 'expense' AND t.period = ? AND p.category_id IN (${[...covered].map(() => '?').join(',')})
+       AND NOT EXISTS (SELECT 1 FROM recurring_payments rp JOIN recurring r ON r.id = rp.recurring_id
+                       WHERE rp.transaction_id = t.id AND r.type IN ('bill', 'subscription'))`,
+  ).get(m, ...covered) as { n: number }).n : 0;
+  const coveredAverage = seenMonths.length ? Math.round(seenMonths.reduce((s2, m) => s2 + coveredSpend(m), 0) / seenMonths.length) : 0;
+  const monthly = covered.size ? budgeted + Math.max(0, average - coveredAverage) : average;
   const spentThisMonth = everydaySpending(db, monthOf(today));
   const cardSet = new Set(accounts.filter((a) => a.type === 'credit_card').map((a) => a.id));
   const thisMonth = {
@@ -671,7 +715,8 @@ export function loadContext(db: DB, today = todayIso(), months = 60): Context {
   const savingPerMonth = -events.filter((e) => e.kind === 'saving' && e.period === nextMonth).reduce((s, e) => s + e.amount, 0);
   return {
     today, end, accounts: ctxAccounts, events,
-    everyday: { average, spentThisMonth, months: seen.length, cardShare }, thisMonth,
+    everyday: { monthly, average, budgeted: covered.size ? budgeted : 0, spentThisMonth, months: seen.length, cardShare }, thisMonth,
+    freeToSpend: now.freeToSpend, budgetLeft,
     pay: { amount: payAmount, name: pay?.name ?? null },
     savingPerMonth, cards,
     goals: goals.filter((g) => g.monthlyTarget).map((g) => ({ id: g.id, name: g.name, monthlyTarget: g.monthlyTarget, isEmergency: g.isEmergency, account: g.account?.name ?? null })),
@@ -719,7 +764,7 @@ export function forecast(ctx: Context, start: number, end: string, extra: { date
   // Overrides scale the matching events.
   const payScale = ov.pay != null && ctx.pay.amount > 0 ? ov.pay / ctx.pay.amount : 1;
   const saveScale = ov.saving != null && ctx.savingPerMonth > 0 ? ov.saving / ctx.savingPerMonth : 1;
-  const everyday = ov.everyday != null ? ov.everyday : ctx.everyday.average;
+  const everyday = ov.everyday != null ? ov.everyday : ctx.everyday.monthly;
   const ev: CashEvent[] = ctx.events.filter((e) => e.date <= end).map((e) => ({
     ...e, amount: Math.round(e.amount * (e.isPay ? payScale : e.kind === 'saving' ? saveScale : 1)),
   }));
@@ -917,6 +962,62 @@ export function assess(b: Built, withP: Forecast, without: Forecast, buffer: num
   return { level, title, reasons, adjustments, move, lowest, without: base };
 }
 
+/** January, or January 2028 when it isn't this year. */
+const monthName = (m: string, today: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', ...(m.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }), timeZone: 'UTC' });
+
+/**
+ * Free to spend in a month, as Overview counts it: this month the Overview figure, and a later month what it
+ * would show on the 1st (pay, less bills, saving and loan repayments). Everyday spending comes out of it.
+ */
+export function freeIn(ctx: Pick<Context, 'today' | 'freeToSpend'>, without: Forecast, month: string): number | null {
+  if (month === monthOf(ctx.today)) return ctx.freeToSpend;
+  const r = without.months.find((x) => x.month === month);
+  return r ? r.income - r.bills - r.debts - r.saving : null;
+}
+
+/** £22, £7.34: pence when there are any. */
+const exact = (p: number) => `£${(Math.abs(p) / 100).toLocaleString('en-GB', { minimumFractionDigits: p % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+
+/**
+ * Paying for something out of what's free to spend is a yes: it comes out of your everyday spending, which the
+ * forecast already counts. Paying outright, the price fits in this month's Free to spend (the Overview figure).
+ * Paying in instalments (Pay in 3, 0% or finance), each month's payments fit in what's free that month. A
+ * shortfall that's there anyway is shown on its own above the options; it doesn't turn a small purchase into
+ * a no. A buffer you set is still checked day by day.
+ */
+export function fitsFreeToSpend(ctx: Pick<Context, 'today' | 'freeToSpend' | 'budgetLeft' | 'everyday'>, p: Purchase, b: Built, withP: Forecast, without: Forecast, buffer: number): Assessment | null {
+  // An amount you've asked to keep in your account is checked day by day, as before.
+  if (buffer > 0 || b.blockers.length || !b.flows.length) return null;
+  const plan = b.kind === 'bnpl' || b.kind === 'instalments' || b.kind === 'finance';
+  if (b.kind !== 'outright' && !plan) return null;
+  const byMonth = new Map<string, number>();
+  for (const f of b.flows) { const m = monthOf(f.date < ctx.today ? ctx.today : f.date); byMonth.set(m, (byMonth.get(m) ?? 0) + f.amount); }
+  const months = [...byMonth].map(([month, paid]) => ({ month, paid, free: freeIn(ctx, without, month) }));
+  if (months.some((m) => m.free == null || m.paid > m.free)) return null;
+  const out = { level: 'yes' as const, adjustments: [], move: null, lowest: withP.lowest, without: without.lowest };
+  const thisMonth = monthOf(ctx.today);
+  const label = (m: { month: string }) => (m.month === thisMonth ? 'this month' : `in ${monthName(m.month, ctx.today)}`);
+  // Budget money a month still needs: this month what's unspent in your budgets, later months your budgets in full.
+  const needs = (m: { month: string }) => (m.month === thisMonth ? ctx.budgetLeft : ctx.everyday.budgeted);
+  const tightest = months.reduce((a, m) => (m.free! - m.paid - needs(m) < a.free! - a.paid - needs(a) ? m : a));
+  const left = tightest.free! - tightest.paid;
+  const squeeze = left < needs(tightest)
+    ? `That leaves ${gbp(left)} ${label(tightest)}, less than the ${gbp(needs(tightest))} ${tightest.month === thisMonth ? 'still in' : 'of'} your budgets, so you'd spend less elsewhere.`
+    : null;
+  if (!plan) {
+    if (months.length > 1 || tightest.month !== thisMonth) return null;
+    return { ...out, title: 'Yes, it fits in what you have free to spend',
+      reasons: [`${exact(tightest.paid)} comes out of the ${gbp(tightest.free!)} you have free to spend this month${squeeze ? '.' : `, leaving ${gbp(left)}.`}`, ...(squeeze ? [squeeze] : [])] };
+  }
+  const reasons = [months.length === 1
+    ? `${exact(tightest.paid)} comes out of the ${gbp(tightest.free!)} you have free to spend ${label(tightest)}.`
+    : `Each payment fits in what you have free to spend that month. The tightest is ${label(tightest)}: ${exact(tightest.paid)} of ${gbp(tightest.free!)}.`];
+  if (squeeze) reasons.push(squeeze);
+  const extra = extraCost(b);
+  if (extra > 0) reasons.push(`It costs ${gbp(extra)} more than the price, in ${b.totalInterest && b.totalFees ? 'interest and fees' : b.totalInterest ? 'interest' : 'fees'}.`);
+  return { ...out, title: 'Yes, the payments fit in what you have free to spend', reasons };
+}
+
 // ---------------------------------------------------------------------------
 // Everything together
 
@@ -969,7 +1070,7 @@ export function simulate(ctx: Context, input: SimInput): SimResult {
   const left = spareAfter(src, need);
   const options: OptionResult[] = built.map((b) => {
     const f = forecast(ctx, pl.start, end, b.flows, ov);
-    return { ...b, assessment: assess(b, f, baseline, buffer, left), forecast: f };
+    return { ...b, assessment: fitsFreeToSpend(ctx, p, b, f, baseline, buffer) ?? assess(b, f, baseline, buffer, left), forecast: f };
   });
 
   // The first day buying outright adds no shortfall: from that day on, the balance without it stays a price
@@ -1006,7 +1107,9 @@ export function simulate(ctx: Context, input: SimInput): SimResult {
   const assumptions: SimResult['assumptions'] = [
     { label: 'Available money today', value: `${gbp(pl.start)} in ${pl.accounts.map((a) => a.name).join(', ') || 'no current account'}`, changed: false },
     { label: 'Your pay', value: ctx.pay.amount || ov.pay ? `${gbp(ov.pay ?? ctx.pay.amount)} each payday${ctx.pay.name ? ` (${ctx.pay.name})` : ''}` : 'Not set up', changed: ov.pay != null },
-    { label: 'Day-to-day spending', value: `${gbp(ov.everyday ?? ctx.everyday.average)} a month${ov.everyday == null ? `, your average over the last ${ctx.everyday.months || 0} months` : ''}`, changed: ov.everyday != null },
+    { label: 'Day-to-day spending', value: `${gbp(ov.everyday ?? ctx.everyday.monthly)} a month${ov.everyday != null ? ''
+      : ctx.everyday.budgeted ? `: your budgets (${gbp(ctx.everyday.budgeted)}), and your average over the last ${ctx.everyday.months || 0} months for everything they don't cover`
+      : `, your average over the last ${ctx.everyday.months || 0} months`}`, changed: ov.everyday != null },
     { label: 'Regular saving and investing', value: `${gbp(ov.saving ?? ctx.savingPerMonth)} a month, including goals' monthly amounts`, changed: ov.saving != null },
     { label: 'Keep at least', value: buffer ? `Your current account stays at ${gbp(buffer)} or more` : 'Your current account stays at £0 or more', changed: ov.buffer != null },
     { label: 'Savings', value: spare ? `${gbp(spare)} spare in ${ctx.savings.spare.map((a) => a.name).join(', ')} can cover a shortfall. Your emergency fund and goals are left alone, unless a goal is for this purchase.` : 'No spare savings: your emergency fund and goals are left alone, unless a goal is for this purchase.', changed: false },

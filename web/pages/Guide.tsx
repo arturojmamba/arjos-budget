@@ -73,6 +73,7 @@ const PAGES: { name: string; to: string; icon: string; what: string; tips: strin
   { name: 'Can I afford it?', to: '/afford', icon: 'scale', what: 'Try a purchase before you buy it: pay outright, pay later, spread it, put it on a card, or save first, against your real figures.',
     tips: ['Enter the price and Coil works out each way to pay, day by day, with your pay, bills, debts, saving and normal spending on their real dates.',
       'Each way gets a plain answer, Yes, With savings or Not yet, and the reasons. With savings tells you how much to move, from where, and by when. Not yet says what would make it work.',
+      "Paying outright for no more than your Free to spend is a yes, and so is a plan whose payments each fit in their month's Free to spend: it comes out of your everyday spending. Coil tells you when that leaves less than your budgets need. For everyday spending it uses your budgets where you have them, and your average for the rest.",
       "Coil only counts on spare savings, never your emergency fund, money in other goals, or investments. Change any figure for one simulation under How this is worked out.",
       "Nothing changes until you press I've bought it or Save for this. Then Coil adds the debt, repayments or goal for you, and keeps the simulation."] },
   { name: 'Accounts', to: '/accounts', icon: 'wallet', what: 'Every account, its balance and its history.',

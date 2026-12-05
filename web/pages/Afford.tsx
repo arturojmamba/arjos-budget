@@ -31,7 +31,7 @@ interface Ctx {
   accounts: { id: number; name: string; type: string; colour: string; balance: number; emergency: number; goals: number; defaultIncluded: boolean; defaultAmount: number }[];
   cards: { accountId: number; name: string; owed: number; apr: number | null; promoApr: number | null; promoEnd: string | null; creditLimit: number | null; paysInFull: boolean; hasDetails: boolean }[];
   goals: { id: number; name: string; monthlyTarget: number; isEmergency: boolean; account: string | null }[];
-  pay: { amount: number; name: string | null }; everyday: { average: number; months: number }; savingPerMonth: number;
+  pay: { amount: number; name: string | null }; everyday: { monthly: number; average: number; budgeted: number; months: number }; savingPerMonth: number;
   missing: { what: string; fix: string }[];
 }
 interface Row { n: number; date: string; label: string; payment: number; interest: number; fees: number; principal: number; remaining: number }
@@ -608,7 +608,7 @@ function WorkedOut({ ctx, sim, overrides, onChange, disabled }: { ctx: Ctx; sim:
               <p className="muted small">Changes here only apply to this simulation.</p>
               <div className="grid-2">
                 <Field label="Your pay each payday" hint={`Usually ${money(ctx.pay.amount)}`}><PoundsInput value={overrides.pay ?? null} placeholder={penceToInput(ctx.pay.amount)} onChange={(v) => onChange({ ...overrides, pay: v })} ariaLabel="Pay" /></Field>
-                <Field label="Day-to-day spending a month" hint={`Your average: ${money(ctx.everyday.average)}`}><PoundsInput value={overrides.everyday ?? null} placeholder={penceToInput(ctx.everyday.average)} onChange={(v) => onChange({ ...overrides, everyday: v })} ariaLabel="Day-to-day spending" /></Field>
+                <Field label="Day-to-day spending a month" hint={ctx.everyday.budgeted ? `Your budgets and averages: ${money(ctx.everyday.monthly)}` : `Your average: ${money(ctx.everyday.monthly)}`}><PoundsInput value={overrides.everyday ?? null} placeholder={penceToInput(ctx.everyday.monthly)} onChange={(v) => onChange({ ...overrides, everyday: v })} ariaLabel="Day-to-day spending" /></Field>
                 <Field label="Saving and investing a month" hint={`Usually ${money(ctx.savingPerMonth)}`}><PoundsInput value={overrides.saving ?? null} placeholder={penceToInput(ctx.savingPerMonth)} onChange={(v) => onChange({ ...overrides, saving: v })} ariaLabel="Saving" /></Field>
                 <Field label="Keep at least this in your current account" hint="Room for the unexpected. £0 if empty."><PoundsInput value={overrides.buffer ?? null} placeholder="0.00" onChange={(v) => onChange({ ...overrides, buffer: v })} ariaLabel="Keep at least" /></Field>
               </div>

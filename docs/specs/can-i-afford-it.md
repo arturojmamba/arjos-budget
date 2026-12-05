@@ -23,7 +23,7 @@ Interest: an APR becomes a rate per payment as (1 + APR)^(1/payments a year) −
 ## Forecast (server/afford.ts)
 - Day by day from today's current-account balance to the end of the longest option (at least 12 months, at most 5 years), with and without the purchase. Every option uses the same horizon so they compare fairly.
 - Pay, bills and subscriptions (your share), loan and BNPL repayments, regular saving and investing, and goals' monthly amounts (the day after the pay that funds the month), all on their real dates.
-- Day-to-day spending spread evenly from the average of the last three full months, with bills that weren't linked yet left out. The share usually spent on cards leaves your account on each card's due date with what you owe today, so card spending and card repayments are never both counted.
+- Day-to-day spending spread evenly: your budgets for the categories they cover (less any bill inside a budget, which is already on its date), and the average of the last three full months for everything else, with bills that weren't linked yet left out. With no budgets it's the average alone. The share usually spent on cards leaves your account on each card's due date with what you owe today, so card spending and card repayments are never both counted.
 - Monthly rows use the calendar month (income and saving by the month they're for), and this month matches the This month card (ADR 0001).
 
 ## The money it works with
@@ -35,6 +35,7 @@ Interest: an APR becomes a rate per payment as (1 + APR)^(1/payments a year) −
 
 ## The answer (one per way to pay)
 Each way is judged on the shortfall it adds: how far the current account would go below what you want to keep (£0 unless you change it), compared with not buying.
+- **Yes, it fits in what you have free to spend**: paying outright this month for no more than Free to spend (the Overview figure). Paying in instalments (Pay in 3 or 4, 0%, finance), each month's payments fit in that month's Free to spend: the Overview figure this month, and pay less bills, saving and loan repayments in later months, as Overview would show on the 1st. It comes out of your everyday spending, so a shortfall that's there anyway doesn't turn it into a no. When it leaves less than your budgets still need, the answer says so. Skipped when you've set an amount to keep: that's checked day by day.
 - **Yes**: it adds no shortfall. Titles: "Yes, you can pay for it outright", "Yes, you can manage these payments", "Yes, you can save for it by …" (or "you've already saved for it").
 - **With savings**: it adds a shortfall that your goal for it or spare savings cover. The answer names the amount, where from and the date to move it by ("Move £140 from your New laptop goal into your current account before 20 Dec").
 - **Not yet**: savings don't cover it, or the way can't work (over a card's limit, say). The answer says what would make it work: the date from which paying outright needs no savings, or another way to pay.

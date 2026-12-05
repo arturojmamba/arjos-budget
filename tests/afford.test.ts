@@ -4,6 +4,7 @@ import { testDb } from './fixtures.ts';
 import { interestRate as periodicRate } from '../server/cards.ts';
 import { createRecurring, setPayment as tickOff } from '../server/recurring.ts';
 import { createGoal } from '../server/goals.ts';
+import { createBudget } from '../server/budgets.ts';
 import { createAccount } from '../server/admin.ts';
 import { createTransaction, simpleToPostings } from '../server/ledger.ts';
 import { saveDebt } from '../server/debts.ts';
@@ -321,6 +322,61 @@ test('a shortfall that is there anyway is shown once, and not blamed on the purc
   assert.ok(by('12i').totalPayable > by('12').totalPayable);
   assert.ok(r.earliest && r.earliest > '2026-11-20', 'paying outright works later');
   assert.match(by('out').assessment.adjustments[0], /^Wait until /);
+});
+
+test('paying outright for something that fits in Free to spend is a yes, even with a shortfall there anyway', () => {
+  const { db } = world({ balance: 30000 });
+  const ctx = loadContext(db, TODAY, 24);
+  assert.ok(ctx.freeToSpend > 2200, 'the Overview figure');
+  const r = simulate(ctx, { purchase: { name: 'Curtains', price: 2200, date: '2026-11-20' }, options: [{ id: 'out', kind: 'outright' }, { id: 'p3', kind: 'bnpl', preset: 'pay_in_3' }] });
+  // Rent and the card still take the account to −£625 before payday, whatever you buy: that's shown once, above.
+  assert.equal(r.anyway!.balance, -62500);
+  const out = r.options.find((o) => o.id === 'out')!.assessment;
+  assert.equal(out.level, 'yes');
+  assert.match(out.title, /fits in what you have free to spend/);
+  assert.match(out.reasons[0], /^£22 comes out of the £[\d,]+ you have free to spend this month, leaving £[\d,]+\.$/);
+  // Pay in 3: each month's payment fits in what that month has free to spend.
+  const p3 = r.options.find((o) => o.id === 'p3')!.assessment;
+  assert.equal(p3.level, 'yes', p3.reasons.join(' '));
+  assert.match(p3.title, /payments fit in what you have free to spend/);
+  assert.match(p3.reasons[0], /^Each payment fits in what you have free to spend that month\. The tightest is (this month|in \w+( \d{4})?): £7\.3\d of £[\d,]+\.$/);
+  // A payment bigger than a month has free: the day-by-day check decides.
+  const huge = simulate(ctx, { purchase: { name: 'Car', price: 1500000, date: '2026-11-20' }, options: [{ id: 'p3', kind: 'bnpl', preset: 'pay_in_3' }] });
+  assert.doesNotMatch(huge.options[0].assessment.title, /free to spend/);
+  // Next month it isn't this month's money: the day-by-day check decides.
+  const later = simulate(ctx, { purchase: { name: 'Curtains', price: 2200, date: '2026-12-02' }, options: [{ id: 'out', kind: 'outright' }] });
+  assert.doesNotMatch(later.options[0].assessment.title, /free to spend/);
+  // More than is free to spend: the day-by-day check decides.
+  const big = simulate(ctx, { purchase: { name: 'Sofa', price: ctx.freeToSpend + 100, date: '2026-11-20' }, options: [{ id: 'out', kind: 'outright' }] });
+  assert.doesNotMatch(big.options[0].assessment.title, /free to spend/);
+});
+
+test('day-to-day spending follows your budgets where you have them, and your average for the rest', () => {
+  const { db } = world();
+  const cat = (n: string) => (db.prepare("SELECT id FROM categories WHERE name = ? AND kind = 'expense'").get(n) as { id: number }).id;
+  // All £900 a month of history is groceries; a £600 groceries budget replaces it, and £50 of eating out has no history.
+  createBudget(db, { name: 'Food', period: 'monthly', amount: 60000, categoryIds: [cat('Groceries')] }, '2026-11-01');
+  const ctx = loadContext(db, TODAY, 24);
+  assert.equal(ctx.everyday.average, 90000, 'the history is unchanged');
+  assert.equal(ctx.everyday.budgeted, 60000);
+  assert.equal(ctx.everyday.monthly, 60000);
+  createTransaction(db, simpleToPostings({ kind: 'expense', date: '2026-10-12', description: 'Lunch', accountId: (db.prepare("SELECT id FROM accounts WHERE name = 'Northbank Current'").get() as { id: number }).id, categoryId: cat('Eating Out'), amount: 15000 } as any));
+  const ctx2 = loadContext(db, TODAY, 24);
+  assert.equal(ctx2.everyday.monthly, 60000 + 5000, 'the budget, plus the average of what it does not cover');
+  const r = simulate(ctx2, { purchase: { name: 'X', price: 100, date: '2026-12-02' }, options: [{ id: 'o', kind: 'outright' }] });
+  assert.match(r.assumptions.find((a) => a.label === 'Day-to-day spending')!.value, /your budgets \(£600\)/);
+});
+
+test('a purchase that eats into money your budgets still need says so, and is still a yes', () => {
+  const { db } = world();
+  const cat = (n: string) => (db.prepare("SELECT id FROM categories WHERE name = ? AND kind = 'expense'").get(n) as { id: number }).id;
+  createBudget(db, { name: 'Food', period: 'monthly', amount: 60000, categoryIds: [cat('Groceries')] }, '2026-11-01');
+  const ctx = loadContext(db, TODAY, 24);
+  assert.equal(ctx.budgetLeft, 60000, 'nothing spent on food yet this month');
+  const r = simulate(ctx, { purchase: { name: 'TV', price: ctx.freeToSpend - 10000, date: '2026-11-20' }, options: [{ id: 'out', kind: 'outright' }] });
+  const a = r.options[0].assessment;
+  assert.equal(a.level, 'yes');
+  assert.match(a.reasons[1], /^That leaves £100 this month, less than the £600 still in your budgets, so you'd spend less elsewhere\.$/);
 });
 
 test('overrides change only what you change, and are marked as changed; a buffer is kept', () => {
