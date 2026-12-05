@@ -3,6 +3,16 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.29",
+    "date": "2026-12-05",
+    "changes": [
+      "Can I afford it?: paying outright for no more than your Free to spend is a yes, even when your account is already heading short. The shortfall is shown on its own above the options",
+      "Can I afford it?: Pay in 3 and other plans are a yes when each month's payments fit in that month's Free to spend",
+      "Can I afford it?: the answer tells you when a purchase leaves less than your budgets still need",
+      "Can I afford it?: everyday spending in the forecast follows your budgets where you have them, and your average for the rest"
+    ]
+  },
+  {
     "version": "1.21.28",
     "date": "2026-12-05",
     "changes": [
