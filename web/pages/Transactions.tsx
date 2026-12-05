@@ -131,7 +131,7 @@ export function Transactions({ params }: { params: URLSearchParams }) {
   const budgetName = useBudgetName(f.budgetId);
 
   return (
-    <div className="page">
+    <div className="page txn-page">
       <div className="toolbar">
         <div className="search">
           <Icon name="search" size={16} />
