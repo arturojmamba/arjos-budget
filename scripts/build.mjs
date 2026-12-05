@@ -10,6 +10,8 @@ const watch = process.argv.includes('--watch');
 
 fs.mkdirSync(outdir, { recursive: true });
 fs.copyFileSync(path.join(root, 'web', 'index.html'), path.join(outdir, 'index.html'));
+// The phone's Home Screen icon and web app manifest (Add to Home Screen on iPhone).
+for (const f of ['apple-touch-icon.png', 'manifest.webmanifest']) fs.copyFileSync(path.join(root, 'web', f), path.join(outdir, f));
 
 const options = {
   entryPoints: { main: path.join(root, 'web', 'main.tsx') },

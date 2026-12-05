@@ -2243,3 +2243,81 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 .devices-list li { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--fill); }
 .devices-add { align-items: flex-end; margin-top: 12px; }
 .devices-add .field { flex: 1; margin: 0; }
+
+/* Words only for a phone (shown in the phone section below). */
+.phone-only { display: none; }
+
+/* ==========================================================================
+   Phone (iPhone and other narrow touch screens). Last in the file, so it wins over the desktop
+   restyle above. Coil opens on a phone through Settings › Other devices.
+   ========================================================================== */
+@media (max-width: 760px) {
+  /* One column; the page clears the notch sides and the tab bar. */
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .main { padding: 0 max(16px, env(safe-area-inset-left)) calc(96px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-right)); }
+
+  /* Top bar: a large title, as iOS has, with the actions beside it and the month underneath. */
+  .topbar { padding: calc(8px + env(safe-area-inset-top)) 0 8px; gap: 8px; margin-bottom: 4px; }
+  .topbar h1 { font-size: 28px; line-height: 1.15; letter-spacing: -0.02em; }
+  .topbar-actions { gap: 8px; }
+  .topbar-actions .icon-btn, .topbar .afford-btn, .topbar .add-btn { width: 40px; height: 40px; padding: 0; justify-content: center; }
+  .topbar .afford-btn span { display: none; }
+  .topbar .month-nav { order: 3; width: 100%; justify-content: space-between; }
+
+  /* Tab bar: glass along the bottom, above the home indicator. */
+  .tabbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; padding: 6px max(4px, env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-right));
+    background: var(--glass-strong); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); border-top: 0.5px solid var(--border); }
+  .tabbar a, .tabbar button { flex: 1; min-height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 10px; font-weight: 600; color: var(--text-3); text-decoration: none; }
+  .tabbar a.active, .tabbar button.active { color: var(--accent-text); }
+  .more-panel { background: var(--glass-strong); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
+    padding-bottom: calc(72px + env(safe-area-inset-bottom)); animation: sheet-up 320ms var(--spring); }
+  .more-panel::before { content: ''; grid-column: 1 / -1; justify-self: center; width: 36px; height: 5px; border-radius: 3px; background: var(--border-strong); margin-bottom: 4px; }
+
+  /* Dialogs become sheets from the bottom: the thumb's end of the screen. */
+  .overlay { padding: calc(24px + env(safe-area-inset-top)) 0 0; overscroll-behavior: contain; }
+  /* margin-top: auto keeps a short sheet on the bottom edge; a tall one scrolls with the overlay. */
+  .modal, .modal-wide { max-width: none; margin-top: auto; border-radius: 20px 20px 0 0;
+    padding-bottom: env(safe-area-inset-bottom); animation: sheet-up 340ms var(--spring); transform-origin: 50% 100%; }
+  .overlay.leaving .modal { animation: sheet-down 220ms var(--ease-out) forwards; }
+  .modal-head { position: sticky; top: 0; z-index: 2; background: var(--surface); padding: 16px 16px 8px; }
+  .modal-body { padding: 8px 16px 16px; }
+  .modal-foot { position: sticky; bottom: 0; background: var(--surface); padding: 12px 16px; }
+  .modal .segmented { overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .modal .segmented::-webkit-scrollbar { display: none; }
+
+  /* Touch: 16px text in fields so Safari doesn't zoom, and targets a finger can hit. */
+  input, select, textarea { font-size: 16px; }
+  .icon-btn { width: 40px; height: 40px; }
+  .icon-btn.sm { width: 32px; height: 32px; }
+  .btn { min-height: 40px; }
+  .btn-sm { min-height: 34px; }
+  .link-btn { padding-block: 4px; }
+  button, a, select, input, label { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+
+  /* Toasts sit above the tab bar. */
+  .toasts { bottom: calc(76px + env(safe-area-inset-bottom)); width: calc(100% - 32px); }
+
+  /* Notifications: a panel across the top, not a popover off the edge. */
+  .inbox-panel { position: fixed; top: calc(60px + env(safe-area-inset-top)); left: 12px; right: 12px; width: auto; transform-origin: top right; }
+  .inbox-del { opacity: 1; }
+
+  /* Categories: dragging needs a mouse, so the arrows do the reordering, and the count makes room. */
+  .cat-manage .drag-handle, .cat-manage .cat-count { display: none; }
+  .no-phone { display: none; }
+  .phone-only { display: inline; }
+  .txn-check { width: 22px; height: 22px; }
+  .reorder { opacity: 1; }
+  .reorder .icon-btn { width: 32px; height: 32px; }
+  /* Skipped import rows: what it was on one line, the buttons under it. */
+  .skipped-list li { flex-wrap: wrap; row-gap: 4px; }
+  .skipped-list li .grow { flex-basis: calc(100% - 100px); }
+  /* Debts: the badges go under a long name. */
+  .debt-top { flex-wrap: wrap; }
+  .budget-name { flex-wrap: wrap; row-gap: 4px; }
+}
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@keyframes sheet-down { to { transform: translateY(100%); } }
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .modal, .more-panel { animation: fade 200ms var(--ease-out); }
+  .overlay.leaving .modal { animation: fade-out 180ms var(--ease-out) forwards; }
+}

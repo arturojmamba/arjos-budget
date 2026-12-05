@@ -522,7 +522,7 @@ function SkippedRows() {
   const shown = showAll ? data : data.slice(0, 8);
   return (
     <Card title={`Skipped rows (${data.length})`} pad={false} action={<span className="muted small">Not in your transactions. Bring one back if you skipped it by mistake.</span>}>
-      <ul className="cat-manage">
+      <ul className="cat-manage skipped-list">
         {shown.map((s) => (
           <li key={s.id}>
             <span className="muted small" style={{ minWidth: 86 }}>{shortDate(s.date)}</span>

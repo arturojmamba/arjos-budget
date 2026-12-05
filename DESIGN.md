@@ -224,6 +224,17 @@ Coil is used every day, so most things don't move. Motion has to have a purpose:
 - Hover effects are colour only and sit behind `@media (hover: hover) and (pointer: fine)`.
 - Reduce motion (the system setting) stops anything moving: no slides, scales or springs. Dialogs, menus, toasts and revealed sections cross-fade instead, so you still see that something changed.
 
+### On a phone
+
+Coil is also opened on an iPhone (Safari, through Tailscale, or saved to the Home Screen). Everything at 760px wide or less lives in the last section of `web/styles.css`, after every desktop rule, so it wins; desktop widths don't change.
+
+- **Navigation is a tab bar at the bottom** (Overview, Transactions, Budgets, Bills, More), in glass, clear of the home indicator. More opens as a sheet with a grabber.
+- **Dialogs are sheets from the bottom edge**, rounded at the top, with the title and the Save bar pinned. A tall sheet scrolls with its overlay, never inside itself, so the no-scroll-bar rule above still holds.
+- **Fingers, not pointers.** Buttons are at least 40px tall (icon buttons 40px, small ones 32px), fields use 16px text so Safari doesn't zoom, and nothing relies on hover or drag: drag handles hide and the arrows do the job.
+- **Safe areas.** The top bar, tab bar, sheets and toasts pad by `env(safe-area-inset-*)` for the Dynamic Island and home indicator.
+- Check new screens at 393×852 (iPhone 15 Pro) as well as 1280 and 800.
+  <!-- 2026-12-05: "Now that the app can be accessed through my phone, please audit the app screens and develop it to be accessible on phones. i have an iphone 15 pro" -->
+
 ## Privacy
 
 - **Anything Coil shows outside its own window hides amounts unless the user turns them on**: notifications, the tray or menu bar, and anything added later (widgets, badges). Show what happened ("A bill is due tomorrow"), not how much.

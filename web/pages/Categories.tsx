@@ -63,7 +63,7 @@ export function Categories() {
     return (
       <Card title={kind === 'expense' ? 'Spending categories' : 'Income categories'} pad={false} className={kind === 'income' ? 'cat-side' : undefined}
 >
-        <p className="muted small cat-hint">Drag to reorder, or use the arrows. This is the order used in pickers and lists.</p>
+        <p className="muted small cat-hint"><span className="no-phone">Drag to reorder, or use the arrows.</span><span className="phone-only">Use the arrows to reorder.</span> This is the order used in pickers and lists.</p>
         <ul className="cat-manage">
           {parents.map((p) => {
             const subs = categories.filter((c) => c.parentId === p.id);
@@ -77,7 +77,7 @@ export function Categories() {
                   {p.archived && <Badge>Archived</Badge>}
                   {p.kind === 'expense' && looksLikeTransfer(p.name) && <span title="Payments in this category count as spending. Card repayments and moves between your own accounts should be transfers instead."><Badge tone="warn">Counts as spending</Badge></span>}
                 </span>
-                <span className="muted small" title={`${p.transactionCount} transactions`} aria-label={`${p.transactionCount} transactions`}>{p.transactionCount}</span>
+                <span className="muted small cat-count" title={`${p.transactionCount} transactions`} aria-label={`${p.transactionCount} transactions`}>{p.transactionCount}</span>
                 {arrows(p, parents)}
                 <button className="icon-btn" title="Add subcategory" aria-label={`Add subcategory to ${p.name}`} onClick={() => setEditing({ cat: null, kind, parentId: p.id })}><Icon name="plus" size={16} /></button>
                 <button className="icon-btn" aria-label={`Edit ${p.name}`} onClick={() => setEditing({ cat: p, kind })}><Icon name="edit" size={16} /></button>
@@ -87,7 +87,7 @@ export function Categories() {
                   <span className="drag-handle" aria-hidden="true"><Icon name="grip" size={14} strokeWidth={3} /></span>
                   {c.icon ? <CatGlyph icon={c.icon} className="sub-emoji" /> : <span className="dot" style={{ background: c.colour }} />}
                   <span className="grow">{c.name}{c.archived && <Badge>Archived</Badge>}</span>
-                  <span className="muted small" title={`${c.transactionCount} transactions`} aria-label={`${c.transactionCount} transactions`}>{c.transactionCount}</span>
+                  <span className="muted small cat-count" title={`${c.transactionCount} transactions`} aria-label={`${c.transactionCount} transactions`}>{c.transactionCount}</span>
                   {subs.length > 1 && arrows(c, subs)}
                   <button className="icon-btn" aria-label={`Edit ${c.name}`} onClick={() => setEditing({ cat: c, kind })}><Icon name="edit" size={16} /></button>
                 </li>
