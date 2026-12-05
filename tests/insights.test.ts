@@ -87,6 +87,16 @@ test('habits leave out one-offs; payday curve builds from day 0', () => {
   assert.equal(p.flexible.spentToday, 7000);
 });
 
+test('payday: a big refund is a one-off too, so the usual curve stays above zero', () => {
+  const { db, acc, cat, spend } = setup();
+  for (const m of ['2026-04', '2026-05', '2026-06']) { spend(`${m}-02`, 'BASKETCO', 50, 'Groceries'); spend(`${m}-20`, 'BASKETCO', 50, 'Groceries'); }
+  createTransaction(db, simpleToPostings({ kind: 'expense', refund: true, date: '2026-06-03', description: 'CAR DEALER', accountId: acc, amount: 800000, categoryId: cat('Shopping') })); // the car went back
+  const p: any = payday(db, '2026-07-05');
+  assert.ok(p.flexible.usual.every((x: number) => x >= 0));
+  assert.equal(p.flexible.usual[3], 5000);
+  assert.ok(p.flexible.firstWeekShare > 0 && p.flexible.firstWeekShare <= 1);
+});
+
 test('compare shows the places behind the difference', () => {
   const { db, spend } = setup();
   spend('2026-09-10', 'GRILLHOUSE', 20, 'Eating Out');

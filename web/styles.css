@@ -896,6 +896,8 @@ input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); marg
 
 /* ---------- Phase 6: reports ---------- */
 .report-tabs .segmented { flex-wrap: nowrap; }
+.report-tabs .segmented button { white-space: nowrap; }
+@media (max-width: 960px) { .report-tabs .segmented button { padding-left: 10px; padding-right: 10px; } }
 .sm-text { display: none; }
 /* Short labels (Reports tabs) once the window is too narrow for the long ones. */
 @media (max-width: 960px) { .hide-sm-text { display: none; } .sm-text { display: inline; } }
@@ -1222,11 +1224,39 @@ kbd { font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding
 .breakdown td .ellipsis { max-width: 220px; }
 .key-box { width: 10px; height: 10px; border-radius: 3px; flex: 0 0 auto; display: inline-block; }
 .pad { padding: 12px 20px; margin: 0; }
-.place-list, .tx-mini { list-style: none; margin: 0; padding: 0; }
-.place-list button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 20px; border: 0; border-top: 1px solid var(--border); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.place-list li:first-child button { border-top: 0; }
-.place-list button:hover { background: var(--surface-2); }
-.place-list .grow { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 1px; }
+.place-list, .tx-mini, .cut-list { list-style: none; margin: 0; padding: 0; }
+.place-list button, .cut-list button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 20px; border: 0; border-top: 1px solid var(--border); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.place-list li:first-child button, .cut-list li:first-child button { border-top: 0; }
+.place-list button:hover, .cut-list button:hover { background: var(--surface-2); }
+.place-list .grow, .cut-list .grow { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 1px; }
+/* Spending sub-views, custom dates and Compare */
+.report-sub { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: -4px; }
+.report-sub .segmented { flex-wrap: nowrap; background: transparent; padding: 0; gap: 6px; }
+.report-sub .segmented button { border: 1px solid var(--border); }
+.report-sub .range-dates { margin-left: auto; }
+.report-filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.report-filters select { width: auto; max-width: 100%; }
+.range-picker, .range-dates { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.range-picker select { width: auto; }
+.range-dates input[type="date"] { width: 150px; }
+.compare-pickers { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 1000px) { .compare-pickers { grid-template-columns: 1fr; } }
+/* Where to cut back */
+.cut-hero { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: 18px 22px; border-radius: var(--radius); background: var(--accent-soft); }
+.cut-hero-num { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
+.cut-delta { display: flex; flex-direction: column; align-items: flex-end; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.year-bar { display: block; height: 5px; border-radius: 3px; background: var(--track); margin-top: 5px; overflow: hidden; max-width: 260px; }
+.year-bar span { display: block; height: 100%; border-radius: 3px; }
+/* Habits */
+.hbar { display: inline-block; width: 64px; height: 8px; border-radius: 4px; background: var(--track); margin-right: 8px; vertical-align: middle; overflow: hidden; }
+.hbar span { display: block; height: 100%; background: var(--spend); border-radius: 4px; }
+.hbar.total span { background: var(--text-2); }
+.sizes td { white-space: nowrap; }
+@media (max-width: 960px) { .report-table .habit-extra { display: none; } }
+/* Payday to payday */
+.payday-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.payday-summary > div { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; background: var(--surface-2); border-radius: 10px; min-width: 0; }
+.payday-summary strong { font-size: 20px; letter-spacing: -0.01em; }
 .tx-mini li { display: flex; align-items: center; gap: 12px; padding: 9px 20px; border-top: 1px solid var(--border); font-size: 14px; }
 .tx-mini li:first-child { border-top: 0; }
 .tx-mini .date { width: 82px; flex: 0 0 auto; }
@@ -1285,7 +1315,9 @@ button.viz-key:hover { background: var(--surface-2); color: var(--text); }
 @media (max-width: 760px) {
   .report-table .hide-sm { display: none; }
   .breakdown td .ellipsis { max-width: 140px; }
-  .tx-mini li, .place-list button { padding-left: 14px; padding-right: 14px; }
+  .tx-mini li, .place-list button, .cut-list button { padding-left: 14px; padding-right: 14px; }
+  .payday-summary { grid-template-columns: minmax(0, 1fr); }
+  .cut-hero-num { font-size: 22px; }
   .report-table th:first-child, .report-table td:first-child { padding-left: 14px; }
   .report-table td:last-child, .report-table th:last-child { padding-right: 14px; }
 }

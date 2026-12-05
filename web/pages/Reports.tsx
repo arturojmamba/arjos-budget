@@ -7,43 +7,68 @@ import { StackedBars, useHidden } from '../components/viz.tsx';
 import { Icon, CatGlyph } from '../components/Icon.tsx';
 import { SERIES } from '../series.ts';
 import { navigate, setParams } from '../router.ts';
+import { type Range, iso, lastMonths, shortMonth, rangeText } from '../reportDates.ts';
+import { CompareTab, CutBack, Habits, PaydayToPayday, FlowDetail, DateRange, type Look, type PaydayData, type FlowRow } from './ReportsMore.tsx';
 
-type Tab = 'spending' | 'week' | 'flow' | 'networth' | 'year';
+type Tab = 'spending' | 'week' | 'compare' | 'flow' | 'networth' | 'year';
 /** Phones get the short label. */
 const both = (long: string, short: string) => <><span className="hide-sm-text">{long}</span><span className="sm-text">{short}</span></>;
 const TABS: { value: Tab; label: React.ReactNode }[] = [
-  { value: 'spending', label: 'Spending' }, { value: 'week', label: 'Week' }, { value: 'flow', label: both('Money in and out', 'In and out') }, { value: 'networth', label: 'Net worth' },
+  { value: 'spending', label: 'Spending' }, { value: 'week', label: 'Week' }, { value: 'compare', label: 'Compare' }, { value: 'flow', label: both('Money in and out', 'In and out') }, { value: 'networth', label: 'Net worth' },
   { value: 'year', label: both('Year in review', 'Year') },
 ];
 /** Old links still land somewhere sensible. */
-const OLD: Record<string, Tab> = { compare: 'spending', trends: 'spending', merchants: 'spending', explore: 'spending', cashflow: 'flow' };
+const OLD: Record<string, Tab> = { trends: 'spending', merchants: 'spending', explore: 'spending', cashflow: 'flow' };
 
-type Period = '3' | '6' | '12' | '24';
+type Period = '3' | '6' | '12' | '24' | 'custom';
 const PERIODS: { value: Period; label: React.ReactNode }[] = [
   { value: '3', label: both('3 months', '3m') }, { value: '6', label: both('6 months', '6m') }, { value: '12', label: both('12 months', '12m') }, { value: '24', label: both('2 years', '2y') },
 ];
+/** Spending and Habits can also take dates of your own. */
+const PERIODS_CUSTOM = [...PERIODS, { value: 'custom' as Period, label: 'Custom' }];
+
+type View = 'where' | 'habits' | 'cutback';
+const VIEWS: { value: View; label: string }[] = [{ value: 'where', label: 'Where it went' }, { value: 'habits', label: 'Habits' }, { value: 'cutback', label: 'Where to cut back' }];
 const periodWords = (n: number) => (n === 24 ? '2 years' : `${n} months`);
 
 export function Reports({ params }: { params: URLSearchParams }) {
   usePageAdd(null);
   const raw = params.get('tab') ?? 'spending';
   const tab: Tab = OLD[raw] ?? (TABS.some((t) => t.value === raw) ? raw as Tab : 'spending');
-  const months = (PERIODS.some((p) => p.value === params.get('months')) ? params.get('months') : '12') as Period;
+  const { meta } = useApp();
+  const view: View = VIEWS.some((v) => v.value === params.get('view')) ? params.get('view') as View : 'where';
+  const custom = tab === 'spending' && params.get('months') === 'custom';
+  // Custom dates only apply on Spending; elsewhere fall back to 12 months.
+  const months = (custom ? 'custom' : PERIODS.some((p) => p.value === params.get('months')) ? params.get('months') : '12') as Period;
+  const range: Range = custom ? { from: params.get('from') || lastMonths(meta.today, 12).from, to: params.get('to') || lastMonths(meta.today, 12).to } : lastMonths(meta.today, months === 'custom' ? 12 : Number(months));
   // Budget track record now lives on Budgets.
   useEffect(() => { if (params.get('view') === 'budgets') navigate('/budgets'); }, [params]);
   const go = (extra: Record<string, string | number | undefined | null>) => {
-    const keep = { tab: tab === 'spending' ? undefined : tab, months: months === '12' ? undefined : months, cat: params.get('cat'), merchant: params.get('merchant') };
+    const keep = { tab: tab === 'spending' ? undefined : tab, months: months === '12' ? undefined : months, from: custom ? range.from : undefined, to: custom ? range.to : undefined,
+      view: view === 'where' ? undefined : view, cat: params.get('cat'), merchant: params.get('merchant') };
     setParams('/reports', { ...keep, ...extra });
   };
+  /** From Compare, Habits or Cut back into Where it went, on that category or place. */
+  const look: Look = ({ cat = null, merchant = null, range: r }) => go({ tab: undefined, view: undefined, cat, merchant, ...(r ? { months: 'custom', from: r.from, to: r.to } : {}) });
+  const periodPicker = <Segmented<Period> value={months} onChange={(m) => go({ months: m === '12' ? undefined : m, ...(m === 'custom' ? range : { from: null, to: null }) })} options={tab === 'spending' ? PERIODS_CUSTOM : PERIODS} />;
   return (
     <div className="page">
       <div className="report-tabs no-print">
-        <Segmented<Tab> value={tab} onChange={(t) => go({ tab: t === 'spending' ? undefined : t, cat: null, merchant: null, kind: null, year: null, week: null })} options={TABS} />
-        {tab !== 'year' && tab !== 'week' && <><span className="spacer" /><Segmented<Period> value={months} onChange={(m) => go({ months: m === '12' ? undefined : m })} options={PERIODS} /></>}
+        <Segmented<Tab> value={tab} onChange={(t) => go({ tab: t === 'spending' ? undefined : t, cat: null, merchant: null, kind: null, year: null, week: null, view: null, months: months === 'custom' ? undefined : months === '12' ? undefined : months, from: null, to: null })} options={TABS} />
+        {(tab === 'flow' || tab === 'networth') && <><span className="spacer" />{periodPicker}</>}
         {tab === 'week' && <><span className="spacer" /><WeekPicker week={params.get('week')} onChange={(week) => go({ tab: 'week', week })} /></>}
       </div>
-      {tab === 'spending' && <Spending months={Number(months)} params={params} go={go} />}
+      {tab === 'spending' && (
+        <div className="report-sub no-print">
+          <Segmented<View> value={view} onChange={(v) => go({ view: v === 'where' ? undefined : v, cat: null, merchant: null })} options={VIEWS} />
+          {view !== 'cutback' && <><span className="spacer" />{periodPicker}{custom && <DateRange value={range} onChange={(r) => go({ from: r.from, to: r.to })} />}</>}
+        </div>
+      )}
+      {tab === 'spending' && view === 'where' && <Spending range={range} params={params} go={go} />}
+      {tab === 'spending' && view === 'habits' && <Habits range={range} look={look} />}
+      {tab === 'spending' && view === 'cutback' && <CutBack look={look} />}
       {tab === 'week' && <Week week={params.get('week')} />}
+      {tab === 'compare' && <CompareTab look={look} />}
       {tab === 'flow' && <MoneyInOut months={Number(months)} />}
       {tab === 'networth' && <NetWorth months={Number(months)} />}
       {tab === 'year' && <YearReview params={params} onChange={(kind, year) => go({ tab: 'year', kind, year })} />}
@@ -54,13 +79,6 @@ export function Reports({ params }: { params: URLSearchParams }) {
 // ---------------------------------------------------------------------------
 // Dates
 
-interface Range { from: string; to: string }
-const iso = (d: Date) => d.toISOString().slice(0, 10);
-function monthEnd(m: string) { const [y, mo] = m.split('-').map(Number); return iso(new Date(Date.UTC(y, mo, 0))); }
-function shiftMonth(m: string, n: number) { const [y, mo] = m.split('-').map(Number); return iso(new Date(Date.UTC(y, mo - 1 + n, 1))).slice(0, 7); }
-/** The last n months, this one included. */
-function lastMonths(today: string, n: number): Range { const m = today.slice(0, 7); return { from: `${shiftMonth(m, -(n - 1))}-01`, to: monthEnd(m) }; }
-const shortMonth = (m: string) => monthLabel(m, true).split(' ')[0];
 const txLink = (r: Range, extra: Record<string, string | number | undefined> = {}) => navigate(`/transactions${qs({ from: r.from, to: r.to, month: 'all', ...extra })}`);
 
 // ---------------------------------------------------------------------------
@@ -77,9 +95,8 @@ interface SpendData {
   transactions: { id: number; date: string; description: string; amount: number; category: string; colour: string }[];
 }
 
-function Spending({ months, params, go }: { months: number; params: URLSearchParams; go: (x: Record<string, string | number | undefined | null>) => void }) {
+function Spending({ range, params, go }: { range: Range; params: URLSearchParams; go: (x: Record<string, string | number | undefined | null>) => void }) {
   const { meta } = useApp();
-  const range = lastMonths(meta.today, months);
   const cat = params.get('cat') ? Number(params.get('cat')) : null;
   const merchant = params.get('merchant');
   const { data, loading, error } = useData<SpendData>(() => api.get(`/api/reports/spending${qs({ from: range.from, to: range.to, categoryId: cat ?? undefined, merchant: merchant ?? undefined })}`), [range.from, range.to, cat, merchant]);
@@ -114,7 +131,7 @@ function Spending({ months, params, go }: { months: number; params: URLSearchPar
         {data.level === 'transactions' ? <Latest data={data} range={range} /> : (
           <div className="grid-main">
             <Card pad={false} title={data.level === 'category' ? 'By category' : data.level === 'subcategory' ? 'By subcategory' : 'By place'}
-              action={<span className="muted small">{data.compared ? `Change vs the ${periodWords(months)} before` : ''}</span>}>
+              action={<span className="muted small">{data.compared ? `Change vs ${rangeText(data.previous)}` : ''}</span>}>
               <Ranked data={data} drill={drill} />
             </Card>
             {data.level === 'merchant' ? <Latest data={data} range={range} fit /> : (
@@ -138,6 +155,9 @@ function Spending({ months, params, go }: { months: number; params: URLSearchPar
 
 /** The whole picture in a sentence: per month, the change, the biggest part and what's gone up most. */
 function SpendingSentence({ data, here }: { data: SpendData; here: string }) {
+  const { meta } = useApp();
+  const last = lastMonths(meta.today, data.months.length);
+  const recent = data.range.from === last.from && data.range.to === last.to;
   const n = data.months.length;
   const vs = data.compared && data.prevTotal ? (() => {
     const d = data.total - data.prevTotal;
@@ -148,7 +168,7 @@ function SpendingSentence({ data, here }: { data: SpendData; here: string }) {
   const risers = data.series.filter((s) => s.prev != null && s.total - s.prev >= 100 * n).sort((a, b) => (b.total - b.prev!) - (a.total - a.prev!));
   const up = data.compared ? risers[0] : undefined;
   return <>
-    You spent <strong>{money(data.perMonth, { whole: true })} a month</strong>{data.crumbs.length > 1 ? ` on ${here}` : ''} over the last {periodWords(n)}{vs}.
+    You spent <strong>{money(data.perMonth, { whole: true })} a month</strong>{data.crumbs.length > 1 ? ` on ${here}` : ''} {recent ? <>over the last {periodWords(n)}</> : <>from {rangeText(data.range)}</>}{vs}.
     {top && top.share >= 0.15 && <> {top.label} is {pct(top.share)} of it.</>}
     {up && up !== top && <> {up.label} has gone up the most, by <strong className="tone-bad">{money(Math.round((up.total - up.prev!) / n), { whole: true })} a month</strong>.</>}
   </>;
@@ -363,8 +383,7 @@ function WeekCategories({ data, range }: { data: WeekData; range: Range }) {
 // ---------------------------------------------------------------------------
 // Money in and out
 
-interface FlowRow { month: string; income: number; spending: number; saved: number; fixed: number; flexible: number; savingsRate: number | null; current: boolean }
-interface FlowData { flow: FlowRow[]; averages: { income: number; spending: number; saved: number; fixed: number; flexible: number }; savingsRate: number | null }
+interface FlowData { flow: FlowRow[]; averages: { income: number; spending: number; saved: number; fixed: number; flexible: number }; savingsRate: number | null; payday: PaydayData }
 
 function MoneyInOut({ months }: { months: number }) {
   const { data, loading, error } = useData<FlowData>(() => api.get(`/api/reports/cashflow${qs({ months })}`), [months]);
@@ -384,9 +403,11 @@ function MoneyInOut({ months }: { months: number }) {
       </p>
       <div className="stats">
         <Stat label="Money in" value={<Money value={a.income} />} sub="a month, on average" />
-        <Stat label="Spending" value={<Money value={a.spending} />} sub="a month, on average" />
-        <Stat label="Saved and invested" value={<Money value={a.saved} />} sub={data.savingsRate != null ? `${pct(data.savingsRate)} of money in` : 'a month, on average'} />
+        <Stat label="Spending" value={<Money value={a.spending} />} sub={`${money(a.fixed, { whole: true })} fixed · ${money(a.flexible, { whole: true })} flexible`} />
+        <Stat label="Saved and invested" value={<Money value={a.saved} />} sub="a month, on average" />
+        <Stat label="Savings rate" value={data.savingsRate != null ? pct(data.savingsRate) : '–'} sub="of money in" />
       </div>
+      <PaydayToPayday pd={data.payday} />
       <Card title="Month by month">
         <StackedBars grouped labels={f.map((x) => shortMonth(x.month))} titles={f.map((x) => `${monthLabel(x.month)}${x.current ? ' (so far)' : ''}`)} hidden={hidden} onToggle={toggle} height={260}
           series={[
@@ -395,6 +416,7 @@ function MoneyInOut({ months }: { months: number }) {
             { key: 'saved', label: 'Saved and invested', colour: SERIES.savings.colour, values: f.map((x) => x.saved) },
           ]} />
       </Card>
+      <FlowDetail flow={f} averageSpending={a.spending} savingsRate={data.savingsRate} />
     </div>
   );
 }

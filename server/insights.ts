@@ -370,7 +370,7 @@ export function payday(db: DB, today = todayIso(), lookback = 6) {
     const n = daysInMonth(period);
     const daily = Array.from({ length: n + 1 }, () => 0);
     for (const r of rows) {
-      if (r.period !== period || (flexibleOnly && (r.fixed || r.amount >= ONE_OFF))) continue;
+      if (r.period !== period || (flexibleOnly && (r.fixed || Math.abs(r.amount) >= ONE_OFF))) continue;
       const d = Math.max(0, Math.min(n, r.date < `${period}-01` ? 0 : Number(r.date.slice(8, 10))));
       daily[d] += r.amount;
     }
