@@ -188,7 +188,7 @@ export function StackedBars({ labels, titles, series, line, reference, height = 
                 const active = hover?.i === i && hover.key === s.key;
                 segs.push(
                   <path key={s.key} d={isEnd ? barPath(x, yy, w, hh, 4, positive) : `M${x},${yy}h${w}v${hh}h${-w}Z`} fill={s.colour}
-                    className={`viz-seg ${hover && hover.i === i && hover.key && !active ? 'dim' : ''} ${onSegmentClick || onBarClick ? 'clickable' : ''}`}
+                    className={`viz-seg ${hover?.i === i ? 'col-on' : ''} ${hover && hover.i === i && hover.key && !active ? 'dim' : ''} ${onSegmentClick || onBarClick ? 'clickable' : ''}`}
                     onMouseEnter={() => setHover({ i, key: s.key, y: 4 })}
                     onMouseLeave={() => setHover((h) => (h ? { ...h, key: null } : h))}
                     onClick={(e) => { e.stopPropagation(); if (onSegmentClick) onSegmentClick(s.key, i); else onBarClick?.(i); }} />,

@@ -21,7 +21,10 @@ colors:
   bad-text: "#d70015"
   info: "#007aff"
   info-text: "#0066cc"
-  spend-series: "#6b7a99"
+  spend-series: "#007aff"
+  saved: "#30b0c7"
+  saved-text: "#007a8a"
+  purchase: "#af52de"
   dark-ground: "#161618"
   dark-surface: "#232325"
   dark-surface-2: "#2c2c2e"
@@ -90,15 +93,20 @@ Coil is a personal finance app used at a desk once or twice a week: import state
 - **Green** (good / good-text): money coming in, on track, target reached.
 - **Red** (bad / bad-text): over a limit, debt you're carrying, a real problem.
 - **Amber** (warn / warn-text): getting close to a limit (85% or more).
-- **Blue** (info / info-text, `--saved`): money saved or moved to savings and investments.
+- **Teal** (`--saved`, text in `--saved-text`): money saved or moved to savings and investments.
 - **A category's own colour**: only to identify that category (dots, share bars, chart series).
-- **Neutral** (text colours, `--spend` slate): everything that isn't a judgement, such as a mid-month net, a change in net worth, spending as a series.
+- **Apple blue** (`--spend`): spending as a series, and any chart of plain amounts that isn't a verdict (card statements, spending by weekday, a category's months). Blue is the chart colour; it never means good or bad.
+- **Neutral** (text colours): everything else that isn't a judgement, such as a mid-month net or a change in net worth.
+- **Purple** (`--purchase`): a purchase you're simulating in Can I afford it?
 
 **Plan series have one colour each** (web/series.ts): Bills `--bills`, Subscriptions `--subscriptions`, Savings `--saved`, Debt repayments `--bad`, Everyday spending and budgets `--spend`, Income `--income`. A purchase being simulated (Can I afford it?) is `--purchase` (teal). Pages never write a hex colour for a series; `tests/design.test.ts` checks.
 
+**Charts are Apple-style.** Bars have rounded tops; pointing at a bar keeps it solid and fades every other bar, as in Health and Screen Time. In a short history (card statements) the latest bar is solid and earlier ones are a light tint of the same colour.
+<!-- 2026-12-05: "the bar charts on debts, reports and other pages are a bland grey… maybe use apple blue" → chose "Spending blue, savings teal" -->
+
 **Status text uses the -text variants.** The fills (good, warn, bad, info) are for bars, dots and charts; text in those meanings uses `--good-text` and friends, which pass 4.5:1 in light mode. In dark mode both are the same.
 
-- **Red is for debt you're carrying.** A credit card paid in full each month is spending, not debt: its balance history is neutral (`--spend`), never red.
+- **Red is for debt you're carrying.** A credit card paid in full each month is spending, not debt: its balance history is spending blue (`--spend`), never red.
   Why: clearing a card every month is a good habit, and showing it red reads as a warning.
   <!-- 2026-11-14: chose "Neutral when paid in full" for credit-card history bars -->
 

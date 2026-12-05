@@ -64,7 +64,7 @@ export function Badge({ tone = 'neutral', children }: { tone?: 'neutral' | 'good
 /**
  * A bar. Against a limit (no tone or colour), it says how it's going: green, amber from 85%, red when
  * over. `colour` is for a share of something (a category's part of the spending), which is neither
- * good nor bad. `info` is for money being saved or moved.
+ * good nor bad. `info` is for money being saved or moved (in the savings teal).
  */
 export function Progress({ value, max, tone, colour }: { value: number; max: number; tone?: 'good' | 'warn' | 'bad' | 'info'; colour?: string }) {
   const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0;
@@ -396,7 +396,7 @@ export function amountClass(p: number, kind?: string): string {
   return p > 0 ? 'amt-in' : 'amt-out';
 }
 
-export function Stat({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: 'good' | 'bad' | 'info' }) {
+export function Stat({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: 'good' | 'bad' | 'info' | 'saved' }) {
   return (
     <div className="stat">
       <p className="stat-label">{label}</p>

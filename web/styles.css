@@ -41,14 +41,16 @@
   --track: #e8e8ed;
   /* Data series. Money in is good (green); spending is neutral, not a warning: it's what money is for. */
   --income: var(--good);
-  --spend: #6b7a99;
-  --saved: var(--info);
+  --spend: #007aff;
+  /* Money saved: Apple teal. Text in it uses the darker --saved-text, which passes 4.5:1. */
+  --saved: #30b0c7;
+  --saved-text: #007a8a;
   /* Plan series without a status meaning (web/series.ts). */
   --bills: #eab308;
   --subscriptions: #6366f1;
   --wants: #8b5cf6;
   /* A purchase you're simulating (Can I afford it?). */
-  --purchase: #0d9488;
+  --purchase: #af52de;
   /* Net worth series (Reports). */
   --nw-investments: #8b5cf6;
   --nw-cards: #f97316;
@@ -102,7 +104,10 @@
     --warn-text: var(--warn);
     --bad-text: var(--bad);
     --info-text: var(--info);
-    --spend: #98a6c4;
+    --spend: #0a84ff;
+    --saved: #40c8e0;
+    --saved-text: #40c8e0;
+    --purchase: #bf5af2;
     --shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.06), 0 1px 3px rgba(0, 0, 0, 0.4);
     --shadow-lg: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 24px 60px rgba(0, 0, 0, 0.6);
     --accent-text: var(--accent-text-dark, #d9c08e);
@@ -146,7 +151,10 @@
     --warn-text: var(--warn);
     --bad-text: var(--bad);
     --info-text: var(--info);
-    --spend: #98a6c4;
+    --spend: #0a84ff;
+    --saved: #40c8e0;
+    --saved-text: #40c8e0;
+    --purchase: #bf5af2;
     --shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.06), 0 1px 3px rgba(0, 0, 0, 0.4);
     --shadow-lg: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 24px 60px rgba(0, 0, 0, 0.6);
     --accent-text: var(--accent-text-dark, #d9c08e);
@@ -712,7 +720,7 @@ input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); marg
 .debt-facts dt { font-size: 12px; color: var(--text-2); font-weight: 600; }
 .debt-facts dd { margin: 2px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .debt-history { display: flex; align-items: flex-end; gap: 4px; height: 38px; }
-.debt-history span { flex: 1; background: color-mix(in srgb, var(--bad) 55%, transparent); border-radius: 3px 3px 1px 1px; }
+.debt-history span { flex: 1; background: color-mix(in srgb, var(--bad) 40%, transparent); border-radius: 4px 4px 2px 2px; }
 .debt-history span:last-child { background: var(--bad); }
 .plan-controls { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 16px; }
 .strategy-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -868,7 +876,7 @@ input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); marg
 @media (hover: none) { .reorder { opacity: 1; } }
 .bar-saved { fill: var(--saved); }
 .legend i.lg-saved { background: var(--saved); }
-.amt-saved { color: var(--info-text); }
+.amt-saved { color: var(--saved-text); }
 
 /* ---------- Card statements ---------- */
 .statements { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
@@ -934,7 +942,7 @@ input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); marg
   --good-soft: var(--surface-2); --bad-soft: var(--surface-2); --warn-soft: var(--surface-2);
   --income: var(--text-3); --spend: color-mix(in srgb, var(--text-3) 45%, var(--surface));
 }
-:root.private .amt-saved, :root.private[data-theme] .amt-saved { color: inherit; }
+:root.private .amt-saved, :root.private[data-theme] .amt-saved, :root.private .tone-saved { color: inherit; }
 :root.private .bar-saved, :root.private .legend i.lg-saved { fill: color-mix(in srgb, var(--text-3) 70%, var(--surface)); background: color-mix(in srgb, var(--text-3) 70%, var(--surface)); }
 :root.private .debt .acct-colour { background: var(--text-3) !important; }
 :root.private .budget.status-over, :root.private .budget.status-warn, :root.private .budget.budget-full { border-color: var(--border); }
@@ -1629,7 +1637,7 @@ tbody tr[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-off
 tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 /* Share bars: a category's colour, because a share isn't good or bad. */
 .progress-cat { display: block; height: 100%; border-radius: inherit; }
-.progress-info { background: var(--info); }
+.progress-info { background: var(--saved); }
 .payday-progress { display: flex; flex-direction: row; align-items: center; gap: 12px; margin-bottom: 4px; }
 .payday-progress .payday-pips { flex: 1; }
 .payday-progress .muted { white-space: nowrap; }
@@ -1784,7 +1792,7 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 .debt-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 /* Milestone labels: readable at 11px. */
 /* Cards cleared in full each month: their history isn't debt, so it's neutral. */
-.debt-history.cleared span { background: color-mix(in srgb, var(--spend) 45%, transparent); }
+.debt-history.cleared span { background: color-mix(in srgb, var(--spend) 35%, transparent); }
 .debt-history.cleared span:last-child { background: var(--spend); }
 .carried-mark { margin-left: 2px; color: var(--info-text); font-weight: 700; cursor: help; }
 .icon-pick { display: grid; place-items: center; color: var(--text-2); }
@@ -1824,6 +1832,7 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 
 /* Run-4 polish. */
 .tone-info { color: var(--info-text); }
+.tone-saved { color: var(--saved-text); }
 .compare-table td.over::after { content: ' ▲'; font-size: 11px; }
 /* Bills on a phone: name and details get the full width; amount and the Paid button stack on the right. */
 @media (max-width: 760px) {
@@ -2133,3 +2142,15 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
   .topbar::before { background: var(--bg); -webkit-mask-image: none; mask-image: none; inset: 0 -100vw; box-shadow: 0 1px 0 var(--border-strong) !important; }
 }
 @media (prefers-reduced-motion: reduce) { .segmented[data-moving] .segmented-thumb { scale: none; } }
+
+/* ---------- Charts, Apple-style (1.22) ---------- */
+/* Pointing at a bar brings it forward: every other bar steps back, as in Health and Screen Time. */
+.viz-seg { transition: opacity 200ms var(--ease-out); }
+.viz-plot svg:has(.viz-seg.col-on) .viz-seg:not(.col-on) { opacity: 0.35; }
+.viz-hit.on, .viz-hit:focus-visible { fill-opacity: 0.025; }
+/* History bars: the latest solid, earlier ones a light tint of the same colour; the one you point at lights up. */
+.debt-history span { transition: background 200ms var(--ease-out); }
+@media (hover: hover) and (pointer: fine) {
+  .debt-history:not(.cleared) span:hover { background: var(--bad); }
+  .debt-history.cleared span:hover { background: var(--spend); }
+}

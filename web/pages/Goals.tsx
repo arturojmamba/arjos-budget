@@ -46,7 +46,7 @@ export function Goals() {
     <div className="page">
       <div className="stats">
         <Stat label="In your goals" value={<Money value={t.saved} />} sub={t.target ? `of ${money(t.target, { compact: true })} in targets` : `${t.count} goal${t.count === 1 ? '' : 's'}`} />
-        <Stat label={`Added in ${monthLabel(meta.currentMonth, true)}`} value={<Money value={t.thisMonth} />} tone={t.thisMonth > 0 ? 'info' : t.thisMonth < 0 ? 'bad' : undefined}
+        <Stat label={`Added in ${monthLabel(meta.currentMonth, true)}`} value={<Money value={t.thisMonth} />} tone={t.thisMonth > 0 ? 'saved' : t.thisMonth < 0 ? 'bad' : undefined}
           sub={t.monthlyTarget ? `${money(t.monthlyTarget, { compact: true })} a month planned` : 'Set monthly amounts to plan ahead'} />
         <Stat label="Goals reached" value={<span>{t.done} <span className="muted small">of {live.filter((g) => g.target).length}</span></span>} sub="Goals with a target" />
       </div>
