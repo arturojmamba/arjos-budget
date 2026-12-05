@@ -158,7 +158,8 @@ export function budgetView(db: DB, b: BudgetRow, refDate: string, today = todayI
   const account = saving ? (db.prepare('SELECT id, name, colour FROM accounts WHERE id = ?').get(b.account_id!) as { id: number; name: string; colour: string } | undefined) ?? null : null;
 
   // A savings goal is never "over"; it's behind when the period is running out faster than the money is going in.
-  let status: BudgetView['status'] = pct >= 1 && s > 0 ? 'over' : pct >= WARN_AT ? 'warn' : 'ok';
+  // Spending exactly the limit is all used, not over: only going past it is.
+  let status: BudgetView['status'] = s > available ? 'over' : s > 0 && s === available ? 'ok' : pct >= WARN_AT ? 'warn' : 'ok';
   if (saving) status = s >= available ? 'ok' : pace && pace.elapsed > 0.5 && s < pace.expected * 0.8 ? 'warn' : 'ok';
   if (saving && pace) {
     pace.perDayLeft = available - s > 0 ? Math.ceil((available - s) / pace.daysLeft) : null;

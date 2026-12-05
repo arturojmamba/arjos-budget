@@ -214,3 +214,16 @@ test('savings goals count money moved into the account, not spending', () => {
   assert.equal(view('2026-03', '2026-03-21', 'Emergency fund').status, 'ok');
   assert.throws(() => createBudget(db, { name: 'Card', period: 'monthly', amount: 100, kind: 'saving', accountId: acc('Crest Card 1'), categoryIds: [] }), /savings, pots and investment/);
 });
+
+test('spending exactly the limit is all used, not over', () => {
+  const { db, cat, spend } = setup();
+  createBudget(db, { name: 'Church', period: 'monthly', amount: 5000, categoryIds: [cat('Eating Out')] }, '2026-11-01');
+  spend('2026-11-10', 5000, 'Eating Out');
+  const r = listBudgets(db, '2026-11', '2026-11-12');
+  const b = r.budgets.find((x) => x.name === 'Church')!;
+  assert.equal(b.remaining, 0);
+  assert.equal(b.status, 'ok');
+  assert.equal(r.summary.over, 0);
+  spend('2026-11-11', 1, 'Eating Out');
+  assert.equal(listBudgets(db, '2026-11', '2026-11-12').budgets.find((x) => x.name === 'Church')!.status, 'over');
+});

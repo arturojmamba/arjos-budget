@@ -107,10 +107,8 @@ export function Budgets({ month }: { month: string }) {
           <PayGuide month={month} onCreate={(d) => setEditing(d as any)} />
 
           <div className="budget-grid">
-            {budgets.map((b) => <BudgetCard key={b.id} b={b} month={month} isCurrent={isCurrent} onEdit={() => setEditing(b)} />)}
+            {budgets.map((b) => <BudgetCard key={b.id} b={b} month={month} onEdit={() => setEditing(b)} />)}
           </div>
-
-          {goalsSection}
 
           <Compare budgets={budgets.filter((b) => b.period === 'monthly')} />
         </>
@@ -124,38 +122,39 @@ export function Budgets({ month }: { month: string }) {
   );
 }
 
-function BudgetCard({ b, month, isCurrent, onEdit }: { b: BudgetView; month: string; isCurrent: boolean; onEdit: () => void }) {
+function BudgetCard({ b, month, onEdit }: { b: BudgetView; month: string; onEdit: () => void }) {
   const over = b.remaining < 0;
   // Amber when it's close to the limit, or when today's pace would take it over (time against money).
   const aheadOfTime = !!b.pace && !b.pace.onTrack && b.pace.projected > b.available;
   const tone = b.status === 'over' ? 'bad' : b.status === 'warn' || aheadOfTime ? 'warn' : 'good';
-  const periodText = b.period === 'monthly' ? (isCurrent ? 'This month' : b.current.label) : b.period === 'weekly' ? (b.pace ? `This week · ${b.current.label}` : b.current.label) : (b.pace ? `This year` : b.current.label);
-  const maxHist = Math.max(1, ...b.history.map((h) => Math.max(h.spent, h.limit)));
+  // The page's month picker already says which month; only weekly and yearly budgets need their period.
+  const periodText = b.period === 'monthly' ? null : b.period === 'weekly' ? (b.pace ? `This week · ${b.current.label}` : b.current.label) : (b.pace ? 'This year' : b.current.label);
+  const catNames = b.categories.map((c) => c.name).join(', ');
+  const sub = [periodText, b.percent != null ? `${pctText(b.percent)} of pay` : null, catNames !== b.name ? catNames : null].filter(Boolean).join(' · ');
   const linkQuery = b.period === 'monthly' ? { month } : b.period === 'weekly' ? { from: b.current.start, to: b.current.end } : {};
 
+  // The figure above says what's left or over; the foot only adds the pace, while the period is running.
   let foot: React.ReactNode = null;
-  if (b.pace) {
-    if (over) foot = <span className="tone-bad">Over by {money(-b.remaining)}</span>;
-    else if (!b.pace.onTrack && b.pace.projected > b.available) foot = <span className="tone-warn">On pace to spend {money(b.pace.projected)}</span>;
-    else if (b.pace.perDayLeft != null) foot = <span>{money(b.pace.perDayLeft)} a day for {b.pace.daysLeft} day{b.pace.daysLeft === 1 ? '' : 's'}</span>;
-  } else {
-    foot = over ? <span className="tone-bad">Overspent by {money(-b.remaining)}</span> : <span className="tone-good">{money(b.remaining)} unspent</span>;
+  if (b.pace && !over) {
+    if (aheadOfTime) foot = <span className="tone-warn">On pace to spend {money(b.pace.projected)}</span>;
+    else if (b.pace.perDayLeft != null && b.remaining > 0) foot = <span>{money(b.pace.perDayLeft)} a day for {b.pace.daysLeft} day{b.pace.daysLeft === 1 ? '' : 's'}</span>;
   }
 
   return (
-    <div className={`card card-pad budget status-${b.status}`} role="button" tabIndex={0} onClick={onEdit} onKeyDown={(e) => e.key === 'Enter' && onEdit()}>
+    <div className={`card card-pad budget status-${b.status} ${b.remaining === 0 && b.spent > 0 ? 'budget-full' : ''}`} role="button" tabIndex={0} onClick={onEdit} onKeyDown={(e) => e.key === 'Enter' && onEdit()}>
       <div className="budget-top">
         <Bubble colour={b.colour} icon={b.icon} size={38} />
         <div className="grow">
           <div className="budget-name">{b.name}
-            {b.status === 'over' && <Badge tone="bad">Over</Badge>}
             {b.status === 'warn' && <Badge tone="warn">{Math.round(b.pct * 100)}% used</Badge>}
           </div>
-          <div className="budget-cats">{periodText}{b.percent != null && <> · {pctText(b.percent)} of pay</>} · {b.categories.map((c) => c.name).join(', ')}</div>
+          {sub && <div className="budget-cats" title={sub}>{sub}</div>}
         </div>
       </div>
       <div className="budget-figures">
-        <span className={`budget-left ${over ? 'tone-bad' : ''}`}>{money(Math.abs(b.remaining))} <span className="muted small" style={{ fontWeight: 500, letterSpacing: 0 }}>{over ? 'over' : 'left'}</span></span>
+        <span className={`budget-left ${over ? 'tone-bad' : ''}`}>
+          {b.remaining === 0 ? 'All used' : <>{money(Math.abs(b.remaining))} <span className="muted small" style={{ fontWeight: 500, letterSpacing: 0 }}>{over ? 'over' : 'left'}</span></>}
+        </span>
         <span className="muted small" title={b.carried > 0 ? `Includes ${money(b.carried)} left over from last time` : undefined}>{money(b.spent)} of {money(b.available)}{b.carried > 0 && <span className="carried-mark" aria-label={`includes ${money(b.carried)} left over from last time`}>*</span>}</span>
       </div>
       <div className="progress" title={b.pace ? `By today you'd expect to have spent ${money(b.pace.expected)}` : undefined}>
@@ -163,17 +162,8 @@ function BudgetCard({ b, month, isCurrent, onEdit }: { b: BudgetView; month: str
         {b.pace && <i className="pace-mark" style={{ left: `${Math.min(100, b.pace.elapsed * 100)}%` }} />}
       </div>
       <div className="budget-foot">
-        {foot}
+        {foot ?? <span />}
         <button className="link-btn" onClick={(e) => { e.stopPropagation(); navigate(`/transactions${qs({ budgetId: b.id, ...linkQuery })}`); }}>Transactions</button>
-      </div>
-      <div className="mini-bars" aria-label="Last 6 periods">
-        {b.history.map((h, i) => (
-          <div key={h.key} className="mini-bar" role="img" aria-label={`${h.label}: ${money(h.spent)} of ${money(h.limit)}, ${h.spent > h.limit ? 'over' : 'within the limit'}`} title={`${h.label}: ${money(h.spent)} of ${money(h.limit)}${h.spent > h.limit ? ', over' : ''}`}>
-            <span className="lim" style={{ bottom: `calc(${(h.limit / maxHist) * 30}px + 16px)` }} />
-            <span className={`b ${h.spent > h.limit ? 'over' : ''} ${i === b.history.length - 1 ? 'cur' : ''}`} style={{ height: `${(h.spent / maxHist) * 30}px` }} />
-            <i>{h.short}</i>
-          </div>
-        ))}
       </div>
     </div>
   );

@@ -576,6 +576,7 @@ input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); marg
 .budget-summary-nums { display: flex; gap: 28px; flex-wrap: wrap; }
 .budget-summary-nums > div { display: flex; flex-direction: column; gap: 2px; }
 .budget-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.budget-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .budget { display: flex; flex-direction: column; gap: 12px; cursor: pointer; transition: border-color 120ms; text-align: left; font: inherit; color: inherit; width: 100%; }
 @media (hover: hover) and (pointer: fine) { .budget:hover { border-color: var(--border-strong); } }
 .budget-top { display: flex; align-items: center; gap: 12px; }
@@ -589,6 +590,7 @@ input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); marg
 .budget-foot { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--text-2); flex-wrap: wrap; }
 .budget.status-over { border-color: var(--bad); }
 .budget.status-warn { border-color: color-mix(in srgb, var(--warn) 55%, var(--border)); }
+.budget.budget-full { border-color: var(--good); }
 .mini-bars { display: flex; align-items: flex-end; gap: 6px; height: 46px; }
 .mini-bar { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; height: 100%; justify-content: flex-end; position: relative; }
 .mini-bar span.b { width: 100%; max-width: 26px; border-radius: 4px 4px 2px 2px; background: var(--good); min-height: 2px; }
@@ -870,7 +872,7 @@ input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); marg
 :root.private .amt-saved, :root.private[data-theme] .amt-saved { color: inherit; }
 :root.private .bar-saved, :root.private .legend i.lg-saved { fill: color-mix(in srgb, var(--text-3) 70%, var(--surface)); background: color-mix(in srgb, var(--text-3) 70%, var(--surface)); }
 :root.private .debt .acct-colour { background: var(--text-3) !important; }
-:root.private .budget.status-over, :root.private .budget.status-warn { border-color: var(--border); }
+:root.private .budget.status-over, :root.private .budget.status-warn, :root.private .budget.budget-full { border-color: var(--border); }
 :root.private .goal-card.goal-done { box-shadow: none; }
 :root.private .compare-table td.over { font-weight: inherit; }
 :root.private .cal-cell.late { box-shadow: none; }

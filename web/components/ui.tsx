@@ -68,7 +68,8 @@ export function Badge({ tone = 'neutral', children }: { tone?: 'neutral' | 'good
  */
 export function Progress({ value, max, tone, colour }: { value: number; max: number; tone?: 'good' | 'warn' | 'bad' | 'info'; colour?: string }) {
   const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0;
-  const t = tone ?? (pct >= 100 ? 'bad' : pct >= 85 ? 'warn' : 'good');
+  // Red only past the limit; exactly at it is all used, which is fine.
+  const t = tone ?? (value > max ? 'bad' : value === max && max > 0 ? 'good' : pct >= 85 ? 'warn' : 'good');
   return (
     <div className="progress" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
       {colour ? <span className="progress-cat" style={{ width: `${pct}%`, background: colour }} /> : <span className={`progress-${t}`} style={{ width: `${pct}%` }} />}
