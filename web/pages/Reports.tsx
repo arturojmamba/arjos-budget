@@ -13,10 +13,14 @@ import { CompareTab, CutBack, Habits, PaydayToPayday, FlowDetail, DateRange, typ
 type Tab = 'spending' | 'week' | 'compare' | 'flow' | 'networth' | 'year';
 /** Phones get the short label. */
 const both = (long: string, short: string) => <><span className="hide-sm-text">{long}</span><span className="sm-text">{short}</span></>;
-const TABS: { value: Tab; label: React.ReactNode }[] = [
-  { value: 'spending', label: 'Spending' }, { value: 'week', label: 'Week' }, { value: 'compare', label: 'Compare' }, { value: 'flow', label: both('Money in and out', 'In and out') }, { value: 'networth', label: 'Net worth' },
-  { value: 'year', label: both('Year in review', 'Year') },
+/** The top row is grouped by the question you're asking; each group's views sit in the row below it. */
+type Group = 'spending' | 'flow' | 'networth' | 'summaries';
+const GROUPS: { value: Group; label: React.ReactNode }[] = [
+  { value: 'spending', label: 'Spending' }, { value: 'flow', label: both('Money in and out', 'In and out') }, { value: 'networth', label: 'Net worth' }, { value: 'summaries', label: 'Summaries' },
 ];
+const GROUP_OF: Record<Tab, Group> = { spending: 'spending', compare: 'spending', flow: 'flow', networth: 'networth', week: 'summaries', year: 'summaries' };
+const TABS = Object.keys(GROUP_OF) as Tab[];
+const SUMMARIES: { value: 'week' | 'year'; label: string }[] = [{ value: 'week', label: 'Week' }, { value: 'year', label: 'Year in review' }];
 /** Old links still land somewhere sensible. */
 const OLD: Record<string, Tab> = { trends: 'spending', merchants: 'spending', explore: 'spending', cashflow: 'flow' };
 
@@ -29,12 +33,15 @@ const PERIODS_CUSTOM = [...PERIODS, { value: 'custom' as Period, label: 'Custom'
 
 type View = 'where' | 'habits' | 'cutback';
 const VIEWS: { value: View; label: string }[] = [{ value: 'where', label: 'Where it went' }, { value: 'habits', label: 'Habits' }, { value: 'cutback', label: 'Where to cut back' }];
+/** Spending's views, in the order you'd ask: what went where, what changed, the patterns, then what to do about it. Compare is its own tab in the URL. */
+const SPENDING_VIEWS: { value: View | 'compare'; label: string }[] = [VIEWS[0], { value: 'compare', label: 'Compare' }, VIEWS[1], VIEWS[2]];
 const periodWords = (n: number) => (n === 24 ? '2 years' : `${n} months`);
 
 export function Reports({ params }: { params: URLSearchParams }) {
   usePageAdd(null);
   const raw = params.get('tab') ?? 'spending';
-  const tab: Tab = OLD[raw] ?? (TABS.some((t) => t.value === raw) ? raw as Tab : 'spending');
+  const tab: Tab = OLD[raw] ?? (TABS.includes(raw as Tab) ? raw as Tab : 'spending');
+  const group = GROUP_OF[tab];
   const { meta } = useApp();
   const view: View = VIEWS.some((v) => v.value === params.get('view')) ? params.get('view') as View : 'where';
   const custom = tab === 'spending' && params.get('months') === 'custom';
@@ -50,18 +57,26 @@ export function Reports({ params }: { params: URLSearchParams }) {
   };
   /** From Compare, Habits or Cut back into Where it went, on that category or place. */
   const look: Look = ({ cat = null, merchant = null, range: r }) => go({ tab: undefined, view: undefined, cat, merchant, ...(r ? { months: 'custom', from: r.from, to: r.to } : {}) });
+  /** Move to another tab, leaving behind what only made sense on the old one. */
+  const switchTo = (t: Tab) => go({ tab: t === 'spending' ? undefined : t, cat: null, merchant: null, kind: null, year: null, week: null, view: null, months: months === 'custom' ? undefined : months === '12' ? undefined : months, from: null, to: null });
   const periodPicker = <Segmented<Period> value={months} onChange={(m) => go({ months: m === '12' ? undefined : m, ...(m === 'custom' ? range : { from: null, to: null }) })} options={tab === 'spending' ? PERIODS_CUSTOM : PERIODS} />;
   return (
     <div className="page">
       <div className="report-tabs no-print">
-        <Segmented<Tab> value={tab} onChange={(t) => go({ tab: t === 'spending' ? undefined : t, cat: null, merchant: null, kind: null, year: null, week: null, view: null, months: months === 'custom' ? undefined : months === '12' ? undefined : months, from: null, to: null })} options={TABS} />
+        <Segmented<Group> value={group} onChange={(g) => { if (g !== group) switchTo(g === 'spending' ? 'spending' : g === 'summaries' ? 'week' : g); }} options={GROUPS} />
         {(tab === 'flow' || tab === 'networth') && <><span className="spacer" />{periodPicker}</>}
-        {tab === 'week' && <><span className="spacer" /><WeekPicker week={params.get('week')} onChange={(week) => go({ tab: 'week', week })} /></>}
       </div>
-      {tab === 'spending' && (
+      {group === 'spending' && (
         <div className="report-sub no-print">
-          <Segmented<View> value={view} onChange={(v) => go({ view: v === 'where' ? undefined : v, cat: null, merchant: null })} options={VIEWS} />
-          {view !== 'cutback' && <><span className="spacer" />{periodPicker}{custom && <DateRange value={range} onChange={(r) => go({ from: r.from, to: r.to })} />}</>}
+          <Segmented<View | 'compare'> value={tab === 'compare' ? 'compare' : view}
+            onChange={(v) => v === 'compare' ? switchTo('compare') : go({ tab: undefined, view: v === 'where' ? undefined : v, cat: null, merchant: null })} options={SPENDING_VIEWS} />
+          {tab === 'spending' && view !== 'cutback' && <><span className="spacer" />{periodPicker}{custom && <DateRange value={range} onChange={(r) => go({ from: r.from, to: r.to })} />}</>}
+        </div>
+      )}
+      {group === 'summaries' && (
+        <div className="report-sub no-print">
+          <Segmented<'week' | 'year'> value={tab === 'year' ? 'year' : 'week'} onChange={switchTo} options={SUMMARIES} />
+          {tab === 'week' && <><span className="spacer" /><WeekPicker week={params.get('week')} onChange={(week) => go({ tab: 'week', week })} /></>}
         </div>
       )}
       {tab === 'spending' && view === 'where' && <Spending range={range} params={params} go={go} />}
