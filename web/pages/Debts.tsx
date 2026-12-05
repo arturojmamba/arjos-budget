@@ -58,13 +58,16 @@ export function Debts() {
   const bnpl = active.filter((i) => i.group === 'bnpl');
   const loans = active.filter((i) => i.group === 'loan');
   const owedIn = (list: DebtItem[]) => list.reduce((s, i) => s + i.owed, 0);
+  // A card cleared in full each month is spending, not debt (DESIGN.md): only what's carried is red.
+  const carried = owedIn(items.filter((i) => !i.details?.paysInFull));
 
   return (
     <div className="page">
       <DoubledPayments />
       <div className="stats">
-        <Stat label="Total owed" value={<Money value={totals.owed} />} tone={totals.owed > 0 ? 'bad' : undefined}
-          sub={totals.interestNext > 0 ? `About ${money(totals.interestNext)} interest next month` : 'No interest being charged'} />
+        <Stat label="Total owed" value={<Money value={totals.owed} />} tone={carried > 0 ? 'bad' : undefined}
+          sub={totals.interestNext > 0 ? `About ${money(totals.interestNext)} interest next month`
+            : totals.owed > 0 && carried === 0 ? 'All on cards you clear each month' : 'No interest being charged'} />
         <Stat label="Monthly payments" value={<Money value={totals.monthlyCommitment} />}
           sub={totals.statements > 0 ? `${money(totals.minimums, { compact: true })} minimums + ${money(totals.statements, { compact: true })} cleared in full` : 'Minimum payments due'} />
         <Stat label="Paid off so far" value={<Money value={totals.paidOff} />} sub={totals.progress != null ? `${pct(totals.progress)} of what you borrowed` : 'Add original balances to track this'} />
@@ -187,6 +190,9 @@ function DebtCard({ d, onEdit }: { d: DebtItem; onEdit: () => void }) {
   const [outside, setOutside] = useState(false);
   const det = d.details;
   const max = Math.max(1, ...d.history.map((h) => h.owed));
+  const inFull = !!det?.paysInFull;
+  // A card cleared each month has no payoff, APR or interest to show, and its statements say what's due.
+  const showPaidOff = !!det && det.originalBalance > 0 && !inFull;
   async function addRepayment() {
     try {
       await api.post(`/api/debts/${d.accountId}/repayment`, {});
@@ -210,12 +216,19 @@ function DebtCard({ d, onEdit }: { d: DebtItem; onEdit: () => void }) {
       </div>
 
       <div className="budget-figures">
-        <span className="budget-left">{money(d.owed)} <span className="muted small" style={{ fontWeight: 500, letterSpacing: 0 }}>owed</span></span>
-        {det && det.originalBalance > 0 && <span className="muted small">{money(det.paidOff)} paid off of {money(Math.max(det.originalBalance, d.owed))}</span>}
+        <span className="budget-left">{money(d.owed)} <span className="muted small" style={{ fontWeight: 500, letterSpacing: 0 }}>{inFull ? 'on the card' : 'owed'}</span></span>
+        {showPaidOff && <span className="muted small">{money(det!.paidOff)} paid off of {money(Math.max(det!.originalBalance, d.owed))}</span>}
       </div>
-      {det && det.originalBalance > 0 && <Progress value={det.paidOff} max={Math.max(det.originalBalance, d.owed)} tone="good" />}
+      {showPaidOff && <Progress value={det!.paidOff} max={Math.max(det!.originalBalance, d.owed)} tone="good" />}
 
-      {det ? (
+      {det && inFull ? (
+        !det.statements && (
+          <dl className="debt-facts">
+            <div><dt>Statement</dt><dd>{money(det.minimum)}</dd></div>
+            <div><dt>Next due</dt><dd>{det.nextDue ? shortDate(det.nextDue) : <button className="link-btn" onClick={onEdit}>Set date</button>}</dd></div>
+          </dl>
+        )
+      ) : det ? (
         <dl className="debt-facts">
           <div><dt>APR</dt><dd>{aprText(det.rateNow)}{det.rateNow !== det.apr && <span className="muted small"> then {aprText(det.apr)}</span>}</dd></div>
           <div><dt>{det.paysInFull ? 'Statement' : 'Minimum'}</dt><dd>{money(det.minimum)}</dd></div>
@@ -893,6 +906,7 @@ function PayoffPlanIfUseful({ hasDebts }: { hasDebts: boolean }) {
   const [show, setShow] = useState(false);
   if (!data) return null;
   if (data.interestBearing) return <PayoffPlan hasDebts={hasDebts} />;
+  if (!hasDebts) return null; // only cards cleared each month: there's no order to pay them in
   return (
     <div>
       <button className="link-btn small" onClick={() => setShow(!show)}>{show ? 'Hide payoff plan' : 'Show payoff plan (snowball and avalanche)'}</button>
