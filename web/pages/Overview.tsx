@@ -35,6 +35,49 @@ export function Overview({ month }: { month: string }) {
   const hasData = s.history.some((h) => h.income || h.spending) || s.accounts.some((a) => a.balance !== 0);
   const catIcon = (id: number | null) => { const c = categories.find((x) => x.id === id); return c?.icon ?? categories.find((x) => x.id === c?.parentId)?.icon ?? 'dots'; };
   const left = s.income - s.spending;
+  const paceDiff = s.pace.lastMonthToDate > 0 ? s.pace.spentToDate - s.pace.lastMonthToDate : null;
+  const budgetsRow = (showBudgets || showDue) && (
+    <div className={`ov-row ${showBudgets && showDue ? 'ov-even' : ''}`}>
+      {showBudgets && budgets && (
+        <Card title="Budgets" action={<button className="link-btn" onClick={() => navigate(`/budgets${qs({ m: isCurrent ? undefined : month })}`)}>All budgets</button>}>
+          <div className="stack" style={{ gap: 12 }}>
+            <div className="row gap" style={{ justifyContent: 'space-between' }}>
+              <span><Money value={budgets.summary.spent} className="strong" /> <span className="muted small">of {money(budgets.summary.total)}</span></span>
+              <span className={`small ${budgets.summary.remaining >= 0 ? 'tone-good' : 'tone-bad'}`}>{money(Math.abs(budgets.summary.remaining))} {privateLabel(budgets.summary.remaining >= 0, 'left', 'over', '')}{!amountsHiddenNow() && <> · {pct(budgets.summary.pct)} used</>}</span>
+            </div>
+            <Progress value={budgets.summary.spent} max={budgets.summary.total} />
+            {/* Across the full width the list runs in two columns, so a bar isn't a metre long. */}
+            <ul className={`budget-mini ${showDue ? '' : 'budget-mini-cols'}`}>
+              {budgets.budgets.filter((b) => b.kind !== 'saving').sort((a, b) => b.pct - a.pct).slice(0, 6).map((b) => (
+                <li key={b.id}>
+                  <span className="grow">{b.name}{b.period !== 'monthly' && <span className="muted small"> · {b.period === 'weekly' ? 'this week' : 'this year'}</span>}</span>
+                  <span className={`small ${b.remaining < 0 ? 'tone-bad' : 'muted'}`}>{money(Math.abs(b.remaining))} {privateLabel(b.remaining >= 0, 'left', 'over', '')}</span>
+                  <span className="budget-mini-bar"><Progress value={b.spent} max={b.available} /></span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Card>
+      )}
+      {showDue && (
+        <Card title="Coming up" pad={false} action={<button className="link-btn" onClick={() => navigate('/bills')}>See all</button>}>
+          <ul className="due-list compact">
+            {dueSoon.map((o) => {
+              const dm = dayMonth(o.dueDate);
+              return (
+                <li key={`${o.recurringId}-${o.dueDate}`} className={`due status-${o.status}`}>
+                  <span className="due-date"><strong>{dm.day}</strong><span>{dm.month}</span></span>
+                  <span className="grow"><span className="due-name">{o.name}</span><span className="muted small">{relativeDay(o.dueDate, meta.today)}</span></span>
+                  {o.status === 'overdue' && <Badge tone="bad">Overdue</Badge>}
+                  <span className={`money ${o.type === 'income' ? 'amt-in' : ''}`}>{o.type === 'income' ? '+' : ''}{money(o.expected)}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
+    </div>
+  );
 
   return (
     <div className="page">
@@ -68,7 +111,9 @@ export function Overview({ month }: { month: string }) {
           sub={plan.incomeExpected > s.income ? `${money(plan.incomeExpected - s.income, { compact: true })} still expected`
             : plan.incomeExtra > 0 ? `Incl. ${money(plan.incomeExtra, { compact: true })} above usual pay`
             : s.incomeByCategory.slice(0, 2).map((c) => `${c.name} ${money(c.amount, { compact: true })}`).join(' · ') || 'Nothing yet'} />
-        <Stat label="Spent" value={<Money value={s.spending} />} sub={`${money(s.fixed, { compact: true })} fixed · ${money(s.variable, { compact: true })} variable`} />
+        <Stat label="Spent" value={<Money value={s.spending} />} sub={!heroOn && paceDiff != null
+          ? `${money(Math.abs(paceDiff), { compact: true })} ${privateLabel(paceDiff <= 0, 'less', 'more', 'difference')} ${amountsHiddenNow() ? 'vs' : 'than'} ${s.pace.isCurrent ? 'by this point last month' : 'the month before'}`
+          : `${money(s.fixed, { compact: true })} fixed · ${money(s.variable, { compact: true })} variable`} />
         {heroOn ? null : plan.incomeExpected > 0 && (plan.billsTotal > 0 || plan.savingsTotal > 0) ? (
           <Stat label={privateLabel(plan.freeToSpend >= 0, 'Free to spend', 'Over budget', 'After bills and spending')} value={<Money value={Math.abs(plan.freeToSpend)} />} tone={plan.freeToSpend >= 0 ? 'good' : 'bad'}
             sub={`After ${money(plan.committed, { compact: true })} of bills and savings`} />
@@ -78,66 +123,26 @@ export function Overview({ month }: { month: string }) {
         <Stat label="Net worth" value={<Money value={s.netWorth} />} sub={s.netWorthChange === 0 ? 'Same as last month' : <span>{s.netWorthChange > 0 ? 'Up' : 'Down'} {money(Math.abs(s.netWorthChange), { compact: true })} on last month</span>} />
       </div>
 
-      {/* Row 1: where the money went | this month's plan */}
+      {/* This month: where the money went | where the income goes */}
       <div className={`ov-row ${showPlan ? 'ov-wide-narrow' : ''}`}>
         <SpendingByCategory s={s} month={month} />
         {showPlan && (
           <Card className="plan-card fit-row" title={isCurrent ? 'This month' : monthLabel(month)} action={<button className="link-btn" onClick={() => navigate('/bills')}>Bills</button>}>
             {/* The tiles above show the income and (with a plan) what's free to spend. */}
-            <PlanBreakdown plan={plan} incomeShown={s.income === plan.incomeExpected} freeShown={plan.incomeExpected > 0 && (plan.billsTotal > 0 || plan.savingsTotal > 0)} />
-            <MonthPace s={s} plan={plan} cycle={isCurrent ? cycle : null} catIcon={catIcon} hero={heroOn} />
+            <PlanBreakdown plan={plan} incomeShown={s.income === plan.incomeExpected} freeShown={plan.incomeExpected > 0 && (plan.billsTotal > 0 || plan.savingsTotal > 0)} explain={false} />
+            <BiggestSpends s={s} catIcon={catIcon} />
           </Card>
         )}
       </div>
 
-      {/* Row 2: every account, grouped by what it is */}
+      {/* Then what this month still asks of you: budgets and what's due */}
+      {budgetsRow}
+
+      {/* Then what you have: every account, grouped by what it is, and the goals in them */}
       <MoneyAndDebt s={s} />
       <GoalStrip />
 
-      {/* Row 3: budgets | what's due soon (whichever exist) */}
-      {(showBudgets || showDue) && (
-        <div className={`ov-row ${showBudgets && showDue ? 'ov-even' : ''}`}>
-          {showBudgets && budgets && (
-            <Card title="Budgets" action={<button className="link-btn" onClick={() => navigate(`/budgets${qs({ m: isCurrent ? undefined : month })}`)}>All budgets</button>}>
-              <div className="stack" style={{ gap: 12 }}>
-                <div className="row gap" style={{ justifyContent: 'space-between' }}>
-                  <span><Money value={budgets.summary.spent} className="strong" /> <span className="muted small">of {money(budgets.summary.total)}</span></span>
-                  <span className={`small ${budgets.summary.remaining >= 0 ? 'tone-good' : 'tone-bad'}`}>{money(Math.abs(budgets.summary.remaining))} {privateLabel(budgets.summary.remaining >= 0, 'left', 'over', '')}{!amountsHiddenNow() && <> · {pct(budgets.summary.pct)} used</>}</span>
-                </div>
-                <Progress value={budgets.summary.spent} max={budgets.summary.total} />
-                <ul className="budget-mini">
-                  {budgets.budgets.filter((b) => b.kind !== 'saving').sort((a, b) => b.pct - a.pct).slice(0, 6).map((b) => (
-                    <li key={b.id}>
-                      <span className="grow">{b.name}{b.period !== 'monthly' && <span className="muted small"> · {b.period === 'weekly' ? 'this week' : 'this year'}</span>}</span>
-                      <span className={`small ${b.remaining < 0 ? 'tone-bad' : 'muted'}`}>{money(Math.abs(b.remaining))} {privateLabel(b.remaining >= 0, 'left', 'over', '')}</span>
-                      <span className="budget-mini-bar"><Progress value={b.spent} max={b.available} /></span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </Card>
-          )}
-          {showDue && (
-            <Card title="Coming up" pad={false} action={<button className="link-btn" onClick={() => navigate('/bills')}>See all</button>}>
-              <ul className="due-list compact">
-                {dueSoon.map((o) => {
-                  const dm = dayMonth(o.dueDate);
-                  return (
-                    <li key={`${o.recurringId}-${o.dueDate}`} className={`due status-${o.status}`}>
-                      <span className="due-date"><strong>{dm.day}</strong><span>{dm.month}</span></span>
-                      <span className="grow"><span className="due-name">{o.name}</span><span className="muted small">{relativeDay(o.dueDate, meta.today)}</span></span>
-                      {o.status === 'overdue' && <Badge tone="bad">Overdue</Badge>}
-                      <span className={`money ${o.type === 'income' ? 'amt-in' : ''}`}>{o.type === 'income' ? '+' : ''}{money(o.expected)}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </Card>
-          )}
-        </div>
-      )}
-
-      {/* Row 4: trend | latest activity */}
+      {/* Last, the longer view: the trend, and the latest activity */}
       <div className="ov-row ov-even">
         <Card title="Income vs spending" action={<span className="legend"><i className="lg-income" />Income <i className="lg-spend" />Spending <i className="lg-saved" />Saved</span>}>
           {s.history.some((h) => h.income || h.spending)
@@ -238,9 +243,6 @@ function addDays(iso: string, n: number): string {
   const d = new Date(`${iso}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
-}
-function daysBetween(a: string, b: string): number {
-  return Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
 }
 
 const CAT_LIMIT = 6;
@@ -344,46 +346,16 @@ function FreeHero({ s, plan, cycle }: { s: Summary; plan: Plan; cycle: PayCycle 
   );
 }
 
-/** How the month is going: pace against last month, a daily allowance until payday, and the biggest purchases. */
-function MonthPace({ s, plan, cycle, catIcon, hero }: { s: Summary; plan: Plan; cycle: PayCycle | null | undefined; catIcon: (id: number | null) => string; hero?: boolean }) {
+/** The month's biggest purchases, as many as fit beside Spending by category. */
+function BiggestSpends({ s, catIcon }: { s: Summary; catIcon: (id: number | null) => string }) {
   const { categories } = useApp();
-  const p = s.pace;
-  const diff = p.spentToDate - p.lastMonthToDate;
-  const payday = cycle?.hasPay ? cycle.end : null;
-  const daysLeft = cycle ? cycle.daysLeft : Math.max(1, p.daysInMonth - p.day + 1);
-  const perDay = plan.freeToSpend > 0 ? Math.floor(plan.freeToSpend / daysLeft) : 0;
-  const hasPlan = plan.incomeExpected > 0 && (plan.billsTotal > 0 || plan.savingsTotal > 0);
   const fit = useFitList(s.topSpends.length);
+  if (s.topSpends.length === 0) return null;
   return (
     <div className="pace">
-      {!hero && <div className="pace-tiles">
-        <div className="pace-tile">
-          <span className="muted small">{p.isCurrent ? `Spent by day ${p.day}` : 'Spent this month'}</span>
-          <Money value={p.spentToDate} className="strong" />
-          {p.lastMonthToDate > 0 && (
-            <span className={`small ${diff > 0 ? 'tone-bad' : 'tone-good'}`}>
-              {money(Math.abs(diff), { compact: true })} {privateLabel(diff <= 0, 'less', 'more', 'difference')} {amountsHiddenNow() ? 'vs' : 'than'} {p.isCurrent ? 'this point last month' : 'the month before'}
-            </span>
-          )}
-        </div>
-        {p.isCurrent && hasPlan ? (
-          <div className="pace-tile">
-            <span className="muted small">{payday ? `Per day until payday (${daysLeft}d)` : `Per day for ${daysLeft} days left`}</span>
-            <Money value={perDay} className={`strong ${perDay > 0 ? '' : 'tone-bad'}`} />
-            <span className="muted small">{amountsHiddenNow() ? 'After bills and spending' : plan.freeToSpend > 0 ? `${money(plan.freeToSpend, { compact: true })} free to spend` : 'Nothing left after bills'}</span>
-          </div>
-        ) : (
-          <div className="pace-tile">
-            <span className="muted small">Average per day</span>
-            <Money value={Math.round(p.spentToDate / Math.max(1, p.day))} className="strong" />
-            <span className="muted small">over {p.day} day{p.day === 1 ? '' : 's'}</span>
-          </div>
-        )}
-      </div>}
-      {s.topSpends.length > 0 && (
-        <div className="pace-top">
-          <span className="muted small strong-label">Biggest spends</span>
-          <div className="pace-top-list" ref={fit.ref}>
+      <div className="pace-top">
+        <span className="muted small strong-label">Biggest spends</span>
+        <div className="pace-top-list" ref={fit.ref}>
           <ul>
             {s.topSpends.slice(0, fit.size).map((t) => {
               const c = categories.find((x) => x.id === t.categoryId);
@@ -396,9 +368,8 @@ function MonthPace({ s, plan, cycle, catIcon, hero }: { s: Summary; plan: Plan; 
               );
             })}
           </ul>
-          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }

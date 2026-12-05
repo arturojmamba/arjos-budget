@@ -610,6 +610,8 @@ input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); marg
 .budget-mini li { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; font-weight: 550; }
 .budget-mini-bar { grid-column: 1 / -1; }
 .budget-mini .progress { height: 5px; }
+.budget-mini.budget-mini-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 32px; }
+@media (max-width: 960px) { .budget-mini.budget-mini-cols { grid-template-columns: 1fr; gap: 9px; } }
 
 
 .settings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 18px; align-items: stretch; }
