@@ -153,7 +153,7 @@ function PayInCard({ d, onEdit }: { d: DebtItem; onEdit: () => void }) {
       <ol className="instalments">
         {sched.map((s) => (
           <li key={s.n} className={s.paid ? 'paid' : s.date < meta.today ? 'late' : s === next ? 'next' : ''}>
-            <span className="inst-mark">{s.paid ? <Icon name="check" size={13} /> : s.n}</span>
+            <span className="inst-mark">{s.paid ? <Icon name="check" size={14} /> : s.n}</span>
             <span className="grow">{shortDate(s.date)}</span>
             <Money value={s.amount} />
           </li>
@@ -295,7 +295,7 @@ function BalanceNote({ d }: { d: DebtItem }) {
           <div className="bn-row"><span>+ Spent on it since ({b.countSince ? `${b.countSince} transaction${b.countSince === 1 ? '' : 's'}` : 'none yet'})</span><Money value={b.addedSince} /></div>
           <div className="bn-row"><span>− Paid off since</span><Money value={b.paidSince} /></div>
           <div className="bn-row strong" style={{ color: 'var(--text)' }}><span>Owed now</span><Money value={d.owed} /></div>
-          <p style={{ marginTop: 6 }}>
+          <p style={{ marginTop: 8 }}>
             Every purchase on {d.name} adds to what you owe and every repayment takes it off.
             {b.countBefore > 0 && <> The {b.countBefore} transaction{b.countBefore === 1 ? '' : 's'} dated on or before {shortDate(b.confirmedOn)} {b.countBefore === 1 ? 'is' : 'are'} already part of the confirmed balance{b.confirmedOn === meta.today ? ' (you set it today), so they don\'t move it again' : ''}.</>}
             If the balance is wrong, update it on the Accounts page with the figure from your app or statement.
@@ -784,13 +784,13 @@ function PayInFields(p: {
       </Field>
       {total > 0 && (
         <div className="hint-box" style={{ display: 'block' }}>
-          <p className="small strong" style={{ marginBottom: 6 }}>Schedule · interest-free</p>
+          <p className="small strong" style={{ marginBottom: 8 }}>Schedule · interest-free</p>
           <ol className="instalments compact">
             {amounts.map((a, i) => {
               const covered = Math.min(a, Math.max(0, left)); left -= covered;
               return (
                 <li key={i} className={covered >= a ? 'paid' : ''}>
-                  <span className="inst-mark">{covered >= a ? <Icon name="check" size={13} /> : i + 1}</span>
+                  <span className="inst-mark">{covered >= a ? <Icon name="check" size={14} /> : i + 1}</span>
                   <span className="grow">{shortDate(dates[i])}</span>
                   <span className="money">{money(a)}</span>
                 </li>

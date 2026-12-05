@@ -79,7 +79,7 @@ export function Budgets({ month }: { month: string }) {
         <>
           <Card>
             <div className="budget-summary">
-              <div className="stack" style={{ gap: 10 }}>
+              <div className="stack" style={{ gap: 8 }}>
                 <div className="budget-summary-nums">
                   <div><span className="muted small">Budgeted for {monthLabel(month)}</span><Money value={summary.total} className="strong" /></div>
                   <div><span className="muted small">Spent</span><Money value={summary.spent} className="strong" /></div>
@@ -504,11 +504,11 @@ function PayGuide({ month, onCreate, startOpen = false }: { month: string; onCre
         </div>
       </div>
 
-      <div className="row gap" style={{ marginTop: 14 }}>
-        <button className="link-btn" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'} recommended % for each category <Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} /></button>
+      <div className="row gap" style={{ marginTop: 16 }}>
+        <button className="link-btn" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'} recommended % for each category <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} /></button>
       </div>
       {open && <>
-      <div className="compare-wrap" style={{ marginTop: 10 }}>
+      <div className="compare-wrap" style={{ marginTop: 12 }}>
         <table className="compare-table guide-table">
           <thead><tr><th>Day-to-day category</th><th>Recommended</th><th>Per month</th><th>You usually spend</th><th></th></tr></thead>
           <tbody>

@@ -121,7 +121,7 @@ export function Guide() {
         <div className="guide-pages">
           {PAGES.map((p) => (
             <details key={p.name} className="guide-page">
-              <summary><Icon name={p.icon} size={17} /><strong>{p.name}</strong><span className="muted">{p.what}</span><Icon name="chevron-down" size={16} className="guide-chev" /></summary>
+              <summary><Icon name={p.icon} size={16} /><strong>{p.name}</strong><span className="muted">{p.what}</span><Icon name="chevron-down" size={16} className="guide-chev" /></summary>
               <ul>{p.tips.map((t) => <li key={t}>{t}</li>)}</ul>
               <Go to={p.to}>Open {p.name} <Icon name="chevron-right" size={14} /></Go>
             </details>

@@ -223,7 +223,7 @@ export function App() {
             <div className="topbar-actions">
               <button className={`icon-btn privacy-btn ${hidden ? 'on' : ''}`} onClick={toggleHidden} aria-pressed={hidden}
                 aria-label={hidden ? 'Show balances' : 'Hide balances'} title={`${hidden ? 'Show' : 'Hide'} balances (H)`}>
-                <Icon name={hidden ? 'eye-off' : 'eye'} size={19} />
+                <Icon name={hidden ? 'eye-off' : 'eye'} size={18} />
               </button>
               {page.path === '/' && <a className="btn afford-btn" href="#/afford" title="Try a purchase before you buy it (G then F)"><Icon name="scale" size={16} /> <span>Can I afford it?</span></a>}
               {pageAdd?.label !== null && (
@@ -276,7 +276,7 @@ export function App() {
       {help && (
         <Modal title="Keyboard shortcuts" onClose={() => setHelp(false)}>
           <table className="shortcuts"><tbody>{SHORTCUTS.map(([k, d]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{d}</td></tr>)}</tbody></table>
-          <p className="muted small" style={{ marginTop: 14 }}>New to Coil, or got a question? <button className="link-btn" onClick={() => { setHelp(false); navigate('/settings?tab=guide'); }}>Open the guide</button></p>
+          <p className="muted small" style={{ marginTop: 16 }}>New to Coil, or got a question? <button className="link-btn" onClick={() => { setHelp(false); navigate('/settings?tab=guide'); }}>Open the guide</button></p>
         </Modal>
       )}
       <div className="toasts" aria-live="polite">

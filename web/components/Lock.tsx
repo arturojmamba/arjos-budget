@@ -133,7 +133,7 @@ function LockScreen({ status, onUnlocked }: { status: LockStatus; onUnlocked: ()
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => <button key={d} onClick={() => press(d)} disabled={busy}>{d}</button>)}
           {status.touchId ? <button className="lock-aux" onClick={touch} aria-label="Use Touch ID" title="Use Touch ID"><Icon name="fingerprint" size={24} /></button> : <span />}
           <button onClick={() => press('0')} disabled={busy}>0</button>
-          <button className="lock-aux" onClick={back} aria-label="Delete" disabled={!code}><Icon name="backspace" size={22} /></button>
+          <button className="lock-aux" onClick={back} aria-label="Delete" disabled={!code}><Icon name="backspace" size={20} /></button>
         </div>
         <button className="link-btn lock-forgot" onClick={() => setHelp((h) => !h)}>Forgot passcode?</button>
         {help && (

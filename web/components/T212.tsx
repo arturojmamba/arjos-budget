@@ -88,7 +88,7 @@ export function T212Card() {
         <Icon name="refresh" size={14} /> {status?.running ? 'Syncing…' : 'Sync now'}
       </button>}>
       <p className="row gap wrap">
-        <span className="badge badge-good"><Icon name="check" size={12} /> API key found{status?.environment === 'demo' ? ' (demo account)' : ''}</span>
+        <span className="badge badge-good"><Icon name="check" size={14} /> API key found{status?.environment === 'demo' ? ' (demo account)' : ''}</span>
         <span className="muted small">
           {status?.running ? `Reading ${status.step?.toLowerCase() ?? 'your account'}…` : last ? `Last checked ${timeAgo(last)}. ` : ''}
           {!status?.running && 'Syncs every 6 hours while the app is running. It only reads, and never places orders.'}
@@ -171,7 +171,7 @@ function KeyActions() {
     try { await api.del('/api/t212/key'); toast('Key removed'); refresh(); } catch (e: any) { toast(e.message, 'error'); }
   };
   return (
-    <p className="row gap small muted" style={{ marginTop: 10 }}>
+    <p className="row gap small muted" style={{ marginTop: 12 }}>
       <span className="grow">API key saved in your keychain.</span>
       <button className="link-btn" onClick={() => setChanging(true)}>Change key</button>
       <button className="link-btn tone-bad" onClick={remove}>Remove key</button>

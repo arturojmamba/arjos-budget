@@ -338,13 +338,13 @@ function Answer({ result, chosen, bought, onChoose, onConfirm }: {
         </div>
       </div>
       {a.move && (
-        <p className="verdict-move"><Icon name="transfer" size={15} /><span>Move {fromText(a.move.from)} into your current account before {shortDate(a.move.by)}.</span></p>
+        <p className="verdict-move"><Icon name="transfer" size={16} /><span>Move {fromText(a.move.from)} into your current account before {shortDate(a.move.by)}.</span></p>
       )}
       <ul className="verdict-reasons">{a.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
       {a.adjustments.length > 0 && (
         <div className="verdict-adjust"><div className="field-label">{a.level === 'no' ? 'What would make it work' : 'Another way'}</div><ul>{a.adjustments.map((r, i) => <li key={i}>{r}</li>)}</ul></div>
       )}
-      {result.warnings.length > 0 && <div className="verdict-warn">{result.warnings.map((w, i) => <p key={i} className="small"><Icon name="info" size={13} /> {w}</p>)}</div>}
+      {result.warnings.length > 0 && <div className="verdict-warn">{result.warnings.map((w, i) => <p key={i} className="small"><Icon name="info" size={14} /> {w}</p>)}</div>}
       {!bought && (
         <div className="row gap verdict-actions">
           {chosen === result.id
@@ -660,7 +660,7 @@ function SavedList({ list, reload }: { list: Saved[]; reload: () => void }) {
                     <span className="row gap end-row">
                       {s.status === 'planned' && <button className="btn btn-sm" onClick={() => setStatus(s, 'dropped')}>Drop</button>}
                       {s.status === 'dropped' && <button className="btn btn-sm" onClick={() => setStatus(s, 'planned')}>Plan again</button>}
-                      <button className="icon-btn" aria-label={`Delete ${s.name}`} onClick={() => remove(s)}><Icon name="trash" size={15} /></button>
+                      <button className="icon-btn" aria-label={`Delete ${s.name}`} onClick={() => remove(s)}><Icon name="trash" size={16} /></button>
                     </span>
                   </td>
                 </tr>

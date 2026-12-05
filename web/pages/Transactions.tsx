@@ -150,7 +150,7 @@ export function Transactions({ params }: { params: URLSearchParams }) {
           {meta.months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
         </select>
         <button type="button" className={`btn filters-btn ${showFilters ? 'on' : ''}`} aria-expanded={showFilters} aria-controls="txn-filters" onClick={() => setShowFilters((v) => !v)}>
-          <Icon name="filter" size={15} /> Filters{activeFilters > 0 && <span className="count-pill">{activeFilters}</span>}
+          <Icon name="filter" size={16} /> Filters{activeFilters > 0 && <span className="count-pill">{activeFilters}</span>}
         </button>
         <span className="spacer" />
         <MenuButton label="More options">
@@ -158,7 +158,7 @@ export function Transactions({ params }: { params: URLSearchParams }) {
             <>
               <a className="menu-item" role="menuitem" href={`/api/export/transactions.csv${qs({ ...f, month: monthQ })}`} onClick={close}
                 title="Download every transaction these filters show, across all pages">
-                <Icon name="download" size={15} /> Export as CSV
+                <Icon name="download" size={16} /> Export as CSV
               </a>
               <div className="menu-sep" />
               <div className="menu-label">Show per page</div>
@@ -346,8 +346,8 @@ export function TxnRow({ t, accountId, onClick, selectable, selected, onSelect, 
     const mine = accountId ? t.postings.find((p) => p.accountId === accountId) : null;
     amount = mine ? mine.amount : inn.amount;
     subtitle = t.paidOutside
-      ? <>{t.paidOutside === 'cash' ? 'Cash' : t.paidOutside === 'in_kind' ? 'In kind' : 'Outside your accounts'} <Icon name="chevron-right" size={12} /> {inn.accountName}</>
-      : <>{out.accountName} <Icon name="chevron-right" size={12} /> {inn.accountName}</>;
+      ? <>{t.paidOutside === 'cash' ? 'Cash' : t.paidOutside === 'in_kind' ? 'In kind' : 'Outside your accounts'} <Icon name="chevron-right" size={14} /> {inn.accountName}</>
+      : <>{out.accountName} <Icon name="chevron-right" size={14} /> {inn.accountName}</>;
     bubble = <Bubble colour={inn.accountIsLiability && !amountsHidden() ? 'var(--bad)' : 'var(--spend)'} icon={inn.accountIsLiability ? 'percentage' : 'transfer'} />;
   } else {
     amount = t.postings.reduce((s, p) => s + p.amount, 0);
@@ -385,7 +385,7 @@ export function TxnRow({ t, accountId, onClick, selectable, selected, onSelect, 
       <button className="txn-main" onClick={onClick} disabled={!onClick}>
         {bubble}
         <span className="txn-text">
-          <span className="txn-desc" title={t.description}>{niceName(t.description)}{t.notes && <Icon name="edit" size={12} className="muted" />}</span>
+          <span className="txn-desc" title={t.description}>{niceName(t.description)}{t.notes && <Icon name="edit" size={14} className="muted" />}</span>
           <span className="txn-sub">
             {showDate && <>{shortDate(t.date)}<span className="sep">·</span></>}
             {isRepayment ? <>Debt repayment<span className="sep">·</span></>

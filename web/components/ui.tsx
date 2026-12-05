@@ -94,7 +94,7 @@ export function Card({ title, action, children, className, pad = true }: { title
 export function Empty({ icon = 'info', title, children }: { icon?: string; title: string; children?: React.ReactNode }) {
   return (
     <div className="empty">
-      <span className="empty-icon"><Icon name={icon} size={22} /></span>
+      <span className="empty-icon"><Icon name={icon} size={20} /></span>
       <p className="empty-title">{title}</p>
       {children && <div className="empty-body">{children}</div>}
     </div>

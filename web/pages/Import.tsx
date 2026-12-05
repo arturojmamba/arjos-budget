@@ -372,7 +372,7 @@ function ImportRow({ r, accountId, onChange, onNewCategory, source }: { r: Row; 
             <select value={r.action} onChange={(e) => onChange(r.index, { action: e.target.value as Action })}>
               <option value="move">Same payment: move it to this card</option><option value="create">Import as new</option><option value="skip">Skip</option>
             </select>
-            <span className="muted small"><Icon name="link" size={12} /> {r.match.fromAccountName} paid this on {shortDate(r.match.date)}, but it's filed to {r.match.accountName}</span>
+            <span className="muted small"><Icon name="link" size={14} /> {r.match.fromAccountName} paid this on {shortDate(r.match.date)}, but it's filed to {r.match.accountName}</span>
           </div>
         )}
         {r.status === 'possible_duplicate' && !r.match?.fromAccountName && (
@@ -388,7 +388,7 @@ function ImportRow({ r, accountId, onChange, onNewCategory, source }: { r: Row; 
             <select value={r.action} onChange={(e) => onChange(r.index, { action: e.target.value as Action, kind: e.target.value === 'create' ? (r.amount! < 0 ? 'expense' : 'income') : 'transfer' })}>
               <option value="merge_transfer">Pair as one transfer</option><option value="create">Import separately</option><option value="skip">Skip</option>
             </select>
-            <span className="muted small"><Icon name="link" size={12} /> {r.match?.accountName}: "{r.match?.description}" {r.match && shortDate(r.match.date)}</span>
+            <span className="muted small"><Icon name="link" size={14} /> {r.match?.accountName}: "{r.match?.description}" {r.match && shortDate(r.match.date)}</span>
           </div>
         )}
         {(r.status === 'new' || (r.action === 'create' && r.status !== 'duplicate')) && (

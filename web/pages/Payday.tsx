@@ -117,7 +117,7 @@ export function Payday({ params }: { params: URLSearchParams }) {
           <div className="pay-check">
             <div className="pay-big"><Money value={data.pay.actual!} /><span className="muted small">{niceName(data.pay.description)} · {shortDate(data.pay.actualDate!)}</span></div>
             {data.pay.diff == null ? null : data.pay.diff === 0
-              ? <Badge tone="good"><Icon name="check" size={12} /> Exactly what you expected</Badge>
+              ? <Badge tone="good"><Icon name="check" size={14} /> Exactly what you expected</Badge>
               : <Badge tone={data.pay.diff > 0 ? 'good' : 'warn'}>{money(Math.abs(data.pay.diff))} {data.pay.diff > 0 ? 'more' : 'less'} than the usual {money(data.pay.expected!)}</Badge>}
             {data.pay.diff != null && data.pay.diff < 0 && <p className="muted small">Worth checking your payslip: tax code, pension, student loan, or fewer hours.</p>}
           </div>
@@ -160,7 +160,7 @@ export function Payday({ params }: { params: URLSearchParams }) {
           <span className="muted small">Loose ends</span>
           {data.close.looseEnds.length === 0 ? <p className="small">Nothing to tidy.</p> : data.close.looseEnds.map((l, i) => (
             <div key={i} className="loose">
-              <Icon name="alert" size={15} />
+              <Icon name="alert" size={16} />
               <span className="grow"><strong className="small">{l.title}</strong><span className="muted small">{l.detail}</span></span>
               <button className="link-btn small" onClick={() => navigate(l.link)}>{l.linkLabel}</button>
             </div>
@@ -198,7 +198,7 @@ export function Payday({ params }: { params: URLSearchParams }) {
         <ul className="moves">
           {data.moves.map((m) => (
             <li key={m.key} className={`move move-${m.status}`}>
-              <span className="move-icon">{m.status === 'done' ? <Icon name="check" size={15} /> : m.status === 'partial' ? '◐' : m.status === 'skipped' ? '–' : ''}</span>
+              <span className="move-icon">{m.status === 'done' ? <Icon name="check" size={16} /> : m.status === 'partial' ? '◐' : m.status === 'skipped' ? '–' : ''}</span>
               <span className="grow">
                 <strong>{m.title}</strong>
                 <span className="muted small">
@@ -233,7 +233,7 @@ export function Payday({ params }: { params: URLSearchParams }) {
       {/* Finish */}
       <Step {...stepProps('finish')} n={ownCount ? 7 : 6} title="Finish" summary={data.completedAt ? `Saved ${shortDate(data.completedAt.slice(0, 10))}` : 'Save this plan to look back on'}>
         {data.completedAt ? (
-          <div className="row gap"><Badge tone="good"><Icon name="check" size={12} /> Done for {monthLabel(data.period)}</Badge><span className="spacer" /><button className="link-btn small" onClick={reopen}>Reopen</button></div>
+          <div className="row gap"><Badge tone="good"><Icon name="check" size={14} /> Done for {monthLabel(data.period)}</Badge><span className="spacer" /><button className="link-btn small" onClick={reopen}>Reopen</button></div>
         ) : (
           <>
             <p className="small">Saves the plan ({money(p.pay)} pay, {p.buffer >= 0 ? `${money(p.buffer)} buffer` : `${money(-p.buffer)} short`}) so next month you can see how it went.
@@ -258,14 +258,14 @@ export function Payday({ params }: { params: URLSearchParams }) {
         </Card>
         <Card title="Next payday">
           <div className="glance-pay"><strong>{shortDate(data.next)}</strong><span className="muted small">{data.daysToNext > 0 ? `in ${data.daysToNext} day${data.daysToNext === 1 ? '' : 's'}` : 'today'} · pays for {monthLabel(data.nextPeriod)}</span></div>
-          <button className="btn btn-sm" style={{ marginTop: 10 }} onClick={() => setParams('/payday', { cycle: data.next })}>Plan it now <Icon name="chevron-right" size={14} /></button>
+          <button className="btn btn-sm" style={{ marginTop: 12 }} onClick={() => setParams('/payday', { cycle: data.next })}>Plan it now <Icon name="chevron-right" size={14} /></button>
         </Card>
       </aside>
       </div>
 
       {logs && logs.length > 0 && (
         <Card title="Past paydays" pad={false}>
-          <table className="report-table">
+          <div className="table-wrap"><table className="report-table">
             <thead><tr><th>Month</th><th className="num">Pay</th><th className="num">Planned buffer</th><th className="num">Spent</th><th className="num hide-sm">Budgets</th><th className="num">Left over</th></tr></thead>
             <tbody>
               {logs.map((l) => (
@@ -279,7 +279,7 @@ export function Payday({ params }: { params: URLSearchParams }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </Card>
       )}
       {confirmNode}
@@ -296,7 +296,7 @@ function Step({ k, n, title, summary, done, open, onToggle, optional, children }
   return (
     <section className={`pd-step ${done ? 'done' : ''} ${open ? 'open' : ''} ${optional ? 'optional' : ''}`} aria-labelledby={`pd-${k}`}>
       <button className="pd-step-head" onClick={onToggle} aria-expanded={open}>
-        <span className="pd-num">{done ? <Icon name="check" size={15} /> : n}</span>
+        <span className="pd-num">{done ? <Icon name="check" size={16} /> : n}</span>
         <span className="grow"><strong id={`pd-${k}`}>{title}</strong>{!open && <span className="muted small">{summary}</span>}</span>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} />
       </button>

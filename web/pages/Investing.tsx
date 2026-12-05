@@ -85,7 +85,7 @@ function AllInvestments({ inv, selected }: { inv: InvAccounts; selected: number 
       <div className="stats inv-total">
         <Stat label="Value" value={<Money value={inv.total.value} />} />
         <Stat label="Money put in" value={<Money value={inv.total.putIn} />} />
-        <Stat label="Up or down" value={<Money value={inv.total.growth} sign />} tone={inv.total.growth >= 0 ? 'good' : 'bad'} sub="value vs money put in" />
+        <Stat label="Up or down" value={<Money value={inv.total.growth} sign />} tone={inv.total.growth > 0 ? 'good' : inv.total.growth < 0 ? 'bad' : undefined} sub="value vs money put in" />
       </div>
       <table className="report-table inv-accounts">
         <thead><tr><th>Account</th><th className="num">Value</th><th className="num hide-sm">Money put in</th><th className="num">Up or down</th></tr></thead>
@@ -142,7 +142,7 @@ function TradingAccount({ accountId, onSynced }: { accountId: number; onSynced: 
           sub={waiting ? `${money(waiting)} of it not invested yet` : s.cash.total ? `including ${money(s.cash.total)} cash` : 'all invested'} />
         <Stat label="Money put in" value={<Money value={s.netDeposited} />}
           sub={s.withdrawn ? `${money(s.deposited)} in, ${money(s.withdrawn)} taken out` : `from ${s.contributionSource === 'trading212' ? 'Trading 212' : 'your bank transfers'}`} />
-        <Stat label="Up or down" value={<Money value={s.gainOnDeposits} sign />} tone={s.gainOnDeposits >= 0 ? 'good' : 'bad'}
+        <Stat label="Up or down" value={<Money value={s.gainOnDeposits} sign />} tone={s.gainOnDeposits > 0 ? 'good' : s.gainOnDeposits < 0 ? 'bad' : undefined}
           sub={upPct != null ? `${signedPct(upPct)} on what you put in` : 'value against money put in'} />
       </div>
       {data.pending.length > 0 && <p className="inv-note"><Icon name="info" size={14} /> {data.pending.length} order{data.pending.length === 1 ? ' is' : 's are'} waiting to fill.</p>}
@@ -156,7 +156,7 @@ function TradingAccount({ accountId, onSynced }: { accountId: number; onSynced: 
         <Card title="Activity" pad={false}>
           <PagedActivity items={data.activity} render={(a, i) => (
             <li key={i}>
-              <span className={`act-icon act-${a.kind}`}><Icon name={ACT_ICON[a.kind] ?? 'transfer'} size={15} /></span>
+              <span className={`act-icon act-${a.kind}`}><Icon name={ACT_ICON[a.kind] ?? 'transfer'} size={16} /></span>
               <div className="grow"><span>{a.title}</span><span className="muted small">{shortDate(a.date)}{a.detail ? ` · ${a.detail}` : ''}</span></div>
               {a.amount != null && <span className={a.kind === 'deposit' || a.kind === 'dividend' || a.kind === 'interest' ? 'tone-good' : ''}>{money(Math.abs(a.amount))}</span>}
             </li>
@@ -285,7 +285,7 @@ function HoldingModal({ ticker, onClose }: { ticker: string; onClose: () => void
           {h && (
             <div className="stats stats-3">
               <Stat label="Value" value={<Money value={h.value ?? 0} />} sub={`${shares(h.quantity)} shares at ${price(h.currentPrice, h.currency)}`} />
-              <Stat label="Return" value={<Money value={h.pl ?? 0} sign />} tone={(h.pl ?? 0) >= 0 ? 'good' : 'bad'} sub={h.free ? 'received free' : `${signedPct(h.plPct)} · average ${price(h.averagePrice, h.currency)}`} />
+              <Stat label="Return" value={<Money value={h.pl ?? 0} sign />} tone={(h.pl ?? 0) > 0 ? 'good' : (h.pl ?? 0) < 0 ? 'bad' : undefined} sub={h.free ? 'received free' : `${signedPct(h.plPct)} · average ${price(h.averagePrice, h.currency)}`} />
               <Stat label="Of your holdings" value={pct(h.weight ?? 0, 1)} sub={h.pies.length ? `in ${h.pies.map((p) => p.name).join(', ')}` : h.type} />
             </div>
           )}
@@ -580,7 +580,7 @@ function ManualAccount({ a, onChange }: { a: InvAccount; onChange: () => void })
       <div className="stats">
         <Stat label="Value" value={<Money value={a.value} />} sub={a.valueDate ? `on ${shortDate(a.valueDate)}` : 'Update it when you check the app'} />
         <Stat label="Money put in" value={<Money value={a.putIn} />} sub={data ? `${data.entries.length} payment${data.entries.length === 1 ? '' : 's'} recorded` : undefined} />
-        <Stat label="Up or down" value={<Money value={a.growth} sign />} tone={a.growth >= 0 ? 'good' : 'bad'} sub="value vs money put in" />
+        <Stat label="Up or down" value={<Money value={a.growth} sign />} tone={a.growth > 0 ? 'good' : a.growth < 0 ? 'bad' : undefined} sub="value vs money put in" />
       </div>
 
       {a.wrapper === 'isa' && (
@@ -590,7 +590,7 @@ function ManualAccount({ a, onChange }: { a: InvAccount; onChange: () => void })
         </div>
       )}
       {tab === 'isa' ? <IsaAllowance /> : (
-        <Card title="Money put in" action={!choice ? <button className="btn btn-sm btn-primary" onClick={() => setEditing('new')}><Icon name="plus" size={15} /> Add money put in</button> : undefined} pad={false}>
+        <Card title="Money put in" action={!choice ? <button className="btn btn-sm btn-primary" onClick={() => setEditing('new')}><Icon name="plus" size={16} /> Add money put in</button> : undefined} pad={false}>
           {!data ? <div className="loading" /> : data.entries.length === 0 ? (
             <div className="pad"><Empty icon="trending-up" title="Nothing recorded yet">Add what you've paid in, with the date. One entry you update as you pay in more is fine within a tax year. Start a new one from 6 April.</Empty></div>
           ) : <PutInList entries={data.entries} isa={a.wrapper === 'isa'} onEdit={setEditing} />}

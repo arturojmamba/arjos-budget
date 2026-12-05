@@ -104,7 +104,11 @@ System sans for everything in the app; tabular numbers for every amount. The ser
 - **Figure** (700, 26px, -0.03em, tabular): headline amounts in stat tiles.
 - **Title** (600, 15px): card titles.
 - **Body** (400, 14px): rows, descriptions.
-- **Label** (500, 12.5px): captions under figures, table headers, hints.
+- **Label** (500, 12px): captions under figures, table headers, hints.
+- **Sizes** come from one scale: 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 26, 32. No half pixels.
+- **Weights** are 400, 500, 600 and 700 only; 700 is for headlines and figures. Bold inside a figure inherits its weight.
+- **Small text** has no letter spacing.
+- **Money** shows pence in figures and rows. Captions, calendar cells and chart labels round to whole pounds.
 
 ### Named Rules
 
@@ -115,6 +119,8 @@ System sans for everything in the app; tabular numbers for every amount. The ser
 ## Layout
 
 Sidebar navigation (grouped: Everyday, Plan, Wealth, Set up), content in a grid of cards with an 18px gap.
+
+Spacing is on a 4px grid (4, 8, 12, 16, 20, 24, 32), with 2px for hairline gaps. The one exception is 18px: the gap between cards and the padding inside them.
 
 ### Named Rules
 
@@ -136,6 +142,8 @@ Cards 16px radius; inputs and insets 10px; buttons, badges and segmented control
 ## Components
 
 - **Buttons:** pill, 38px. Primary is gold with navy text; hover darkens the accent; secondary is surface with a strong border.
+- **Text links** (`.link-btn`) are secondary text with a faint underline that darkens on hover. The accent is kept for the primary button, the selected item and focus, so it stays rare on a screen.
+- **Icons** are 14px beside small text, 16px in rows and buttons, 18px in navigation; larger only in empty states.
 - **Focus:** a 2px ring in `--accent-text`, offset 2px, on every focusable element.
 - **Progress bars:** against a limit they turn green, amber at 85%, red when over; a share uses its category colour; savings use blue.
 - **Badges:** soft background of the status colour with its -text colour.
@@ -148,6 +156,7 @@ Cards 16px radius; inputs and insets 10px; buttons, badges and segmented control
 - Do show a number once per screen.
 - Do use the -text colour for any coloured text.
 - Don't use green for "big" or red for "small": colour is a verdict, not a size.
+- Don't colour a zero. No change is neutral.
 - Don't introduce a new hex in a component; add a token here and in `styles.css`.
 
 ## Brand surfaces (1.8)

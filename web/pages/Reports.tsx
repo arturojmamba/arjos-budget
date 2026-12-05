@@ -459,7 +459,7 @@ function NetWorth({ months }: { months: number }) {
       </Card>
       {data.milestones.length > 0 && (
         <Card title="Milestones">
-          <ul className="insights">{data.milestones.map((m, i) => <li key={i}><Icon name="trending-up" size={15} className="tone-good" /><span className="grow">{m.label}</span><span className="muted small">{monthLabel(m.month)}</span></li>)}</ul>
+          <ul className="insights">{data.milestones.map((m, i) => <li key={i}><Icon name="trending-up" size={16} className="tone-good" /><span className="grow">{m.label}</span><span className="muted small">{monthLabel(m.month)}</span></li>)}</ul>
         </Card>
       )}
       <Card title="What changed it each month" pad={false} action={<button className="link-btn small" aria-expanded={detail} onClick={() => setDetail(!detail)}>{detail ? 'Hide' : 'Show'}</button>}>

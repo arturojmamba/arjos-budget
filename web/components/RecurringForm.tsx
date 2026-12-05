@@ -108,7 +108,7 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
         <button type="submit" form="rec-form" className="btn btn-primary">Save</button>
       </> : undefined}>
       {item && (
-        <div style={{ marginBottom: 14 }}>
+        <div style={{ marginBottom: 16 }}>
           <Segmented value={tab} onChange={setTab} options={[{ value: 'details', label: 'Details' }, { value: 'history', label: `History (${item.history.length})` }]} />
         </div>
       )}

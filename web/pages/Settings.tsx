@@ -40,7 +40,7 @@ export function Settings() {
         {TABS.map((t) => (
           <button key={t.key} role="tab" aria-selected={t.key === tab} className={`settings-tab ${t.key === tab ? 'on' : ''}`}
             onClick={() => setParams('/settings', { tab: t.key === 'profile' ? null : t.key })}>
-            <Icon name={t.icon} size={17} />
+            <Icon name={t.icon} size={16} />
             <span>{t.label}</span>
             {t.key === 'data' && issues > 0 && <span className="settings-dot" aria-label={`${issues} to look at`}>{issues}</span>}
           </button>
@@ -102,7 +102,7 @@ function PasscodeCard() {
     <Field label={label}><input type="password" inputMode="numeric" autoComplete="off" value={value} onChange={(e) => set(digits(e.target.value))} autoFocus={auto} /></Field>
   );
   return (
-    <Card title="Passcode lock" action={meta.lockEnabled ? <Badge tone="good"><Icon name="lock" size={12} /> On</Badge> : <Badge>Off</Badge>}>
+    <Card title="Passcode lock" action={meta.lockEnabled ? <Badge tone="good"><Icon name="lock" size={14} /> On</Badge> : <Badge>Off</Badge>}>
       <p className="muted">When it's on, the app opens on a lock screen with your picture and name, and nothing loads until the passcode is entered. It asks every time the app starts, and locks itself when you haven't used it for a while{meta.desktop?.platform === 'darwin' ? '. Touch ID works too on Macs that have it' : ''}.</p>
       {meta.lockEnabled && (
         <div className="idle-setting"><Field label="Lock after no use for" hint="Typing, clicking, scrolling or moving the mouse in the app counts as use.">
@@ -134,7 +134,7 @@ function PasscodeCard() {
           </div>
         </form>
       )}
-      <p className="muted small" style={{ marginTop: 14 }}>The passcode is stored only as a scrambled hash in <code>lock.json</code>, next to your data file, and isn't included in backups. If you forget it, quit the app and delete that file. This keeps people out of the app. It doesn't encrypt the data file itself.</p>
+      <p className="muted small" style={{ marginTop: 16 }}>The passcode is stored only as a scrambled hash in <code>lock.json</code>, next to your data file, and isn't included in backups. If you forget it, quit the app and delete that file. This keeps people out of the app. It doesn't encrypt the data file itself.</p>
     </Card>
   );
 }
@@ -251,7 +251,7 @@ function HealthPanel() {
   const { data } = useData<HealthIssue[]>(() => api.get('/api/health'), []);
   if (!data) return null;
   return (
-    <Card title="Data health" action={data.length ? <Badge tone="warn">{data.length} to look at</Badge> : <Badge tone="good"><Icon name="check" size={12} /> All good</Badge>}>
+    <Card title="Data health" action={data.length ? <Badge tone="warn">{data.length} to look at</Badge> : <Badge tone="good"><Icon name="check" size={14} /> All good</Badge>}>
       {data.length === 0 ? <p className="muted">No duplicates, stale accounts or loose ends found.</p> : (
         <ul className="health-list">
           {data.map((h) => (
@@ -348,7 +348,7 @@ function NotificationsCard() {
   );
   return (
     <>
-      <Card title="Reminders and alerts" action={s.enabled ? <Badge tone="good"><Icon name="bell" size={12} /> On</Badge> : <Badge>Off</Badge>}>
+      <Card title="Reminders and alerts" action={s.enabled ? <Badge tone="good"><Icon name="bell" size={14} /> On</Badge> : <Badge>Off</Badge>}>
         <div className="pref-row">
           <div><strong>Send notifications</strong><span className="muted small">They arrive while {appName} is running, even with its window closed. If the computer was asleep, you get anything you missed when it wakes, once.</span></div>
           <Toggle checked={s.enabled} onChange={(v) => save({ enabled: v })} label="Send notifications" />
@@ -430,7 +430,7 @@ function ProfileCard() {
           </div>
           <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/heic" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) pick(f); e.target.value = ''; }} />
         </div>
-        <div className="stack" style={{ gap: 10 }}>
+        <div className="stack" style={{ gap: 8 }}>
           <Field label="Your name" hint="Used for the greeting on Overview."><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Alex" maxLength={40} /></Field>
           <div><button className="btn" onClick={save} disabled={name === meta.profile.name}>Save</button></div>
         </div>

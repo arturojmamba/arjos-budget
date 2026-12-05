@@ -52,8 +52,8 @@ export function Categories() {
     const i = list.findIndex((x) => x.id === c.id);
     return (
       <span className="reorder">
-        <button className="icon-btn" disabled={i === 0} onClick={() => move(list, c.id, i - 1)} aria-label={`Move ${c.name} up`}><Icon name="chevron-up" size={15} /></button>
-        <button className="icon-btn" disabled={i === list.length - 1} onClick={() => move(list, c.id, i + 1)} aria-label={`Move ${c.name} down`}><Icon name="chevron-down" size={15} /></button>
+        <button className="icon-btn" disabled={i === 0} onClick={() => move(list, c.id, i - 1)} aria-label={`Move ${c.name} up`}><Icon name="chevron-up" size={16} /></button>
+        <button className="icon-btn" disabled={i === list.length - 1} onClick={() => move(list, c.id, i + 1)} aria-label={`Move ${c.name} down`}><Icon name="chevron-down" size={16} /></button>
       </span>
     );
   };

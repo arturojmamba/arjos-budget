@@ -96,7 +96,7 @@ export function iconFor(icon: string | null | undefined): string | null {
 }
 
 /** A category's icon at text size: the line icon when there is one, otherwise the emoji. */
-export function CatGlyph({ icon, size = 15, className = 'cat-glyph' }: { icon: string | null | undefined; size?: number; className?: string }) {
+export function CatGlyph({ icon, size = 16, className = 'cat-glyph' }: { icon: string | null | undefined; size?: number; className?: string }) {
   if (!icon) return null;
   const name = iconFor(icon);
   return name ? <Icon name={name} size={size} className={className} /> : <span className={className}>{icon}</span>;

@@ -119,8 +119,8 @@ export function CompareTab({ look }: { look: Look }) {
       {error && !data ? <Card><LoadError title="Couldn't compare these periods" error={error} /></Card> : !data ? <div className="loading" /> : (
         <div className={`stale-wrap stack ${loading ? 'stale' : ''}`}>
           <div className="stats">
-            <Stat label="Spending" value={<Money value={data.a.spending} />} tone={diff > 0 ? 'bad' : 'good'}
-              sub={<span className={diff > 0 ? 'tone-bad' : 'tone-good'}>{money(diff, { sign: true })} vs {money(data.b.spending)}</span>} />
+            <Stat label="Spending" value={<Money value={data.a.spending} />}
+              sub={<span className={diff > 0 ? 'tone-bad' : diff < 0 ? 'tone-good' : ''}>{money(diff, { sign: true })} vs {money(data.b.spending)}</span>} />
             <Stat label="Per day" value={<Money value={data.perDay.a} />} sub={`vs ${money(data.perDay.b)} (${data.days.a} vs ${data.days.b} days)`} />
             <Stat label="Money in" value={<Money value={data.a.income} />} sub={`vs ${money(data.b.income)}`} />
             <Stat label="Saved and invested" value={<Money value={data.a.saved} />} sub={`vs ${money(data.b.saved)}`} />

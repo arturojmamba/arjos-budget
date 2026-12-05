@@ -236,7 +236,7 @@ function SharedTag({ i }: { i: Recurring }) {
 
 function StatusBadge({ o }: { o: Occurrence }) {
   switch (o.status) {
-    case 'paid': return <Badge tone="good"><Icon name="check" size={12} /> {o.type === 'income' ? 'Received' : 'Paid'}</Badge>;
+    case 'paid': return <Badge tone="good"><Icon name="check" size={14} /> {o.type === 'income' ? 'Received' : 'Paid'}</Badge>;
     case 'skipped': return <Badge>Skipped</Badge>;
     case 'overdue': return <Badge tone="bad">Overdue</Badge>;
     case 'due': return <Badge tone="warn">Due</Badge>;

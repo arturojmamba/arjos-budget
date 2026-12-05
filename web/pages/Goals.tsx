@@ -81,7 +81,7 @@ export function Goals() {
 
       {data.withoutGoals.length > 0 && (
         <Card title="Savings without a goal">
-          <p className="muted small" style={{ marginBottom: 10 }}>Turn one into a goal to track it here.</p>
+          <p className="muted small" style={{ marginBottom: 12 }}>Turn one into a goal to track it here.</p>
           <div className="row gap" style={{ flexWrap: 'wrap' }}>
             {data.withoutGoals.map((a) => (
               <button key={a.id} className="chip-btn" onClick={() => setEditing({ accountId: a.id, name: a.name, emergency: /emergency/i.test(a.name) })}>
@@ -143,7 +143,7 @@ function GoalCard({ g, onEdit, onMove }: { g: Goal; onEdit: () => void; onMove: 
   return (
     <div className={`card card-pad goal-card ${done ? 'goal-done' : ''} ${g.archived ? 'is-archived' : ''}`}>
       <div className="goal-top">
-        <Ring value={g.progress ?? (g.saved > 0 ? 1 : 0)} colour={g.colour}><span className="goal-emoji"><CatGlyph icon={g.icon ?? '🎯'} size={22} /></span></Ring>
+        <Ring value={g.progress ?? (g.saved > 0 ? 1 : 0)} colour={g.colour}><span className="goal-emoji"><CatGlyph icon={g.icon ?? '🎯'} size={20} /></span></Ring>
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="budget-name">{g.name}
             {g.status === 'behind' && <Badge tone="warn">Behind</Badge>}
@@ -412,7 +412,7 @@ function MoveModal({ g, list, onClose }: { g: Goal; list: GoalList; onClose: () 
         {error && <p className="form-error">{error}</p>}
         {moves && moves.length > 0 && (
           <div>
-            <p className="field-label" style={{ marginBottom: 6 }}>Recently</p>
+            <p className="field-label" style={{ marginBottom: 8 }}>Recently</p>
             <ul className="moves-list">
               {moves.slice(0, 4).map((m) => (
                 <li key={m.id}><span className="muted small">{shortDate(m.date)}</span><span className="grow small">{m.note ?? (m.amount > 0 ? 'Added' : 'Taken out')}</span>
