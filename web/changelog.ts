@@ -3,6 +3,18 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.28",
+    "date": "2026-12-05",
+    "changes": [
+      "A calmer look: links are plain text, so the gold only marks the main button and where you are",
+      "Text uses fewer sizes and weights, spacing follows one even grid, and icons come in three sizes",
+      "Overview is titled Overview, and section labels are in sentence case",
+      "A zero change is shown plainly, not in green",
+      "Payday: past paydays scroll sideways on a narrow window instead of running off the page",
+      "Plain sentences across the app, and the Guide covers Compare, Habits, custom dates and the payday curve"
+    ]
+  },
+  {
     "version": "1.21.27",
     "date": "2026-12-05",
     "changes": [
