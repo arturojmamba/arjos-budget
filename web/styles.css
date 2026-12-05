@@ -2235,3 +2235,11 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 .inbox-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 24px 16px; text-align: center; color: var(--text-2); }
 .inbox-panel .card-pager { padding: 8px 8px 0; }
 @media (hover: none) { .inbox-del { opacity: 1; } }
+
+/* Settings › Other devices */
+.devices-steps { margin: 12px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; color: var(--text-2); }
+.devices-steps code { font-size: 12px; padding: 1px 5px; border-radius: 5px; background: var(--fill); color: var(--text); }
+.devices-list { list-style: none; margin: 12px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.devices-list li { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--fill); }
+.devices-add { align-items: flex-end; margin-top: 12px; }
+.devices-add .field { flex: 1; margin: 0; }

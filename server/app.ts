@@ -1,5 +1,6 @@
 import { weekScores } from './score.ts';
 import { refuse } from './guard.ts';
+import { allowedHosts, setAllowedHosts } from './devices.ts';
 import { savingsInterest, setTaxBand } from './savingsinterest.ts';
 import { balanceCheckins, confirmBalance, snoozeCheckin } from './checkins.ts';
 import http from 'node:http';
@@ -501,6 +502,10 @@ route('PUT', '/api/afford/plans/:id/status', ({ db, params, body }) => { setPlan
 route('DELETE', '/api/afford/plans/:id', ({ db, params }) => { deletePlan(db, id(params)); return { ok: true }; });
 route('POST', '/api/afford/plans/:id/confirm', ({ db, params, body }) => { const r = confirmPurchase(db, id(params), body ?? {}); affordCache.delete(db); return r; });
 
+// ---------- Other devices: addresses Coil answers on besides this computer ----------
+route('GET', '/api/devices', ({ db }) => ({ hosts: allowedHosts(db) }));
+route('PUT', '/api/devices', ({ db, body }) => ({ hosts: setAllowedHosts(db, body?.hosts) }));
+
 // ---------- Notifications inbox (Overview's bell) ----------
 route('GET', '/api/inbox', ({ db }) => inbox(db));
 route('POST', '/api/inbox/read', ({ db, body }) => { markRead(db, Array.isArray(body?.ids) ? body.ids.map(Number) : undefined); return { ok: true }; });
@@ -652,7 +657,7 @@ export function createApp(db: DB, opts: {
 
   return http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    const refused = refuse(req, opts.host);
+    const refused = refuse(req, opts.host, new Set(allowedHosts(db)));
     // Read (and drop) any body first, so a refused request doesn't hold its connection open.
     if (refused) { req.resume(); res.setHeader('Connection', 'close'); return send(res, 403, { error: refused }); }
     try {

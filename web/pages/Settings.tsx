@@ -11,12 +11,13 @@ import { RELEASES } from '../changelog.ts';
 import { BrandMark } from '../components/BrandMark.tsx';
 import { money, shortDate } from '../format.ts';
 
-type TabKey = 'profile' | 'appearance' | 'display' | 'lock' | 'notifications' | 'budgeting' | 'trading212' | 'data' | 'about' | 'whatsnew' | 'guide';
+type TabKey = 'profile' | 'appearance' | 'display' | 'lock' | 'devices' | 'notifications' | 'budgeting' | 'trading212' | 'data' | 'about' | 'whatsnew' | 'guide';
 const TABS: { key: TabKey; label: string; icon: string; hint: string }[] = [
   { key: 'profile', label: 'Profile', icon: 'heart', hint: 'Your name and picture' },
   { key: 'appearance', label: 'Appearance', icon: 'sparkles', hint: 'Light or dark, and the accent colour' },
   { key: 'display', label: 'Numbers & privacy', icon: 'eye', hint: 'Pence, start page and hiding amounts' },
   { key: 'lock', label: 'Passcode', icon: 'lock', hint: 'Ask for a passcode when the app opens' },
+  { key: 'devices', label: 'Other devices', icon: 'phone', hint: 'Open Coil from your phone through Tailscale' },
   { key: 'notifications', label: 'Notifications', icon: 'bell', hint: 'Bills, payday, your week and budgets' },
   { key: 'budgeting', label: 'Budgeting', icon: 'calendar', hint: 'How months and paydays line up' },
   { key: 'trading212', label: 'Trading 212', icon: 'trending-up', hint: 'Sync status and permissions' },
@@ -56,6 +57,7 @@ export function Settings() {
         {tab === 'appearance' && <AppearanceCard />}
         {tab === 'display' && <DisplayCard />}
         {tab === 'lock' && <PasscodeCard />}
+        {tab === 'devices' && <DevicesCard />}
         {tab === 'notifications' && <NotificationsCard />}
         {tab === 'budgeting' && <BudgetingCard />}
         {tab === 'trading212' && <T212Card />}
@@ -65,6 +67,53 @@ export function Settings() {
         {tab === 'guide' && <Guide />}
       </section>
     </div>
+  );
+}
+
+/**
+ * Other devices: exact addresses Coil answers on besides this computer (server/devices.ts), so a
+ * phone can open it through Tailscale. Coil still only listens on this computer.
+ */
+function DevicesCard() {
+  const { meta, toast } = useApp();
+  const { data, reload } = useData<{ hosts: string[] }>(() => api.get('/api/devices'), []);
+  const [add, setAdd] = useState('');
+  const [busy, setBusy] = useState(false);
+  const hosts = data?.hosts ?? [];
+  const port = window.location.port || '45454';
+  async function save(next: string[], said: string) {
+    setBusy(true);
+    try { await api.put('/api/devices', { hosts: next }); toast(said); setAdd(''); reload(); }
+    catch (err: any) { toast(err.message, 'error'); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Card title="Other devices">
+      <p className="muted">Coil only runs on this computer, and normally only this computer can open it. To use it on your phone, pass it through Tailscale and allow its address here. Coil has to be open on this computer for that to work.</p>
+      <ol className="devices-steps small">
+        <li>On this computer, run <code>tailscale serve --bg {port}</code>. It shows an address ending in <code>.ts.net</code>.</li>
+        <li>Allow that address below.</li>
+        <li>Open it on your phone, signed in to the same Tailscale account.</li>
+      </ol>
+      {!meta.lockEnabled && (
+        <p className="hint-box hint-warn"><Icon name="lock" size={16} />
+          <span>Anyone on your Tailscale network can open an allowed address. <button type="button" className="link-btn" onClick={() => setParams('/settings', { tab: 'lock' })}>Turn on a passcode</button> so it asks first.</span></p>
+      )}
+      {hosts.length > 0 && (
+        <ul className="devices-list">
+          {hosts.map((h) => (
+            <li key={h}><Icon name="phone" size={16} /><span className="grow">{h}</span>
+              <button type="button" className="link-btn" disabled={busy} onClick={() => save(hosts.filter((x) => x !== h), `${h} can no longer open Coil`)}>Remove</button></li>
+          ))}
+        </ul>
+      )}
+      <form className="row gap devices-add" onSubmit={(e) => { e.preventDefault(); if (add.trim()) save([...hosts, add], 'Address allowed'); }}>
+        <Field label="Allow an address" hint="Only addresses on a network only your devices can reach, like Tailscale.">
+          <input value={add} onChange={(e) => setAdd(e.target.value)} placeholder="my-mac.tail1234.ts.net" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+        </Field>
+        <button className="btn" disabled={busy || !add.trim()}>Allow</button>
+      </form>
+    </Card>
   );
 }
 

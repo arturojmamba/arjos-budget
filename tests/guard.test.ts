@@ -58,3 +58,35 @@ test('other websites can neither change nor read your data', async () => {
     await s.close();
   }
 });
+
+test('an address you allow (Tailscale) opens Coil, over https too; others stay out', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-guard-'));
+  const s = await startServer({ dbFile: path.join(dir, 'a.db'), backupDir: path.join(dir, 'backups'), port: 0, quiet: true });
+  const local = `127.0.0.1:${s.port}`;
+  const phone = 'my-mac.tail1234.ts.net';
+  const json = { 'content-type': 'application/json' };
+  try {
+    assert.equal((await request(s.port, { path: '/api/accounts', headers: { host: phone } })).status, 403, 'not until it is allowed');
+    // Pasting the whole address is fine: it keeps just the name.
+    const set = await request(s.port, { method: 'PUT', path: '/api/devices', headers: { host: local, ...json }, body: JSON.stringify({ hosts: [`https://${phone}/`] }) });
+    assert.equal(set.status, 200);
+    assert.deepEqual(JSON.parse(set.body).hosts, [phone]);
+
+    assert.equal((await request(s.port, { path: '/api/accounts', headers: { host: phone } })).status, 200);
+    const add = (origin: string) => request(s.port, { method: 'POST', path: '/api/categories', headers: { host: phone, origin, 'sec-fetch-site': 'same-origin', ...json }, body: JSON.stringify({ name: `From ${origin}`, kind: 'expense' }) });
+    assert.equal((await add(`https://${phone}`)).status, 200, 'the phone, through Tailscale');
+    assert.equal((await add('https://attacker.example')).status, 403, 'another site is still another site');
+    assert.equal((await request(s.port, { path: '/api/accounts', headers: { host: 'other-mac.tail1234.ts.net' } })).status, 403, 'only that exact name');
+
+    // Bad addresses are refused; this computer needn't be added.
+    for (const hosts of [['not an address'], ['localhost'], 'my-mac']) {
+      const r = await request(s.port, { method: 'PUT', path: '/api/devices', headers: { host: local, ...json }, body: JSON.stringify({ hosts }) });
+      assert.equal(r.status, 400, JSON.stringify(hosts));
+    }
+    // Removing it shuts the door again.
+    await request(s.port, { method: 'PUT', path: '/api/devices', headers: { host: local, ...json }, body: JSON.stringify({ hosts: [] }) });
+    assert.equal((await request(s.port, { path: '/api/accounts', headers: { host: phone } })).status, 403);
+  } finally {
+    await s.close();
+  }
+});
