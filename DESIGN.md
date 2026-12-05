@@ -153,7 +153,7 @@ Cards 16px radius; inputs and insets 10px; buttons, badges and segmented control
 ## Brand surfaces (1.8)
 
 - **Navy sidebar** in both themes (`#0f1a2e` light, `#08101d` dark). It carries the `.on-navy` class, which borrows the dark-mode tokens so anything inside reads correctly. The brand mark stays on its gold tile there.
-- **Navy band on Overview**: behind the greeting and the headline tiles, sized by `useNavyBand` to end 26px below them. Tiles inside use `#17243d`.
+- **Navy band on Overview**: behind the page title and the headline tiles, sized by `useNavyBand` to end 26px below them. Tiles inside use `#17243d`.
 - **Category icons** are line icons. Stored emoji map to icons through `iconFor` (Icon.tsx); unmapped emoji still show as emoji. Use `CatGlyph` for inline icons, `Bubble` for tinted circles.
 - **Anything that coils or fills a circle goes clockwise from the top**: the snake in the mark (tail at the top right, head leading clockwise), the pace rings, goal and progress rings.
   Why: so the snake "goes better with the ring".

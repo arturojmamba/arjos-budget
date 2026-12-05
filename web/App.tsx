@@ -211,7 +211,7 @@ export function App() {
                   <Icon name="chevron-left" size={14} /> {backLabel(backTo)}
                 </button>
               )}
-              <h1>{page.path === '/' && meta.profile.name ? greeting(meta.profile.name) : page.label}</h1>
+              <h1>{page.label}</h1>
             </div>
             {showMonth && (
               <div className="month-nav">
@@ -321,12 +321,6 @@ function readableOn(colour: string, bg: string, toward: string) {
     if (contrast(c, bg) >= 4.6) return c;
   }
   return toward;
-}
-
-function greeting(name: string): string {
-  const h = new Date().getHours();
-  const part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-  return `${part}, ${name.split(' ')[0]}`;
 }
 
 export function Avatar({ profile, size = 32 }: { profile: Profile; size?: number }) {
