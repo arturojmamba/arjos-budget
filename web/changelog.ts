@@ -3,6 +3,16 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.31",
+    "date": "2026-12-05",
+    "changes": [
+      "Adding a bill or a debt now goes in short steps: what it is, when it's paid, then optional extras you can skip. Pay in 3 takes two steps",
+      "Editing a bill or debt keeps everything on one screen, with the less-used fields tucked under More options",
+      "New budget is tidier: categories show as chips you can remove, and the labels are shorter",
+      "Liquid glass: the sidebar floats as a glass pane, the top bar's buttons are glass with a light that follows your pointer, and menus, notifications and the segmented controls' selection are glass too"
+    ]
+  },
+  {
     "version": "1.21.30",
     "date": "2026-12-05",
     "changes": [
