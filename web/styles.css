@@ -422,7 +422,8 @@ textarea { resize: vertical; }
 .acct-list { list-style: none; margin: 0; padding: 4px 8px 8px; }
 .acct { display: flex; align-items: center; gap: 12px; padding: 4px 8px; border-radius: 10px; }
 .acct:hover { background: var(--surface-2); }
-.acct-colour { width: 6px; height: 38px; border-radius: 4px; flex-shrink: 0; }
+/* An account's colour is a dot, as Mail and Reminders show list colours. */
+.acct-colour { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; align-self: center; }
 .acct-child { padding-left: 32px; }
 .acct-child .acct-colour { height: 26px; width: 4px; }
 .acct-due { flex-wrap: wrap; }
@@ -2010,6 +2011,5 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 .budget-left, .goal-saved, .cut-hero-num, .pay-big .money, .glance-pay strong, .isa-head strong, .payday-summary strong, .donut-value, .rules-stats strong, .amount-input { font-family: var(--figure-font); }
 
 /* ---------- Apple layout: Plan ---------- */
-/* A goal group is a section with a title; the account's colour is a dot beside it, as Mail shows mailbox colours. */
-.goal-acct-head .acct-colour { width: 10px; height: 10px !important; border-radius: 50%; align-self: center; }
+/* A goal group is a section with a title. */
 .goal-acct-head h2 { font-size: 17px; letter-spacing: var(--track-head); }

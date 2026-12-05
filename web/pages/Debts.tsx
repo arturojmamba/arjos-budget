@@ -130,7 +130,7 @@ function PayInCard({ d, onEdit }: { d: DebtItem; onEdit: () => void }) {
   return (
     <div className="card card-pad debt">
       <div className="debt-top">
-        <span className="acct-colour" style={{ background: d.colour, height: 36 }} />
+        <span className="acct-colour" style={{ background: d.colour }} />
         <div className="grow">
           <div className="budget-name">{d.name}
             {d.owed === 0 ? <Badge tone="good">Paid off</Badge> : det.overdue ? <Badge tone="bad">Payment late</Badge> : null}
@@ -203,7 +203,7 @@ function DebtCard({ d, onEdit }: { d: DebtItem; onEdit: () => void }) {
   return (
     <div className="card card-pad debt">
       <div className="debt-top">
-        <span className="acct-colour" style={{ background: d.colour, height: 36 }} />
+        <span className="acct-colour" style={{ background: d.colour }} />
         <div className="grow">
           <div className="budget-name">{d.name}
             {det?.paysInFull && <Badge tone="good">Paid in full monthly</Badge>}

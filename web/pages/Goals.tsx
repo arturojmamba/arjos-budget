@@ -63,7 +63,7 @@ export function Goals() {
         return (
           <section key={a.id} className="stack" style={{ gap: 12 }}>
             <div className="goal-acct-head">
-              <span className="acct-colour" style={{ background: a.colour, height: 22 }} />
+              <span className="acct-colour" style={{ background: a.colour }} />
               <h2>{a.name}</h2>
               <span className="muted small">{TYPE_LABEL[a.type] ?? a.type} · <Money value={a.balance} /></span>
               {goals.length > 1 || a.setAside > 0 ? <span className="muted small">· {money(a.setAside)} set aside</span> : null}
