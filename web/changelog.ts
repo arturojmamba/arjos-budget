@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.35",
+    "date": "2026-12-05",
+    "changes": [
+      "Open Coil from your phone: Settings › Other devices lets you allow your Tailscale address, so with tailscale serve running you can use Coil on your phone while it's open on your computer. Other sites are still kept out, and it suggests turning on a passcode"
+    ]
+  },
+  {
     "version": "1.21.34",
     "date": "2026-12-05",
     "changes": [
