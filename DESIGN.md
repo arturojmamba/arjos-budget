@@ -135,7 +135,7 @@ System sans for everything in the app; tabular numbers for every amount. The ser
 
 ## Layout
 
-A source-list sidebar (grouped: Everyday, Plan, Wealth, Set up; 13px labels, icons in the accent, the current page a grey fill), a large title (28px) in the top bar, content in a grid of borderless panels with an 18px gap. Rows inside a panel are separated by hairlines inset 20px from each edge; the first row has none.
+A source-list sidebar (Overview and Reports, then Everyday, Plan, Wealth and Manage, grouped by what you're doing and ordered by how often you use them; 13px labels, icons in the accent, the current page a grey fill), a large title (28px) in the top bar, content in a grid of borderless panels with an 18px gap. Rows inside a panel are separated by hairlines inset 20px from each edge; the first row has none.
 
 Spacing is on a 4px grid (4, 8, 12, 16, 20, 24, 32), with 2px for hairline gaps. The one exception is 18px: the gap between cards and the padding inside them.
 

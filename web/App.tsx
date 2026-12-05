@@ -24,29 +24,34 @@ import { Afford } from './pages/Afford.tsx';
 
 const TAB_PATHS = ['/', '/transactions', '/budgets', '/bills'];
 
-/** The sidebar, in sections. Order within a section is the order you'd usually use them. */
+/** The sidebar, in sections by what you're doing. Order within a section is how often you'd use them. */
 const NAV_GROUPS: { label: string | null; items: { path: string; label: string; icon: string }[] }[] = [
+  // Views across everything: where you are now, and looking back.
   { label: null, items: [
     { path: '/', label: 'Overview', icon: 'dashboard' },
     { path: '/reports', label: 'Reports', icon: 'trending-up' },
   ] },
+  // What you check day to day (the same four as the narrow-window tab bar, after Overview).
   { label: 'Everyday', items: [
     { path: '/transactions', label: 'Transactions', icon: 'list' },
+    { path: '/budgets', label: 'Budgets', icon: 'piggy-bank' },
     { path: '/bills', label: 'Bills and income', icon: 'calendar' },
-    { path: '/import', label: 'Import', icon: 'upload' },
   ] },
+  // Deciding what your money does next.
   { label: 'Plan', items: [
     { path: '/payday', label: 'Payday', icon: 'cash' },
-    { path: '/budgets', label: 'Budgets', icon: 'piggy-bank' },
     { path: '/goals', label: 'Goals', icon: 'gift' },
     { path: '/afford', label: 'Can I afford it?', icon: 'scale' },
   ] },
+  // What you have and what you owe.
   { label: 'Wealth', items: [
     { path: '/accounts', label: 'Accounts', icon: 'wallet' },
     { path: '/investing', label: 'Investing', icon: 'chart-pie' },
     { path: '/debts', label: 'Debts', icon: 'percentage' },
   ] },
-  { label: 'Set up', items: [
+  // Keeping the data in order: bringing it in, sorting it, and the app itself.
+  { label: 'Manage', items: [
+    { path: '/import', label: 'Import', icon: 'upload' },
     { path: '/categories', label: 'Categories', icon: 'tag' },
     { path: '/settings', label: 'Settings', icon: 'settings' },
   ] },
@@ -63,8 +68,8 @@ function backLabel(hash: string): string {
 const JUMP: Record<string, string> = { o: '/', f: '/afford', t: '/transactions', b: '/budgets', g: '/goals', i: '/bills', p: '/payday', d: '/debts', r: '/reports', v: '/investing', a: '/accounts', c: '/categories', m: '/import', s: '/settings' };
 const SHORTCUTS: [string, string][] = [
   ['N', 'Add a transaction'], ['H', 'Hide or show amounts'], ['/', 'Search transactions'], ['← →', 'Previous or next month (Overview, Budgets)'], ['?', 'Show these shortcuts'],
-  ['G then O', 'Overview'], ['G then T', 'Transactions'], ['G then B', 'Budgets'], ['G then G', 'Goals'], ['G then F', 'Can I afford it?'], ['G then I', 'Bills and income'], ['G then P', 'Payday'],
-  ['G then D', 'Debts'], ['G then R', 'Reports'], ['G then V', 'Investing'], ['G then A', 'Accounts'], ['G then C', 'Categories'], ['G then M', 'Import'], ['G then S', 'Settings'],
+  ['G then O', 'Overview'], ['G then R', 'Reports'], ['G then T', 'Transactions'], ['G then B', 'Budgets'], ['G then I', 'Bills and income'], ['G then P', 'Payday'], ['G then G', 'Goals'],
+  ['G then F', 'Can I afford it?'], ['G then A', 'Accounts'], ['G then V', 'Investing'], ['G then D', 'Debts'], ['G then M', 'Import'], ['G then C', 'Categories'], ['G then S', 'Settings'],
 ];
 
 export function App() {
