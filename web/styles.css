@@ -528,6 +528,15 @@ input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); marg
 .rec-table tbody tr { cursor: pointer; }
 .rec-table tbody tr:hover td { background: var(--surface-2); }
 .rec-table tr.is-inactive td { opacity: 0.55; }
+.rec-table tr.rec-group td { background: var(--surface-2); padding-top: 10px; padding-bottom: 10px; cursor: default; }
+.rec-table tbody tr.rec-group:hover td { background: var(--surface-2); }
+.rec-group-head { display: flex; align-items: center; gap: 10px; }
+.rec-table tr.rec-ended td { padding-top: 6px; padding-bottom: 8px; cursor: default; }
+.rec-table tbody tr.rec-ended:hover td { background: none; }
+@media (max-width: 960px) {
+  .rec-table .rec-acct { display: none; }
+  .rec-table th, .rec-table td { padding-left: 8px; padding-right: 8px; }
+}
 .rec-name { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .rec-name .badge { margin-left: 8px; }
 .history-list { list-style: none; margin: 0; padding: 0; }

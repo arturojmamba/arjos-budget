@@ -35,7 +35,7 @@ export function Bills() {
   const leftOut = monthItems.filter((o) => o.type !== 'income' && o.dueDate >= meta.today && o.status !== 'paid' && o.status !== 'skipped').reduce((s, o) => s + o.expected, 0);
 
   // One group per Plan series; savings and debt repayments are separate.
-  const groups: { key: keyof Plan['monthly']; type: Recurring['type']; debt?: boolean; title: string }[] = [
+  const groups: Group[] = [
     { key: 'bills', type: 'bill', title: 'Bills' }, { key: 'subscriptions', type: 'subscription', title: 'Subscriptions' },
     { key: 'savings', type: 'saving', debt: false, title: 'Savings' }, { key: 'debts', type: 'saving', debt: true, title: 'Debt repayments' },
     { key: 'income', type: 'income', title: 'Income' },
@@ -98,7 +98,7 @@ export function Bills() {
                     <span className={`money due-amt ${o.type === 'income' ? 'amt-in' : ''}`}>
                       {o.type === 'income' ? '+' : ''}{money(done && o.paidAmount != null ? o.paidAmount : o.expected)}
                     </span>
-                    <button className="btn btn-sm" onClick={() => setPaying(o)}>{done ? 'Change' : o.type === 'income' ? 'Received' : 'Paid'}</button>
+                    <button className="btn btn-sm" onClick={() => setPaying(o)}>{done ? 'Change' : o.type === 'income' ? 'Mark received' : 'Mark paid'}</button>
                   </li>
                 );
               }} />
@@ -112,55 +112,16 @@ export function Bills() {
         <PlanBreakdown plan={plan} incomeShown />
       </Card>
 
-      {groups.map((g) => {
-        const list = items.filter((i) => i.type === g.type && (g.debt === undefined || !!i.isDebt === g.debt));
-        if (list.length === 0 && g.type !== 'income') return null;
-        if (list.length === 0 && items.length === 0) return null;
-        const total = plan.monthly[g.key];
-        const anyShared = list.some((i) => i.active && i.sharedBack > 0);
-        return (
-          <Card key={g.key} title={g.title} pad={false} action={
-            g.type === 'income'
-              ? <span className="row gap"><span className="muted small">{money(total)} a month regular pay</span>
-                  <button className="btn btn-sm" onClick={() => setEditing({ draft: { type: 'income', oneOff: true, name: 'Bonus', categoryId: categories.find((c) => c.role === 'bonus')?.id ?? null } })}><Icon name="plus" size={14} /> Expected bonus</button></span>
-              : g.type === 'subscription' && list.some((i) => i.active)
-                ? <span className="row gap"><span className="muted small">{money(total)} a month{anyShared ? ' (your share)' : ''}</span>
-                    <button className="btn btn-sm" onClick={() => setReviewing(true)}>Review</button></span>
-                : <span className="muted small">{money(total)} a month{anyShared ? ' (your share)' : ''}</span>}>
-            <table className="rec-table">
-              <thead><tr><th>Name</th><th>How often</th><th className="num">Amount</th>{list.some((x) => x.frequency !== 'monthly' && !x.oneOff) && <th className="num">Per month</th>}<th>Next due</th><th>Account</th></tr></thead>
-              <tbody>
-                {list.map((i) => (
-                  <tr key={i.id} className={i.active ? '' : 'is-inactive'} {...clickableRow(() => setEditing({ item: i }), `Edit ${i.name}`)}>
-                    <td>
-                      <span className="rec-name">
-                        <Bubble colour={i.categoryColour ?? TYPE_COLOUR[i.type]} icon={i.categoryIcon ?? TYPE_ICON[i.type]} size={30} />
-                        <span>{i.name}
-                          {i.lastChange && i.lastChange.to > i.lastChange.from && <Badge tone="warn">↑ {money(i.lastChange.to - i.lastChange.from)}</Badge>}
-                          {!i.active && <Badge>Cancelled</Badge>}
-                          {i.active && i.toCancel && <Badge tone="warn">To cancel</Badge>}
-                          {i.active && i.contractEnd && i.contractDays == null && i.contractEnd > meta.today && <span className="tag">Contract to {shortDate(i.contractEnd)}</span>}
-                          {i.variable && <span className="tag">Varies</span>}
-                          {i.oneOff && <span className="tag">One-off</span>}
-                          {i.active && i.sharedBack > 0 && <SharedTag i={i} />}
-                          {i.type === 'income' && i.extrasThisYear > 0 && <Badge tone="good">+{money(i.extrasThisYear, { compact: true })} extra this year</Badge>}
-                        </span>
-                      </span>
-                    </td>
-                    <td className="muted">{i.oneOff ? 'Once' : FREQUENCY_LABELS[i.frequency]}{i.schedule === 'last_working_day' ? ', last working day' : ''}</td>
-                    <td className="num">{i.sharedBack > 0
-                      ? <span className="shared-amt"><span>{money(i.yourShare)}</span><span className="muted small">of {money(i.amount)}</span></span>
-                      : money(i.amount)}</td>
-                    {list.some((x) => x.frequency !== 'monthly' && !x.oneOff) && <td className="num muted">{i.frequency === 'monthly' || i.oneOff ? '' : money(i.monthlyNet)}</td>}
-                    <td>{i.next ? <>{shortDate(i.next.dueDate)} {i.next.status === 'overdue' && <Badge tone="bad">Overdue</Badge>}</> : '—'}</td>
-                    <td className="muted">{i.type === 'saving' ? `${i.accountName} → ${i.transferAccountName}` : i.accountName}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
-        );
-      })}
+      {items.length > 0 && (
+        <Card title="Regular payments and income" pad={false}>
+          <RegularTable items={items} groups={groups} plan={plan} onEdit={(i) => setEditing({ item: i })}
+            actions={{
+              subscription: items.some((i) => i.type === 'subscription' && i.active)
+                ? <button className="btn btn-sm" onClick={() => setReviewing(true)}>Review</button> : null,
+              income: <button className="btn btn-sm" onClick={() => setEditing({ draft: { type: 'income', oneOff: true, name: 'Bonus', categoryId: categories.find((c) => c.role === 'bonus')?.id ?? null } })}><Icon name="plus" size={14} /> Expected bonus</button>,
+            }} />
+        </Card>
+      )}
 
       {items.length === 0 && (
         <Card><Empty icon="repeat" title="Track your regular payments">Add rent, council tax, utilities, subscriptions, your salary and regular savings. Payments are matched to your transactions automatically.</Empty></Card>
@@ -170,6 +131,94 @@ export function Bills() {
       {paying && <PaymentModal o={paying} onClose={() => setPaying(null)} />}
       {reviewing && <SubscriptionReview items={items.filter((i) => i.type === 'subscription' && i.active && !i.oneOff)} onClose={() => setReviewing(false)} />}
     </div>
+  );
+}
+
+type Group = { key: keyof Plan['monthly']; type: Recurring['type']; debt?: boolean; title: string };
+
+/**
+ * Every regular item in one table, a heading row per kind (bills, subscriptions, savings, debt
+ * repayments, income), so the columns line up across them. Ended items fold away under their kind.
+ */
+function RegularTable({ items, groups, plan, onEdit, actions }: {
+  items: Recurring[]; groups: Group[]; plan: Plan; onEdit: (i: Recurring) => void; actions: Partial<Record<Recurring['type'], React.ReactNode>>;
+}) {
+  const { meta } = useApp();
+  const [showEnded, setShowEnded] = useState<Set<string>>(new Set());
+  const perMonth = items.some((x) => x.active && x.frequency !== 'monthly' && !x.oneOff);
+  const cols = perMonth ? 6 : 5;
+  const toggle = (key: string) => setShowEnded((cur) => { const next = new Set(cur); if (next.has(key)) next.delete(key); else next.add(key); return next; });
+  return (
+    <table className="rec-table">
+      <thead><tr><th>Name</th><th>How often</th><th className="num">Amount</th>{perMonth && <th className="num">Per month</th>}<th>Next due</th><th className="rec-acct">Account</th></tr></thead>
+      <tbody>
+        {groups.map((g) => {
+          const list = items.filter((i) => i.type === g.type && (g.debt === undefined || !!i.isDebt === g.debt));
+          if (list.length === 0 && g.type !== 'income') return null;
+          const active = list.filter((i) => i.active);
+          const ended = list.length - active.length;
+          const open = showEnded.has(g.key);
+          const shown = open ? list : active;
+          const anyShared = active.some((i) => i.sharedBack > 0);
+          const total = plan.monthly[g.key];
+          return (
+            <React.Fragment key={g.key}>
+              <tr className="rec-group">
+                <td colSpan={cols}>
+                  <span className="rec-group-head">
+                    <strong>{g.title}</strong>
+                    <span className="muted small grow">
+                      {active.length === 0 ? (list.length ? 'Nothing regular now' : 'None yet')
+                        : `${money(total)} a month${g.type === 'income' ? ' regular pay' : anyShared ? ' (your share)' : ''}`}
+                    </span>
+                    {actions[g.type] ?? null}
+                  </span>
+                </td>
+              </tr>
+              {shown.map((i) => <RegularRow key={i.id} i={i} perMonth={perMonth} today={meta.today} onEdit={onEdit} />)}
+              {ended > 0 && (
+                <tr className="rec-ended">
+                  <td colSpan={cols}>
+                    <button className="link-btn small" onClick={() => toggle(g.key)}>
+                      {open ? 'Hide ended' : `Show ${ended} ended`}
+                    </button>
+                  </td>
+                </tr>
+              )}
+            </React.Fragment>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+function RegularRow({ i, perMonth, today, onEdit }: { i: Recurring; perMonth: boolean; today: string; onEdit: (i: Recurring) => void }) {
+  return (
+    <tr className={i.active ? '' : 'is-inactive'} {...clickableRow(() => onEdit(i), `Edit ${i.name}`)}>
+      <td>
+        <span className="rec-name">
+          <Bubble colour={i.categoryColour ?? TYPE_COLOUR[i.type]} icon={i.categoryIcon ?? TYPE_ICON[i.type]} size={30} />
+          <span>{i.name}
+            {i.lastChange && i.lastChange.to > i.lastChange.from && <Badge tone="warn">↑ {money(i.lastChange.to - i.lastChange.from)}</Badge>}
+            {!i.active && <Badge>Cancelled</Badge>}
+            {i.active && i.toCancel && <Badge tone="warn">To cancel</Badge>}
+            {i.active && i.contractEnd && i.contractDays == null && i.contractEnd > today && <span className="tag">Contract to {shortDate(i.contractEnd)}</span>}
+            {i.variable && <span className="tag">Varies</span>}
+            {i.oneOff && <span className="tag">One-off</span>}
+            {i.active && i.sharedBack > 0 && <SharedTag i={i} />}
+            {i.type === 'income' && i.extrasThisYear > 0 && <Badge tone="good">+{money(i.extrasThisYear, { compact: true })} extra this year</Badge>}
+          </span>
+        </span>
+      </td>
+      <td className="muted">{i.oneOff ? 'Once' : FREQUENCY_LABELS[i.frequency]}{i.schedule === 'last_working_day' ? ', last working day' : ''}</td>
+      <td className="num">{i.sharedBack > 0
+        ? <span className="shared-amt"><span>{money(i.yourShare)}</span><span className="muted small">of {money(i.amount)}</span></span>
+        : money(i.amount)}</td>
+      {perMonth && <td className="num muted">{i.frequency === 'monthly' || i.oneOff ? '' : money(i.monthlyNet)}</td>}
+      <td className="nowrap">{i.next ? <>{shortDate(i.next.dueDate)} {i.next.status === 'overdue' && <Badge tone="bad">Overdue</Badge>}</> : '—'}</td>
+      <td className="muted rec-acct">{i.type === 'saving' ? `${i.accountName} → ${i.transferAccountName}` : i.accountName}</td>
+    </tr>
   );
 }
 
@@ -191,7 +240,7 @@ function StatusBadge({ o }: { o: Occurrence }) {
     case 'skipped': return <Badge>Skipped</Badge>;
     case 'overdue': return <Badge tone="bad">Overdue</Badge>;
     case 'due': return <Badge tone="warn">Due</Badge>;
-    default: return <Badge>Upcoming</Badge>;
+    default: return null; // "In 3 days" beside the name already says it's coming
   }
 }
 
