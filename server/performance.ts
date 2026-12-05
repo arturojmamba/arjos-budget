@@ -73,7 +73,7 @@ export function performance(db: DB, today = todayIso()) {
   const flows: Flow[] = contributions(db, accountId).flows().map((f) => ({ date: f.date, amount: f.amount }));
   const flowsUsed = startFrom(flows);
   const latest = db.prepare('SELECT date, value, details FROM valuations WHERE account_id = ? ORDER BY date DESC LIMIT 1').get(accountId) as { date: string; value: number; details: string | null } | undefined;
-  if (!flows.length || !latest) return { available: false as const, reason: 'Sync with Trading 212 first: performance needs your deposit history and a current value.' };
+  if (!flows.length || !latest) return { available: false as const, reason: 'Sync with Trading 212 first. Performance needs your deposit history and a current value.' };
   const asOf = latest.date;
   const value = latest.value;
   const details = latest.details ? JSON.parse(latest.details) : {};

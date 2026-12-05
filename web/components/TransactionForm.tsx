@@ -112,10 +112,10 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
     let splits: { categoryId: number | null; amount: number }[] | null = null;
     if (parts && !isTransfer) {
       const r = splitTotals(parts, pence);
-      if (r.blanks > 1) return setError('Enter an amount for each part (one can be left blank for the rest)');
+      if (r.blanks > 1) return setError('Enter an amount for each part. You can leave one blank for the rest');
       if (r.bad) return setError('Each part needs an amount greater than £0.00');
       if (r.left !== 0 && !r.blanks) return setError("The parts don't add up to the total yet");
-      if (r.blanks && r.left <= 0) return setError('The parts already add up to the total: remove the empty one');
+      if (r.blanks && r.left <= 0) return setError('The parts already add up to the total. Remove the empty one');
       splits = parts.map((x) => ({ categoryId: x.categoryId, amount: parseAmount(x.amount) ?? r.left }));
     }
     let owed: { id?: number; name: string; amount: number }[] | null = null;
@@ -123,7 +123,7 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
       const r = peopleTotals(people, pence);
       if (r.unnamed) return setError('Add a name for each person');
       if (r.bad) return setError('Enter how much each person owes');
-      if (r.yours <= 0) return setError('Other people owe more than the whole payment: leave your own share');
+      if (r.yours <= 0) return setError('Other people owe more than the whole payment. Leave your own share');
       owed = people.map((x) => ({ id: x.id, name: x.name.trim(), amount: parseAmount(x.amount)! }));
     }
     const hadOwed = !!transaction?.owed?.some((o) => !o.fromBill);
@@ -207,8 +207,8 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
         {isTransfer && (
           <p className="hint-box"><Icon name="info" size={16} />
             {mode === 'repayment'
-              ? 'Paying off a card or loan reduces what you owe. It is not counted as spending; the purchases already were.'
-              : 'Moving money between your own accounts (including into savings) is not counted as income or spending.'}
+              ? "Paying off a card or loan reduces what you owe. It doesn't count as spending, because the purchases already did."
+              : "Moving money between your own accounts, including into savings, doesn't count as income or spending."}
           </p>
         )}
         <div className="amount-input">
@@ -246,7 +246,7 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
               {canOwe && !people && <button type="button" className="link-btn split-link" onClick={() => setPeople([{ name: '', amount: '', paid: 0 }])}>Split with people</button>}
               {transaction && categoryId == null && (
                 <button type="button" className="link-btn split-link" onClick={toggleSkip}
-                  title={skipped ? 'Count it as needing a category again' : 'Leave it without a category for now: it stops counting as needing one'}>
+                  title={skipped ? 'Count it as needing a category again' : 'Leave it without a category for now. It stops counting as needing one'}>
                   {skipped ? 'Skipped for now · Undo' : 'Skip for now'}
                 </button>
               )}
@@ -268,7 +268,7 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
         {!isTransfer && !locked && (
           <label className="check">
             <input type="checkbox" checked={refund} onChange={(e) => setRefund(e.target.checked)} />
-            <span>{mode === 'expense' ? 'This is a refund (money back, reduces spending)' : 'This is a reversal (money taken back)'}</span>
+            <span>{mode === 'expense' ? 'This is a refund, money back that reduces spending' : 'This is a reversal, money taken back'}</span>
           </label>
         )}
         {!showMore ? (

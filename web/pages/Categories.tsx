@@ -336,7 +336,7 @@ function Rules() {
           <div className="rules-bulk"><span>{picked.size} selected</span><button className="link-btn" onClick={() => setPicked(new Set())}>Clear</button><span className="spacer" /><button className="btn btn-sm btn-danger" onClick={removePicked}><Icon name="trash" size={14} /> Delete selected</button></div>
         )}
         {!rules ? <div className="loading" /> : rules.length === 0 ? (
-          <Empty icon="tag" title="No rules yet">When you import, tick “Remember” on a row to create one automatically.</Empty>
+          <Empty icon="tag" title="No rules yet">When you import, tick "Remember" on a row to create one automatically.</Empty>
         ) : filtered.length === 0 ? (
           <Empty icon="search" title={testResult ? 'No rule matches that description' : 'No rules match'}>{filtering && <button className="link-btn" onClick={() => { setQ(''); setCategoryId(null); setAccountId(null); }}>Clear filters</button>}</Empty>
         ) : (
@@ -352,7 +352,7 @@ function Rules() {
                   <span className="rule-then">
                     {r.categoryName ? <><span className="dot" style={{ background: r.categoryColour ?? '#94a3b8' }} /> {r.categoryName}</>
                       : r.transferAccountName ? <>Transfer ⇄ {r.transferAccountName}</> : <span className="muted">No category</span>}
-                    {r.renameTo && <span className="muted small"> · renamed “{r.renameTo}”</span>}
+                    {r.renameTo && <span className="muted small"> · renamed "{r.renameTo}"</span>}
                   </span>
                   <span className="rule-use small">{r.matches ? <span className="muted">{r.matches} match{r.matches === 1 ? '' : 'es'}{r.lastMatch ? ` · last ${shortDate(r.lastMatch)}` : ''}</span> : <Badge tone="warn">Never matched</Badge>}</span>
                 </button>

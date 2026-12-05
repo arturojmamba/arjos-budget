@@ -62,7 +62,7 @@ export function trading212Config(env = process.env): T212Config | null {
 /** Reads Trading 212's account summary into a valuation. The full sync (t212.ts) uses it. */
 export function parseSummary(body: any): { value: number; details: Record<string, number | string | null> } | { error: string } {
   if (!body || typeof body !== 'object') return { error: 'Trading 212 sent an unexpected response.' };
-  if (body.currency && body.currency !== 'GBP') return { error: `This Trading 212 account is in ${body.currency}; only GBP is supported.` };
+  if (body.currency && body.currency !== 'GBP') return { error: `This Trading 212 account is in ${body.currency}. Coil only supports GBP.` };
   const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? parseMoney(v) : null);
   const investments = n(body.investments?.currentValue);
   const cashParts = [body.cash?.availableToTrade, body.cash?.inPies, body.cash?.reservedForOrders].map(n);

@@ -365,7 +365,7 @@ function ImportRow({ r, accountId, onChange, onNewCategory, source }: { r: Row; 
       <td className={`num nowrap ${r.amount! > 0 ? 'amt-in' : ''}`}>{r.amount! > 0 ? money(r.amount!, { sign: true }) : money(-r.amount!)}</td>
       <td>
         {r.status === 'duplicate' && (
-          <span className="muted small"><Icon name="check" size={14} /> Already imported{r.match && r.match.description !== r.description ? ` as “${r.match.description}”` : ''}</span>
+          <span className="muted small"><Icon name="check" size={14} /> Already imported{r.match && r.match.description !== r.description ? ` as "${r.match.description}"` : ''}</span>
         )}
         {r.status === 'possible_duplicate' && r.match?.fromAccountName && (
           <div className="match">
@@ -380,7 +380,7 @@ function ImportRow({ r, accountId, onChange, onNewCategory, source }: { r: Row; 
             <select value={r.action} onChange={(e) => onChange(r.index, { action: e.target.value as Action })}>
               <option value="link">Link to existing</option><option value="create">Import as new</option><option value="skip">Skip</option>
             </select>
-            <span className="muted small">“{r.match?.description}” on {r.match && shortDate(r.match.date)}</span>
+            <span className="muted small">"{r.match?.description}" on {r.match && shortDate(r.match.date)}</span>
           </div>
         )}
         {r.status === 'transfer_match' && (
@@ -388,7 +388,7 @@ function ImportRow({ r, accountId, onChange, onNewCategory, source }: { r: Row; 
             <select value={r.action} onChange={(e) => onChange(r.index, { action: e.target.value as Action, kind: e.target.value === 'create' ? (r.amount! < 0 ? 'expense' : 'income') : 'transfer' })}>
               <option value="merge_transfer">Pair as one transfer</option><option value="create">Import separately</option><option value="skip">Skip</option>
             </select>
-            <span className="muted small"><Icon name="link" size={12} /> {r.match?.accountName}: “{r.match?.description}” {r.match && shortDate(r.match.date)}</span>
+            <span className="muted small"><Icon name="link" size={12} /> {r.match?.accountName}: "{r.match?.description}" {r.match && shortDate(r.match.date)}</span>
           </div>
         )}
         {(r.status === 'new' || (r.action === 'create' && r.status !== 'duplicate')) && (
@@ -415,7 +415,7 @@ function ImportRow({ r, accountId, onChange, onNewCategory, source }: { r: Row; 
             {r.paysBack && r.kind === 'expense' && <span title={`Counts as ${r.paysBack.name} paying you back for ${r.paysBack.forDescription}. Change the category to import it as plain money in.`}><Badge tone="info">{r.paysBack.name} paying back</Badge></span>}
             {r.suggestionSource === 'rule' && <Badge tone="info">Rule</Badge>}
             {r.suggestionSource === 'history' && <Badge>Like last time</Badge>}
-            {r.suggestionSource === 'smart' && r.filledFrom == null && <span title={`Recognised “${r.smartMatch ?? r.description}”. Change it if it's wrong; tick Remember to make it a rule.`}><Badge>Suggested</Badge></span>}
+            {r.suggestionSource === 'smart' && r.filledFrom == null && <span title={`Recognised "${r.smartMatch ?? r.description}". Change it if it's wrong; tick Remember to make it a rule.`}><Badge>Suggested</Badge></span>}
             {source && r.categoryId ? <span className="muted tiny" title="Copied from another row for the same place. Change that row to change them all, or this one to change only this row.">same as {source.date ? shortDate(source.date) : 'another row'}</span> : null}
           </div>
         )}

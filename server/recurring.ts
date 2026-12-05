@@ -139,11 +139,11 @@ function validate(db: DB, i: RecurringInput) {
   const amount = assertPence(i.amount, 'Amount');
   if (amount <= 0) throw new ValidationError('Amount must be more than £0');
   if (!FREQUENCIES.includes(i.frequency)) throw new ValidationError('Unknown frequency');
-  if (!isIsoDate(i.startDate)) throw new ValidationError('Choose the first (or next) due date');
+  if (!isIsoDate(i.startDate)) throw new ValidationError('Choose the first or next due date');
   if (i.endDate && (!isIsoDate(i.endDate) || i.endDate < i.startDate)) throw new ValidationError('End date must be after the start date');
   if (i.contractEnd && !isIsoDate(i.contractEnd)) throw new ValidationError('Choose the date the contract ends');
   if (i.contractEnd && i.type !== 'bill' && i.type !== 'subscription') throw new ValidationError('Only bills and subscriptions have a contract end date');
-  if (i.schedule === 'last_working_day' && i.frequency !== 'monthly') throw new ValidationError('“Last working day” only works for monthly payments');
+  if (i.schedule === 'last_working_day' && i.frequency !== 'monthly') throw new ValidationError('"Last working day" only works for monthly payments');
   const acc = db.prepare('SELECT id FROM accounts WHERE id = ?').get(i.accountId);
   if (!acc) throw new ValidationError('Choose an account');
   if (i.type === 'saving') {

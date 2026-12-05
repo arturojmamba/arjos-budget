@@ -574,7 +574,7 @@ function YearReview({ params, onChange }: { params: URLSearchParams; onChange: (
         <div><span className="muted small">Subscriptions</span><strong><Money value={data.subscriptions} /></strong><span className="muted small">Across the year</span></div>
         <div><span className="muted small">ISA paid in</span>{data.isa
           ? <><strong><Money value={data.isa.paidIn} /></strong><span className="muted small">of the {money(data.isa.allowance, { compact: true })} allowance</span></>
-          : <><strong className="muted">By tax year</strong><span className="muted small">The allowance runs 6 April to 5 April: switch to the tax year view</span></>}</div>
+          : <><strong className="muted">By tax year</strong><span className="muted small">The allowance runs 6 April to 5 April. Switch to the tax year view</span></>}</div>
         <div><span className="muted small">No-spend days</span><strong>{data.noSpendDays}</strong><span className="muted small">of {data.days} days</span></div>
         <div><span className="muted small">Goals reached</span><strong>{data.goals.length}</strong><span className="muted small">{data.goals.map((g) => g.name).join(', ') || 'None yet'}</span></div>
       </div>

@@ -56,7 +56,7 @@ export function Accounts() {
 
       <ArchivedAccounts />
 
-      <p className="muted small center">Balances are worked out from a balance you confirm on a date, plus every transaction before or after it. Importing a CSV with a balance column keeps this up to date automatically.</p>
+      <p className="muted small center">Coil works out each balance from one you confirm on a date, plus every transaction before or after it. Importing a CSV with a balance column keeps it up to date.</p>
 
       {editing && <AccountForm account={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
       {investing && <InvestmentModal account={accounts.find((a) => a.id === investing.id) ?? investing} onClose={() => setInvesting(null)} />}
@@ -250,7 +250,7 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
         )}
         <div className="grid-2">
           <Field label={isLiab ? 'Amount owed' : isInvestment ? 'Total paid in' : 'Balance'}
-            hint={isLiab ? 'What the card statement says you owe' : isInvestment ? 'Everything you’ve contributed so far (not its current value)' : 'As shown in your banking app'}>
+            hint={isLiab ? 'What the card statement says you owe' : isInvestment ? "Everything you've contributed so far, not its current value" : 'As shown in your banking app'}>
             <div className="amount-field">
               <span>£</span>
               <input inputMode="decimal" value={balance} onChange={(e) => setBalance(e.target.value)} placeholder="0.00" />
@@ -346,7 +346,7 @@ function IsaCard({ data }: { data: IsaAllowance }) {
         </div>
         <Progress value={data.used} max={data.allowance} tone={share >= 1 ? 'bad' : share >= 0.9 ? 'warn' : 'good'} />
         <p className="muted small">
-          {data.source === 'trading212' ? 'From Trading 212’s record of deposits. ' : 'From transfers into your ISA this tax year. '}
+          {data.source === 'trading212' ? "From Trading 212's record of deposits. " : 'From transfers into your ISA this tax year. '}
           {data.replaceable ? `${money(data.replaceable)} you took out can go back in without using allowance. ` : ''}
           <button className="link-btn" onClick={() => navigate('/investing?view=isa')}>Details</button>
         </p>

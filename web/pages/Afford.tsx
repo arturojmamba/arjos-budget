@@ -352,7 +352,7 @@ function Answer({ result, chosen, bought, onChoose, onConfirm }: {
             : <button className="btn btn-sm" onClick={() => onChoose(result.id)}>Choose this way to pay</button>}
           {result.blockers.length === 0 && (
             <button className="btn btn-sm btn-primary" onClick={() => onConfirm(result)}>
-              {result.kind === 'save' ? 'Save for this' : 'I’ve bought it'}
+              {result.kind === 'save' ? 'Save for this' : "I've bought it"}
             </button>
           )}
         </div>
@@ -634,7 +634,7 @@ function SavedList({ list, reload }: { list: Saved[]; reload: () => void }) {
   }
   async function remove(s: Saved) {
     const extra = s.status === 'bought' ? ' What it added (a debt, goal or bills) stays.' : '';
-    if (!(await confirm(`Delete the “${s.name}” simulation?${extra}`, { label: 'Delete' }))) return;
+    if (!(await confirm(`Delete the "${s.name}" simulation?${extra}`, { label: 'Delete' }))) return;
     try { await api.del(`/api/afford/plans/${s.id}`); toast('Simulation deleted'); reload(); } catch (e: any) { toast(e.message, 'error'); }
   }
   return (
@@ -703,10 +703,10 @@ function ConfirmPurchase({ planId, result, purchase, ctx, onClose, onDone }: {
   if (result.kind === 'card') {
     const card = ctx.cards.find((c) => c.name === result.card?.name);
     what.push(`A one-off payment of ${money(purchase.price!)} on ${result.card?.name ?? 'the card'} on ${shortDate(boughtOn)} in Bills and income, ticked off when your card statement comes in.`);
-    if (card?.paysInFull && result.payments <= 1) what.push('Nothing extra to pay: it goes with your usual full payment of the card.');
+    if (card?.paysInFull && result.payments <= 1) what.push('Nothing extra to pay. It goes with your usual full payment of the card.');
     else what.push(`${result.payments === 1 ? 'An extra card payment' : `Extra card payments of about ${money(result.regularPayment ?? 0)} a month`} in Bills and income, ending when it's paid off.`);
   }
-  if (result.kind === 'save') what.push(`A goal, “${purchase.name}”, for ${money(purchase.price!)}, saving ${money(result.save?.monthly ?? 0)} a month, reached by ${shortDate(result.save?.reached ?? ctx.today)}.`);
+  if (result.kind === 'save') what.push(`A goal, "${purchase.name}", for ${money(purchase.price!)}, saving ${money(result.save?.monthly ?? 0)} a month, reached by ${shortDate(result.save?.reached ?? ctx.today)}.`);
 
   async function go() {
     setBusy(true);

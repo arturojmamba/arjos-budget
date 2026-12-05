@@ -67,7 +67,7 @@ test('Trading 212 summary parsing', () => {
     assert.equal(p.value, 987654 + 1234 + 150);
     assert.equal(p.details.totalCost, 900000);
   }
-  assert.deepEqual(parseSummary({ currency: 'EUR', totalValue: 1 }), { error: 'This Trading 212 account is in EUR; only GBP is supported.' });
+  assert.deepEqual(parseSummary({ currency: 'EUR', totalValue: 1 }), { error: 'This Trading 212 account is in EUR. Coil only supports GBP.' });
   assert.ok('value' in parseSummary({ totalValue: 100.1 }));
 });
 

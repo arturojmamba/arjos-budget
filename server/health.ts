@@ -52,7 +52,7 @@ export function healthChecks(db: DB, today = todayIso()): HealthIssue[] {
   const dupAccounts = db.prepare(
     `SELECT lower(name) AS k, GROUP_CONCAT(name, ', ') AS names, COUNT(*) AS n FROM accounts WHERE archived = 0 GROUP BY lower(name) HAVING n > 1`,
   ).all() as { k: string; names: string; n: number }[];
-  for (const d of dupAccounts) out.push({ id: `dup-acct-${d.k}`, level: 'warn', title: `${d.n} accounts called “${d.names.split(', ')[0]}”`, detail: 'If one is a mistake, delete or archive it so it isn’t counted twice.', link: '/accounts', linkLabel: 'Accounts' });
+  for (const d of dupAccounts) out.push({ id: `dup-acct-${d.k}`, level: 'warn', title: `${d.n} accounts called "${d.names.split(', ')[0]}"`, detail: "If one is a mistake, delete or archive it so it isn't counted twice.", link: '/accounts', linkLabel: 'Accounts' });
 
   // The same amount on the same account within a day, where one was typed in and one imported (or both typed in).
   const dupTx = (db.prepare(
@@ -73,7 +73,7 @@ export function healthChecks(db: DB, today = todayIso()): HealthIssue[] {
   const doubled = findDoubledPayments(db);
   if (doubled.length) out.push({ id: 'card-doubled', level: 'warn', title: `${doubled.length} card payment${doubled.length === 1 ? '' : 's'} recorded twice`, detail: 'Once from your bank statement and again from the card\'s. Debts lists them with a Fix button.', link: '/debts', linkLabel: 'Debts' });
   for (const n of notOnCardStatement(db).slice(0, 3)) {
-    out.push({ id: `card-missing-${n.txId}`, level: 'warn', title: `${formatPence(n.amount)} paid to ${n.card} on ${n.date} isn't on its statement`, detail: `It came from ${n.from}, but ${n.card}'s statement doesn't show it. It may belong to another card: open it and change the account.`, link: `/transactions?accountId=${n.cardId}&from=${n.date}&to=${n.date}`, linkLabel: 'Transactions' });
+    out.push({ id: `card-missing-${n.txId}`, level: 'warn', title: `${formatPence(n.amount)} paid to ${n.card} on ${n.date} isn't on its statement`, detail: `It came from ${n.from}, but ${n.card}'s statement doesn't show it. It may belong to another card. Open it and change the account.`, link: `/transactions?accountId=${n.cardId}&from=${n.date}&to=${n.date}`, linkLabel: 'Transactions' });
   }
 
   const overdue = stillToPay(db, today, today).filter((o) => o.status === 'overdue');
@@ -87,7 +87,7 @@ export function healthChecks(db: DB, today = todayIso()): HealthIssue[] {
 
   const debts = db.prepare("SELECT id, name FROM accounts WHERE archived = 0 AND type IN ('loan','other_liability')").all() as { id: number; name: string }[];
   const unc = debts.filter((d) => uncountedRepayments(db, d.id).length > 0);
-  if (unc.length) out.push({ id: 'uncounted', level: 'info', title: `Repayments to check on ${unc.map((u) => u.name).join(', ')}`, detail: 'They’re dated on or before the day you set the amount owed. Decide whether they should come off.', link: '/debts', linkLabel: 'Debts' });
+  if (unc.length) out.push({ id: 'uncounted', level: 'info', title: `Repayments to check on ${unc.map((u) => u.name).join(', ')}`, detail: "They're dated on or before the day you set the amount owed. Decide whether they should come off.", link: '/debts', linkLabel: 'Debts' });
 
   // Cash sitting in Trading 212 for a week or more isn't working for you.
   const t212 = syncedAccounts(db)[0];

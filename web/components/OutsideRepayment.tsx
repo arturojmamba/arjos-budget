@@ -62,7 +62,7 @@ export function OutsideRepaymentForm({ debt, transaction, due, onClose }: {
       </>}>
       {confirmNode}
       <div className="form">
-        <div className="hint-box" role="note"><span>For payments that didn't go through your accounts. It comes off what you owe and counts as a repayment, not spending: the cash, or what you bought, was already counted when it left your account.</span></div>
+        <div className="hint-box" role="note"><span>For payments that didn't go through your accounts. It comes off what you owe and counts as a repayment, not spending, because the cash or what you bought was already counted when it left your account.</span></div>
         <Field label="How you paid"><Segmented value={method} onChange={setMethod} options={METHODS} /></Field>
         <div className="grid-2">
           <Field label="Amount"><div className="amount-field"><span>£</span><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" autoFocus /></div></Field>
@@ -75,7 +75,7 @@ export function OutsideRepaymentForm({ debt, transaction, due, onClose }: {
           <Field label="Tick off in Bills and income" hint="So it isn't still shown as due">
             <select value={dueDate} onChange={(e) => setDueDate(e.target.value)}>
               {due.map((d) => <option key={d.dueDate} value={d.dueDate}>The {money(d.amount)} repayment due {shortDate(d.dueDate)}</option>)}
-              <option value="">None — an extra payment</option>
+              <option value="">None, it's an extra payment</option>
             </select>
           </Field>
         )}

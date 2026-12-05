@@ -36,7 +36,7 @@ export function SuggestedRules({ list, onDone }: { list: RuleSuggestion[]; onDon
             <span className="grow">
               <strong>{s.merchant}</strong>
               <span className="muted small">{s.visits} visits · {Math.round(s.share * 100)}% already in {s.categoryName}{s.uncategorised ? ` · ${s.uncategorised} without a category` : ''}</span>
-              <span className="muted small rule-pattern">Matches anything containing “{s.pattern}”</span>
+              <span className="muted small rule-pattern">Matches anything containing "{s.pattern}"</span>
             </span>
             <span className="rule-arrow">→</span>
             <CategorySelect kind={s.kind} value={cats[s.pattern]} allowNone={false} onChange={(v) => v && setCats((c) => ({ ...c, [s.pattern]: v }))} />

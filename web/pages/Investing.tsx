@@ -66,7 +66,7 @@ export function Investing() {
   const { params } = useRoute();
   if (!inv) return <div className="page"><div className="skeleton" style={{ height: 120 }} /></div>;
   if (!inv.accounts.length) {
-    return <div className="page"><Card><Empty icon="trending-up" title="No investment account yet">Add your ISA or other investments under Accounts. Tick “Get the value from Trading 212” for a Trading 212 account; for any other provider, record its value and the money you put in here.</Empty></Card></div>;
+    return <div className="page"><Card><Empty icon="trending-up" title="No investment account yet">Add your ISA or other investments under Accounts. Tick "Get the value from Trading 212" for a Trading 212 account; for any other provider, record its value and the money you put in here.</Empty></Card></div>;
   }
   const want = Number(params.get('account'));
   const a = inv.accounts.find((x) => x.id === want) ?? inv.accounts.find((x) => x.synced) ?? inv.accounts[0];
@@ -165,7 +165,7 @@ function TradingAccount({ accountId, onSynced }: { accountId: number; onSynced: 
       )}
       {tab === 'isa' && <IsaAllowance />}
       {tab === 'holdings' && (data.holdings.length === 0 ? (
-        <Card><Empty icon="trending-up" title="No holdings yet">{data.account.synced ? 'Sync with Trading 212 to pull in your holdings.' : 'This account isn’t synced with Trading 212. Turn syncing on under Accounts to see holdings.'}</Empty></Card>
+        <Card><Empty icon="trending-up" title="No holdings yet">{data.account.synced ? 'Sync with Trading 212 to pull in your holdings.' : "This account isn't synced with Trading 212. Turn syncing on under Accounts to see holdings."}</Empty></Card>
       ) : (
         <>
           <Card title="Value over time">
@@ -592,7 +592,7 @@ function ManualAccount({ a, onChange }: { a: InvAccount; onChange: () => void })
       {tab === 'isa' ? <IsaAllowance /> : (
         <Card title="Money put in" action={!choice ? <button className="btn btn-sm btn-primary" onClick={() => setEditing('new')}><Icon name="plus" size={15} /> Add money put in</button> : undefined} pad={false}>
           {!data ? <div className="loading" /> : data.entries.length === 0 ? (
-            <div className="pad"><Empty icon="trending-up" title="Nothing recorded yet">Add what you've paid in, with the date. One entry you update as you pay in more is fine within a tax year; start a new one from 6 April.</Empty></div>
+            <div className="pad"><Empty icon="trending-up" title="Nothing recorded yet">Add what you've paid in, with the date. One entry you update as you pay in more is fine within a tax year. Start a new one from 6 April.</Empty></div>
           ) : <PutInList entries={data.entries} isa={a.wrapper === 'isa'} onEdit={setEditing} />}
         </Card>
       )}
@@ -615,7 +615,7 @@ function PutInList({ entries, isa, onEdit }: { entries: PutInEntry[]; isa: boole
             <tr key={e.id} className="clickable" {...clickableRow(() => onEdit(e), `Edit ${shortDate(e.date)} ${money(Math.abs(e.amount))}`)}>
               <td className="nowrap">{shortDate(e.date)}</td>
               <td>{e.outside ? 'Outside Coil' : e.from ?? '–'}{e.note && <span className="muted small"> · {e.note}</span>}</td>
-              {isa && <td className="hide-sm small">{e.amount < 0 ? <span className="muted">Taken out</span> : e.notThisYear ? <span className="muted">Not this year's (transferred in)</span> : <span>{taxYear(e.date).label} allowance</span>}</td>}
+              {isa && <td className="hide-sm small">{e.amount < 0 ? <span className="muted">Taken out</span> : e.notThisYear ? <span className="muted">Not this year's, transferred in</span> : <span>{taxYear(e.date).label} allowance</span>}</td>}
               <td className={`num ${e.amount < 0 ? 'tone-bad' : ''}`}><Money value={e.amount} sign={e.amount < 0} /></td>
             </tr>
           ))}
@@ -704,7 +704,7 @@ function ValueForm({ a, onClose, onDone }: { a: InvAccount; onClose: () => void;
   const [error, setError] = useState<string | null>(null);
   async function save() {
     const pence = parseAmount(value);
-    if (pence == null || pence < 0) return setError('Enter what it’s worth');
+    if (pence == null || pence < 0) return setError("Enter what it's worth");
     try { await api.post(`/api/accounts/${a.id}/valuations`, { date, value: pence }); toast('Value updated'); onDone(); onClose(); }
     catch (e: any) { setError(e.message); }
   }

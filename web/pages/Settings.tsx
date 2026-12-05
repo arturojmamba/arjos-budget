@@ -134,7 +134,7 @@ function PasscodeCard() {
           </div>
         </form>
       )}
-      <p className="muted small" style={{ marginTop: 14 }}>The passcode is stored only as a scrambled hash in <code>lock.json</code>, next to your data file, and isn't included in backups. If you forget it, quit the app and delete that file. This keeps people out of the app; it doesn't encrypt the data file itself.</p>
+      <p className="muted small" style={{ marginTop: 14 }}>The passcode is stored only as a scrambled hash in <code>lock.json</code>, next to your data file, and isn't included in backups. If you forget it, quit the app and delete that file. This keeps people out of the app. It doesn't encrypt the data file itself.</p>
     </Card>
   );
 }
@@ -153,7 +153,7 @@ function BudgetingCard() {
     <Card title="Monthly budget period">
       <p className="muted">Months follow the calendar. Because you're paid on the last working day, salary that lands in the last few days of a month counts towards the <em>next</em> month, so October's payday funds November.</p>
       <div className="row gap end">
-        <Field label="Days before month end" hint="0 turns this off. Applies to your pay (your biggest monthly income in Bills and income) and to income whose category is marked “Counts next month if paid late”.">
+        <Field label="Days before month end" hint='0 turns this off. Applies to your pay, meaning your biggest monthly income in Bills and income, and to income whose category is marked "Counts next month if paid late".'>
           <input type="number" min={0} max={10} value={days} onChange={(e) => setDays(e.target.value)} />
         </Field>
         <button className="btn" onClick={saveDays} disabled={days === String(meta.settings.rollforwardDays)}>Save</button>
@@ -178,9 +178,9 @@ function DataCard() {
   return (
     <Card title="Your data">
       {meta.desktop ? (
-        <p className="muted">Everything is stored in one file on this computer, in <code>{meta.desktop.dataDir}</code>. A backup is taken automatically each day, and the last 30 are kept in its <code>backups</code> folder. <button className="link-btn" onClick={() => api.post('/api/desktop/open-data', {})}>Show in {folderWord}</button></p>
+        <p className="muted">Coil keeps everything in one file on this computer, in <code>{meta.desktop.dataDir}</code>. It backs up each day and keeps the last 30 in its <code>backups</code> folder. <button className="link-btn" onClick={() => api.post('/api/desktop/open-data', {})}>Show in {folderWord}</button></p>
       ) : (
-        <p className="muted">Everything is stored in one SQLite file on this computer (<code>data/finance.db</code>). A backup is taken automatically each day, and the last 30 are kept in <code>data/backups</code>.</p>
+        <p className="muted">Coil keeps everything in one SQLite file on this computer, <code>data/finance.db</code>. It backs up each day and keeps the last 30 in <code>data/backups</code>.</p>
       )}
       <div className="row gap wrap">
         <button className="btn" onClick={backup}><Icon name="archive" size={16} /> Back up now</button>
@@ -273,7 +273,7 @@ function Restore() {
   const input = useRef<HTMLInputElement>(null);
   const { data: status, reload } = useData<{ pending: boolean }>(() => api.get('/api/backup/restore'), []);
   async function pick(file: File) {
-    if (!(await confirm(`Restore from “${file.name}”? Your current data is kept as a backup first. The restore happens when you next restart the app.`, { label: 'Restore' }))) return;
+    if (!(await confirm(`Restore from "${file.name}"? Your current data is kept as a backup first. The restore happens when you next restart the app.`, { label: 'Restore' }))) return;
     const buf = new Uint8Array(await file.arrayBuffer());
     let bin = '';
     for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
@@ -358,9 +358,9 @@ function NotificationsCard() {
             {row('bills', 'Bills due', 'Bills, subscriptions and debt payments coming up.',
               <div className="pref-sub"><Segmented<'1' | '3'> value={String(s.billDays) as '1' | '3'} onChange={(v) => save({ billDays: Number(v) })} options={[{ value: '1', label: 'The day before' }, { value: '3', label: '3 days before' }]} /></div>)}
             {row('payday', 'Payday', 'On payday, a nudge to go through the payday steps.')}
-            {row('weekly', 'Weekly summary', 'Monday morning: last week’s spending against a usual week.')}
+            {row('weekly', 'Weekly summary', "Monday morning: last week's spending against a usual week.")}
             {row('budgets', 'Budgets', 'When a budget is 80% used, and when it goes over. Once each.')}
-            {row('imports', 'Import and balance reminders', 'When an account you import into hasn’t had a statement for a week, or a balance hasn’t been checked for a month.')}
+            {row('imports', 'Import and balance reminders', "When an account you import into hasn't had a statement for a week, or a balance hasn't been checked for a month.")}
             {row('updates', 'Updates', 'When a new version is ready to install.')}
           </>
         )}
@@ -368,7 +368,7 @@ function NotificationsCard() {
       {s.enabled && (
         <Card title="Privacy and timing">
           <div className="pref-row">
-            <div><strong>Show amounts</strong><span className="muted small">Notifications can show on your lock screen, so amounts are left out unless you turn this on: “Gym is due tomorrow” rather than “Gym is due tomorrow, £30.00”.</span></div>
+            <div><strong>Show amounts</strong><span className="muted small">Notifications can show on your lock screen, so amounts are left out unless you turn this on: "Gym is due tomorrow" rather than "Gym is due tomorrow, £30.00".</span></div>
             <Toggle checked={s.showAmounts} onChange={(v) => save({ showAmounts: v })} label="Show amounts" />
           </div>
           <div className="pref-row">

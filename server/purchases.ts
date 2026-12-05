@@ -47,7 +47,7 @@ export function validateInput(i: any): SimInput & { chosen: string | null } {
     if (typeof o?.id !== 'string' || !o.id || ids.has(o.id)) throw new ValidationError('Each way to pay needs its own id');
     ids.add(o.id);
     if (!KINDS.includes(o.kind)) throw new ValidationError('Unknown way to pay');
-    for (const k of ['deposit', 'upfrontFee', 'paymentFee', 'balloon', 'cardMonthly', 'saveMonthly'] as const) if (o[k] != null) { assertPence(o[k], k); if (o[k] < 0) throw new ValidationError('Amounts can’t be negative'); }
+    for (const k of ['deposit', 'upfrontFee', 'paymentFee', 'balloon', 'cardMonthly', 'saveMonthly'] as const) if (o[k] != null) { assertPence(o[k], k); if (o[k] < 0) throw new ValidationError("Amounts can't be negative"); }
     if (o.apr != null && (!Number.isInteger(o.apr) || o.apr < 0 || o.apr > 20000)) throw new ValidationError('APR must be between 0% and 200%');
     if (o.purchaseApr != null && (!Number.isInteger(o.purchaseApr) || o.purchaseApr < 0 || o.purchaseApr > 20000)) throw new ValidationError('APR must be between 0% and 200%');
     if (o.payments != null && (!Number.isInteger(o.payments) || o.payments < 1 || o.payments > 120)) throw new ValidationError('Number of payments must be between 1 and 120');
@@ -59,7 +59,7 @@ export function validateInput(i: any): SimInput & { chosen: string | null } {
     const v = i.overrides?.[k];
     if (v == null) continue;
     assertPence(v, k);
-    if (v < 0) throw new ValidationError('Amounts can’t be negative');
+    if (v < 0) throw new ValidationError("Amounts can't be negative");
     ov[k] = v;
   }
   const chosen = typeof i.chosen === 'string' && ids.has(i.chosen) ? i.chosen : null;
@@ -133,7 +133,7 @@ export function updatePlan(db: DB, id: number, body: unknown) {
 /** Planned or dropped (bought is set by confirming). */
 export function setPlanStatus(db: DB, id: number, status: PlanStatus) {
   const p = getPlan(db, id);
-  if (status === 'bought') throw new ValidationError('Use “I’ve bought it” to confirm a purchase');
+  if (status === 'bought') throw new ValidationError('Use "I\'ve bought it" to confirm a purchase');
   if (p.status === 'bought') throw new ValidationError('This purchase is already bought');
   db.prepare("UPDATE purchase_plans SET status = ?, updated_at = datetime('now') WHERE id = ?").run(status, id);
 }
@@ -177,7 +177,7 @@ export function confirmPurchase(db: DB, planId: number, c: ConfirmInput, today =
   const financed = ['bnpl', 'instalments', 'finance'].includes(opt.kind);
   const boughtOn = c.boughtOn ?? (financed && p0.date > today ? today : p0.date);
   if (!isIsoDate(boughtOn)) throw new ValidationError('Check the date you bought it');
-  if (financed && boughtOn > today) throw new ValidationError('A finance plan starts when you buy it: use today or an earlier date');
+  if (financed && boughtOn > today) throw new ValidationError('A finance plan starts when you buy it. Use today or an earlier date');
   // Work the option out again on the day you bought it.
   const p: Purchase = { ...p0, date: boughtOn };
   const ctx = loadContext(db, today, 6);

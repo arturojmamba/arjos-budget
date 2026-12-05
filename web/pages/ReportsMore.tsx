@@ -393,10 +393,10 @@ export function PaydayToPayday({ pd }: { pd: PaydayData }) {
       <LineChart labels={dayLabels} titles={dayTitles} height={250} hidden={hidden} onToggle={toggle} markLast area="now"
         series={[
           { key: 'now', label: `${monthLabel(pd.month, true)} so far`, colour: 'var(--accent)', values: dayLabels.map((_, d) => (d <= pd.today ? c.now[d] ?? null : null)) },
-          { key: 'usual', label: `Usual (average of ${pd.months.length} month${pd.months.length === 1 ? '' : 's'})`, colour: 'var(--text-3)', values: dayLabels.map((_, d) => c.usual[d] ?? null), dashed: true },
+          { key: 'usual', label: `Usual, the average of ${pd.months.length} month${pd.months.length === 1 ? '' : 's'}`, colour: 'var(--text-3)', values: dayLabels.map((_, d) => c.usual[d] ?? null), dashed: true },
         ]}
         reference={mode === 'all' && pd.income.usual ? { value: pd.income.usual, label: `usual money in ${money(pd.income.usual)}` } : undefined} />
-      <p className="muted small">How your spending builds up from payday through the month. Your salary lands at the end of the month before, so day “Pay” is the last working day.{mode === 'flexible' ? ' Day-to-day leaves out rent, bills and subscriptions.' : ''}</p>
+      <p className="muted small">How your spending builds up from payday through the month. Your salary lands at the end of the month before, so day "Pay" is the last working day.{mode === 'flexible' ? ' Day-to-day leaves out rent, bills and subscriptions.' : ''}</p>
     </Card>
   );
 }

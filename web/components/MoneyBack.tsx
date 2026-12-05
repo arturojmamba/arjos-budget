@@ -65,7 +65,7 @@ export function MoneyBackPicker({ date, amount, excludeId, onChange }: {
     ? `Counts as money back on ${person.categoryName ?? 'that payment'} in ${monthLabel(person.date.slice(0, 7))}, instead of the category above.`
     : purchase
       ? `Counts as money back on ${purchase.categoryName ?? 'that purchase'} in ${monthLabel(purchase.period)}, instead of the category above.`
-      : 'Someone paying you back their share, or a refund for something you bought: it comes off what that cost, in the month it was paid.';
+      : 'Someone paying you back their share, or a refund for something you bought. It comes off what that cost, in the month it was paid.';
   return (
     <Field label="Money back for" hint={hint}>
       <div className="refund-pick">

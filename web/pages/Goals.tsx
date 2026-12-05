@@ -127,7 +127,7 @@ function GoalCard({ g, onEdit, onMove }: { g: Goal; onEdit: () => void; onMove: 
   if (g.status === 'done') pace = <span className="tone-good"><Icon name="check" size={14} /> Reached{g.completedAt ? ` on ${shortDate(g.completedAt)}` : ''}</span>;
   else if (g.target && g.deadline && g.neededPerMonth != null) {
     pace = g.status === 'behind'
-      ? <span className="tone-warn">Needs {money(g.neededPerMonth)} a month to get there by {shortDate(g.deadline)}{g.avg3 > 0 ? `; you've averaged ${money(g.avg3, { compact: true })}` : ''}</span>
+      ? <span className="tone-warn">Needs {money(g.neededPerMonth)} a month to get there by {shortDate(g.deadline)}{g.avg3 > 0 ? `. You've averaged ${money(g.avg3, { compact: true })}` : ''}</span>
       : <span>{money(g.neededPerMonth)} a month gets you there by {shortDate(g.deadline)}</span>;
   } else if (g.target && g.eta) pace = <span>At this pace, there by <strong>{monthLabel(g.eta)}</strong></span>;
   else if (g.target) pace = <span className="muted">Add money regularly to see when you'll get there</span>;
@@ -252,7 +252,7 @@ function GoalForm({ goal, preset, list, onClose }: { goal: Goal | null; preset?:
   }
   async function remove() {
     if (!goal) return;
-    if (!(await confirm(`Delete ${goal.name}? No real money moves${goal.mode === 'share' ? '; what was set aside goes back to the rest of the account' : ''}.`))) return;
+    if (!(await confirm(`Delete ${goal.name}? No real money moves${goal.mode === 'share' ? '. What you set aside goes back to the rest of the account' : ''}.`))) return;
     await api.del(`/api/goals/${goal.id}`);
     toast('Goal deleted');
     refresh();
@@ -283,7 +283,7 @@ function GoalForm({ goal, preset, list, onClose }: { goal: Goal | null; preset?:
         ) : (
           <Field label="How it's counted" hint={`Also in this account: ${others.map((o) => o.name).join(', ')}`}>
             <Segmented value={mode} onChange={setMode} options={[
-              { value: 'rest', label: 'What’s left in the account' },
+              { value: 'rest', label: "What's left in the account" },
               { value: 'share', label: 'An amount I set aside' },
             ]} />
           </Field>
@@ -315,7 +315,7 @@ function GoalForm({ goal, preset, list, onClose }: { goal: Goal | null; preset?:
           <Icon name={more ? 'chevron-up' : 'chevron-down'} size={14} /> {more ? 'Fewer options' : 'Monthly plan, icon and notes'}
         </button>
         {more && <>
-          <Field label="Plan to add each month" hint="Shown against what you actually add.">
+          <Field label="Plan to add each month" hint="Shown against what you add.">
             <Segmented value={monthlyMode} onChange={setMonthlyMode} options={[{ value: 'none', label: 'No plan' }, { value: 'amount', label: 'A set amount' }, { value: 'percent', label: '% of take-home pay' }]} />
             {monthlyMode === 'amount' && <div className="amount-field" style={{ maxWidth: 220, marginTop: 8 }}><span>£</span><input inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value)} placeholder="500.00" /></div>}
             {monthlyMode === 'percent' && (
@@ -383,7 +383,7 @@ function MoveModal({ g, list, onClose }: { g: Goal; list: GoalList; onClose: () 
       </>}>
       <form className="form" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <Field label="Amount" hint={dir === 'in'
-          ? `${quick.some((q) => q.value === available) ? '' : `${money(available)} free. `}Nothing moves between banks: this earmarks money already in ${g.account?.name ?? 'the account'}.`
+          ? `${quick.some((q) => q.value === available) ? '' : `${money(available)} free. `}Nothing moves between banks. This earmarks money already in ${g.account?.name ?? 'the account'}.`
           : `It goes back to ${rest ? rest.name : 'the free part of the account'}.`}>
           <div className="amount-field"><span>£</span><input inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="100.00" /></div>
         </Field>

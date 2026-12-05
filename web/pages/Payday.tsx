@@ -62,10 +62,10 @@ export function Payday({ params }: { params: URLSearchParams }) {
   }
   async function finish() {
     if (!data) return;
-    try { await api.post('/api/payday/complete', { cycle: data.cycle }); toast('Payday done. Nice work 🎉'); reload(); reloadLogs(); refresh(); } catch (e: any) { toast(e.message, 'error'); }
+    try { await api.post('/api/payday/complete', { cycle: data.cycle }); toast('Payday done'); reload(); reloadLogs(); refresh(); } catch (e: any) { toast(e.message, 'error'); }
   }
   async function reopen() {
-    if (!data || !(await confirm('Reopen this payday? Your ticks stay; the saved plan is replaced when you finish again.', { label: 'Reopen' }))) return;
+    if (!data || !(await confirm('Reopen this payday? Your ticks stay. Finishing again replaces the saved plan.', { label: 'Reopen' }))) return;
     await api.post('/api/payday/reopen', { cycle: data.cycle }); reload(); reloadLogs();
   }
 
@@ -158,7 +158,7 @@ export function Payday({ params }: { params: URLSearchParams }) {
         )}
         <div className="sub-list">
           <span className="muted small">Loose ends</span>
-          {data.close.looseEnds.length === 0 ? <p className="small">Nothing to tidy. 🎉</p> : data.close.looseEnds.map((l, i) => (
+          {data.close.looseEnds.length === 0 ? <p className="small">Nothing to tidy.</p> : data.close.looseEnds.map((l, i) => (
             <div key={i} className="loose">
               <Icon name="alert" size={15} />
               <span className="grow"><strong className="small">{l.title}</strong><span className="muted small">{l.detail}</span></span>
@@ -237,7 +237,7 @@ export function Payday({ params }: { params: URLSearchParams }) {
         ) : (
           <>
             <p className="small">Saves the plan ({money(p.pay)} pay, {p.buffer >= 0 ? `${money(p.buffer)} buffer` : `${money(-p.buffer)} short`}) so next month you can see how it went.
-              {doneCount < stepKeys.length - 1 && <span className="muted"> You can finish with steps left; they'll stay as they are.</span>}</p>
+              {doneCount < stepKeys.length - 1 && <span className="muted"> You can finish with steps left. They'll stay as they are.</span>}</p>
             <button className="btn btn-primary" onClick={finish}><Icon name="check" size={16} /> Finish payday</button>
           </>
         )}
@@ -407,7 +407,7 @@ function OwnSteps({ data, onCheck, onChange }: { data: PaydayData; onCheck: (key
           {data.items.map((i) => (
             <li key={i.id}>
               <label className="check"><input type="checkbox" checked={i.done} onChange={(e) => onCheck(`item:${i.id}`, e.target.checked)} /><span className={i.done ? 'struck' : ''}>{i.text}</span></label>
-              <button className="icon-btn" onClick={() => remove(i.id)} aria-label={`Remove “${i.text}”`}><Icon name="x" size={14} /></button>
+              <button className="icon-btn" onClick={() => remove(i.id)} aria-label={`Remove "${i.text}"`}><Icon name="x" size={14} /></button>
             </li>
           ))}
         </ul>

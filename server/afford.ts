@@ -449,7 +449,7 @@ export function buildOption(ctx: Pick<Context, 'today' | 'end' | 'cards'>, p: Pu
     if (plan === 'fixed' && monthly <= 0) blockers.push('Enter how much you will pay towards it each month');
     if (c.owed > 0 && !c.paysInFull && plan === 'full') warnings.push('You carry a balance on this card, so interest is usually charged on new purchases even if you pay this one off.');
     const sim = runCard(c, due, purchase, (gap) => (plan === 'full' ? gap : plan === 'minimum' ? 0 : monthly));
-    if ((plan === 'fixed' || plan === 'promo') && monthly > 0 && !sim.cleared) warnings.push(`£${(monthly / 100).toFixed(2)} a month doesn't clear it: the interest is more than you'd pay off.`);
+    if ((plan === 'fixed' || plan === 'promo') && monthly > 0 && !sim.cleared) warnings.push(`£${(monthly / 100).toFixed(2)} a month doesn't clear it, because the interest is more than you'd pay off.`);
     // Minimum only: the extra is what the higher minimum costs you each month.
     let rows = sim.rows;
     if (plan === 'minimum') {
@@ -887,9 +887,9 @@ export function assess(b: Built, withP: Forecast, without: Forecast, buffer: num
       : `Your current account's lowest point would be ${signed(lowest.balance)} on ${dayName(lowest.date)}, instead of ${signed(base.balance)}.`);
     if (src.goal) {
       const all = savedAll;
-      reasons.push(outright ? `You've already saved ${gbp(src.goal.amount)} for it in your ${src.goal.name} goal: move that across and your current account hardly changes.`
+      reasons.push(outright ? `You've already saved ${gbp(src.goal.amount)} for it in your ${src.goal.name} goal. Move that across and your current account hardly changes.`
         : save ? `You've already saved ${gbp(src.goal.amount)} for it in your ${src.goal.name} goal${all ? ', so there\'s nothing left to save' : ''}.`
-        : `You've already saved ${gbp(src.goal.amount)} for it in your ${src.goal.name} goal${all ? ', so you could pay outright from that instead' : ''}.`);
+        : `You've already saved ${gbp(src.goal.amount)} for it in your ${src.goal.name} goal${all ? ', so you can pay outright from that instead' : ''}.`);
     }
   } else {
     const places = [src.goal && { name: `your ${src.goal.name} goal`, amount: src.goal.amount }, ...src.spare].filter((x): x is { name: string; amount: number } => !!x);
@@ -909,7 +909,7 @@ export function assess(b: Built, withP: Forecast, without: Forecast, buffer: num
         ? `Your spare savings${src.goal ? ' and the money saved for it' : ''} come to ${gbp(have)}, ${gbp(left)} short of covering that.`
         : 'You have no spare savings to cover that.');
       if (src.emergency >= left) reasons.push(`Only your emergency fund could cover ${have > 0 ? 'the rest' : 'it'}, and Coil never counts on that.`);
-      adjustments.push(outright ? 'Spread the cost: compare the other ways to pay.' : save ? 'Save less each month, for longer.' : 'Try more payments, a later start, or saving first.');
+      adjustments.push(outright ? 'Compare the other ways to spread the cost.' : save ? 'Save less each month, for longer.' : 'Try more payments, a later start, or saving first.');
     }
   }
   const extra = extraCost(b);
@@ -1011,7 +1011,7 @@ export function simulate(ctx: Context, input: SimInput): SimResult {
     { label: 'Keep at least', value: buffer ? `Your current account stays at ${gbp(buffer)} or more` : 'Your current account stays at £0 or more', changed: ov.buffer != null },
     { label: 'Savings', value: spare ? `${gbp(spare)} spare in ${ctx.savings.spare.map((a) => a.name).join(', ')} can cover a shortfall. Your emergency fund and goals are left alone, unless a goal is for this purchase.` : 'No spare savings: your emergency fund and goals are left alone, unless a goal is for this purchase.', changed: false },
     { label: 'Bills and subscriptions', value: 'Your share, on their due dates', changed: false },
-    { label: 'Credit cards', value: `${cardShare}% of day-to-day spending goes on cards, and leaves your account when you pay each card off on its due date (what you owe today included)`, changed: false },
+    { label: 'Credit cards', value: `${cardShare}% of day-to-day spending goes on cards, and leaves your account when you pay each card off on its due date, including what you owe today`, changed: false },
     { label: 'Interest', value: 'APR turned into a rate per payment: (1 + APR) ^ (1 / payments a year) − 1', changed: false },
   ];
   return { purchase: p, pool: pl, buffer, baseline, options, best, earliest, savedFor: src.goal, anyway, assumptions, missing: ctx.missing };

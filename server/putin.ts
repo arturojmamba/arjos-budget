@@ -33,7 +33,7 @@ function investment(db: DB, id: number) {
 
 function check(i: PutInInput) {
   if (!isIsoDate(i.date)) throw new ValidationError('Choose a date');
-  if (i.date > todayIso()) throw new ValidationError('The date can’t be in the future');
+  if (i.date > todayIso()) throw new ValidationError("The date can't be in the future");
   assertPence(i.amount, 'Amount');
   if (i.amount <= 0) throw new ValidationError('Enter how much you put in');
 }

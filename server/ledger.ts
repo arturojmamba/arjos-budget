@@ -132,7 +132,7 @@ function validate(db: DB, input: TransactionInput) {
     if (p.categoryId != null) {
       const cat = getCat.get(p.categoryId) as CategoryRow | undefined;
       if (!cat) throw new ValidationError(`Category ${p.categoryId} does not exist`);
-      if (input.kind === 'transfer') throw new ValidationError('Transfers cannot have a category — they are not income or spending');
+      if (input.kind === 'transfer') throw new ValidationError("Transfers can't have a category, because they aren't income or spending");
       if (cat.kind !== input.kind) throw new ValidationError(`That is an ${cat.kind} category, but this is an ${input.kind}`);
     }
   }
@@ -224,7 +224,7 @@ function insertPostings(db: DB, txnId: number, postings: PostingInput[]) {
  */
 export function updateTransaction(db: DB, id: number, input: TransactionInput, opts: WriteOptions = {}) {
   if ((db.prepare('SELECT paid_outside FROM transactions WHERE id = ?').get(id) as { paid_outside: string | null } | undefined)?.paid_outside) {
-    throw new ValidationError('This repayment was made outside your accounts: change it from its own form');
+    throw new ValidationError('You made this repayment outside your accounts. Change it from its own form');
   }
   // Money back (a pay-back or a refund for a purchase): its description, date and notes can change, but it
   // stays money in on one account, filed with its payment, and a pay-back no more than they owe.

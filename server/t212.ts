@@ -111,7 +111,7 @@ export class T212Client {
         throw new T212Error('error', e?.name === 'TimeoutError' || e?.name === 'AbortError' ? 'Trading 212 did not respond in time.' : 'Could not reach Trading 212. Check your internet connection.');
       }
       if (res.status === 401) throw new T212Error('auth', 'Trading 212 rejected the API key. Check T212_API_KEY and T212_API_SECRET in .env.');
-      if (res.status === 403) throw new T212Error('denied', 'The API key doesn’t have this permission.');
+      if (res.status === 403) throw new T212Error('denied', "The API key doesn't have this permission.");
       if (res.status === 404 || res.status === 410) throw new T212Error('unavailable', 'Trading 212 no longer offers this.');
       if (res.status === 429) {
         const reset = Number(res.headers?.get('x-ratelimit-reset'));
@@ -511,7 +511,7 @@ export function resetTrading212(db: DB, accountId: number) {
 /** Start a full sync in the background (used by "Sync now"). Returns at once. */
 export function startSync(db: DB, config: T212Config | null, deps: SyncDeps = {}, opts: { force?: boolean } = {}) {
   const ids = syncedAccounts(db);
-  if (!ids.length) throw new ValidationError('No account is set to sync with Trading 212. Edit your ISA under Accounts and tick “Get the value from Trading 212”.');
+  if (!ids.length) throw new ValidationError('No account is set to sync with Trading 212. Edit your ISA under Accounts and tick "Get the value from Trading 212".');
   if (!config) throw new ValidationError('Add T212_API_KEY and T212_API_SECRET to the .env file, then restart the app.');
   if (runState(db).running) throw new ValidationError('Already syncing with Trading 212.');
   const p = syncTrading212Full(db, ids[0], config, deps, opts).catch((e) => { runState(db).error = e.message; });

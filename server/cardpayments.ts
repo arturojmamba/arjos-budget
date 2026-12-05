@@ -74,7 +74,7 @@ export function findDoubledPayments(db: DB): DoubledPayment[] {
 /** Keep the bank's row, file it to the card that was paid, and remove the card's copy. */
 export function mergeDoubledPayment(db: DB, keepId: number, dropId: number) {
   const pair = findDoubledPayments(db).find((p) => p.keepId === keepId && p.dropId === dropId);
-  if (!pair) throw new ValidationError('Those payments have already been sorted out — refresh to check again');
+  if (!pair) throw new ValidationError('Those payments have already been sorted out. Refresh to check again');
   tx(db, () => {
     const drop = db.prepare(
       `SELECT p.import_hash, p.bank_description FROM postings p WHERE p.transaction_id = ? AND p.account_id = ? AND p.import_hash IS NOT NULL`,

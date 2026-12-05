@@ -405,7 +405,7 @@ test('saved simulations: create, edit, compare, drop and delete without touching
   assert.equal(list[0].summary!.option, 'Pay in 3 (Klarna-style)');
   setPlanStatus(db, id, 'dropped');
   assert.equal(getPlan(db, id).status, 'dropped');
-  assert.throws(() => setPlanStatus(db, id, 'bought' as any), /I’ve bought it/);
+  assert.throws(() => setPlanStatus(db, id, 'bought' as any), /I've bought it/);
   deletePlan(db, id);
   assert.equal(listPlans(db, TODAY).length, 0);
   assert.equal(snap(), before);

@@ -340,7 +340,7 @@ function LinkPayments({ d, onClose }: { d: DebtItem; onClose: () => void }) {
           <Icon name="search" size={16} />
           <input autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search, e.g. paypal or klarna" />
         </div>
-        {!data ? <div className="loading" /> : data.length === 0 ? <p className="muted small">No payments found{q ? ` matching “${q}”` : ''}.</p> : (
+        {!data ? <div className="loading" /> : data.length === 0 ? <p className="muted small">No payments found{q ? ` matching "${q}"` : ''}.</p> : (
           <ul className="link-list">
             {data.map((c) => (
               <li key={c.id}>
@@ -496,7 +496,7 @@ function StrategyComparison({ plan, strategy }: { plan: Plan; strategy: Strategy
               <p className="strategy-title">{c.title}</p>
               <p className="muted small">{c.note}</p>
               <p className="strategy-date">{r.never ? 'Never' : r.debtFree ? monthLabel(r.debtFree) : '—'}</p>
-              <p className="muted small">{r.never ? 'Payments don’t cover the interest' : `${r.months} months · ${money(r.totalInterest)} interest`}</p>
+              <p className="muted small">{r.never ? "Payments don't cover the interest" : `${r.months} months · ${money(r.totalInterest)} interest`}</p>
               {c.key !== 'minimum' && !r.never && saves > 0 && <Badge tone="good">Saves {money(saves)}{s.minimum.months && r.months ? ` and ${s.minimum.months - r.months} months` : ''}</Badge>}
             </div>
           );
@@ -699,7 +699,7 @@ function DebtForm({ item, startType, onClose }: { item: DebtItem | null; startTy
         {!(isCard && paysInFull) && (
           <>
             <Field label="APR"><div className="amount-field" style={{ maxWidth: 200 }}><input inputMode="decimal" value={apr} onChange={(e) => setApr(e.target.value)} placeholder="24.9" /><span>%</span></div></Field>
-            <label className="check"><input type="checkbox" checked={hasPromo} onChange={(e) => setHasPromo(e.target.checked)} /><span>Promotional rate (e.g. 0% balance transfer)</span></label>
+            <label className="check"><input type="checkbox" checked={hasPromo} onChange={(e) => setHasPromo(e.target.checked)} /><span>Promotional rate, such as a 0% balance transfer</span></label>
             {hasPromo && (
               <div className="grid-2">
                 <Field label="Promo rate"><div className="amount-field"><input inputMode="decimal" value={promoApr} onChange={(e) => setPromoApr(e.target.value)} /><span>%</span></div></Field>
@@ -734,8 +734,8 @@ function DebtForm({ item, startType, onClose }: { item: DebtItem | null; startTy
         )}
         </>)}
         <Field label="Paid from"><AccountSelect value={payFrom} onChange={setPayFrom} filter={(a) => !a.isLiability} /></Field>
-        {!item && payFrom && <label className="check"><input type="checkbox" checked={addRepayment} onChange={(e) => setAddRepayment(e.target.checked)} /><span>Add the repayment to Bills and income (so it counts as committed money each month)</span></label>}
-        {debtType === 'student_loan' && <p className="hint-box"><Icon name="info" size={16} />UK student loans are usually repaid through your payslip. Use your monthly deduction as the payment, or leave it at £0 to just track the balance.</p>}
+        {!item && payFrom && <label className="check"><input type="checkbox" checked={addRepayment} onChange={(e) => setAddRepayment(e.target.checked)} /><span>Add the repayment to Bills and income, so it counts as committed money each month</span></label>}
+        {debtType === 'student_loan' && <p className="hint-box"><Icon name="info" size={16} />UK student loans are usually repaid through your payslip. Use your monthly deduction as the payment, or leave it at £0 to track only the balance.</p>}
         <Field label="Notes"><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Balance transfer fee 3%" /></Field>
         {error && <p className="form-error">{error}</p>}
       </form>
@@ -763,7 +763,7 @@ function PayInFields(p: {
   return (
     <>
       <div className="grid-2">
-        {!p.item && <Field label="What's it for?"><input value={p.name} onChange={(e) => p.setName(e.target.value)} placeholder="Klarna – Currys TV" /></Field>}
+        {!p.item && <Field label="What's it for?"><input value={p.name} onChange={(e) => p.setName(e.target.value)} placeholder="Currys TV on Klarna" /></Field>}
         <Field label="Provider">
           <select value={p.provider} onChange={(e) => p.setProvider(e.target.value)}>{PROVIDERS.map((x) => <option key={x}>{x}</option>)}</select>
         </Field>
@@ -813,7 +813,7 @@ function ArchiveButton({ d }: { d: DebtItem }) {
   const { refresh, toast } = useApp();
   const [confirm, confirmNode] = useConfirm();
   async function go() {
-    if (!(await confirm(`Archive ${d.name}? It's paid off, so it moves to Accounts → Archived (with its history) and its repayments stop showing on Bills and income.`, { label: 'Archive' }))) return;
+    if (!(await confirm(`Archive ${d.name}? It's paid off, so it moves to the Archived list in Accounts with its history, and its repayments stop showing on Bills and income.`, { label: 'Archive' }))) return;
     try {
       await api.post(`/api/debts/${d.accountId}/archive`, {});
       toast(`${d.name} archived`);

@@ -72,9 +72,9 @@ export function T212Card() {
   if (!meta.trading212.configured) {
     return (
       <Card title="Connect your account">
-        <p className="muted">To sync your ISA automatically, create a <code>.env</code> file in the app folder (next to <code>package.json</code>) with:</p>
+        <p className="muted">To sync your ISA automatically, create a <code>.env</code> file in the app folder, next to <code>package.json</code>, with:</p>
         <pre className="code-block">T212_API_KEY=your-key{'\n'}T212_API_SECRET=your-secret</pre>
-        <p className="muted small">Then restart the app. The app only ever reads from Trading 212. It never places, changes or cancels orders. The key stays in that file and is never stored in the database or shown here.</p>
+        <p className="muted small">Then restart the app. The app only reads from Trading 212. It never places, changes or cancels orders. The key stays in that file and is never stored in the database or shown here.</p>
       </Card>
     );
   }
@@ -91,10 +91,10 @@ export function T212Card() {
         <span className="badge badge-good"><Icon name="check" size={12} /> API key found{status?.environment === 'demo' ? ' (demo account)' : ''}</span>
         <span className="muted small">
           {status?.running ? `Reading ${status.step?.toLowerCase() ?? 'your account'}…` : last ? `Last checked ${timeAgo(last)}. ` : ''}
-          {!status?.running && 'Syncs every 6 hours while the app is running. Read-only: never places orders.'}
+          {!status?.running && 'Syncs every 6 hours while the app is running. It only reads, and never places orders.'}
         </span>
       </p>
-      {status?.accountId === null && <p className="tone-bad small">No account is set to sync. Edit your ISA under Accounts and tick “Get the value from Trading 212”.</p>}
+      {status?.accountId === null && <p className="tone-bad small">No account is set to sync. Edit your ISA under Accounts and tick "Get the value from Trading 212".</p>}
       {status?.lastRunError && !status.running ? <p className="form-error">{status.lastRunError}</p>
         : shared && !status?.running && <p className="form-error">{shared}</p>}
       {status?.cash && status.cash.amount > 0 && (
@@ -147,7 +147,7 @@ function T212KeyForm({ onDone }: { onDone?: () => void }) {
   }
   return (
     <Card title="Connect your account">
-      <p className="muted">To sync your ISA automatically, create an API key in the Trading 212 app (Settings → API) and paste it here. Give it read-only permissions: account data, portfolio, orders, history and pies. This app only ever reads from Trading 212. It never places, changes or cancels orders.</p>
+      <p className="muted">To sync your ISA automatically, create an API key in the Trading 212 app, under Settings then API, and paste it here. Give it read-only permissions: account data, portfolio, orders, history and pies. This app only reads from Trading 212. It never places, changes or cancels orders.</p>
       <form className="t212-key-form" onSubmit={save}>
         <Field label="API key"><input value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} /></Field>
         <Field label="Secret"><input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" /></Field>
@@ -167,7 +167,7 @@ function KeyActions() {
   const [confirm, confirmNode] = useConfirm();
   if (changing) return <div className="t212-change"><T212KeyForm onDone={() => setChanging(false)} /></div>;
   const remove = async () => {
-    if (!(await confirm('Remove the saved Trading 212 key? Syncing stops; everything already synced stays.', { label: 'Remove key', danger: true }))) return;
+    if (!(await confirm('Remove the saved Trading 212 key? Syncing stops. Everything already synced stays.', { label: 'Remove key', danger: true }))) return;
     try { await api.del('/api/t212/key'); toast('Key removed'); refresh(); } catch (e: any) { toast(e.message, 'error'); }
   };
   return (

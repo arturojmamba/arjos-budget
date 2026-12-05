@@ -150,7 +150,7 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
               <Field label="Category"><CategorySelect kind={type === 'income' ? 'income' : 'expense'} value={categoryId} onChange={setCategoryId} /></Field>
             )}
           </div>
-          <Field label="Bank description contains" hint={type === 'saving' ? 'Optional: leave blank to match any transfer between these accounts.' : `Used to spot the payment in your transactions. Leave blank to use “${name || 'the name'}”.`}>
+          <Field label="Bank description contains" hint={type === 'saving' ? 'Optional: leave blank to match any transfer between these accounts.' : `Used to spot the payment in your transactions. Leave blank to use "${name || 'the name'}".`}>
             <input value={matchPattern} onChange={(e) => setMatch(e.target.value)} placeholder={type === 'income' ? 'ACME LTD' : 'NETFLIX'} />
           </Field>
           {type === 'income' && frequency !== 'once' && (
@@ -275,7 +275,7 @@ function historyRule(item: Recurring): string {
   if (item.isDebt) return `Every repayment to ${item.transferAccountName}, as Accounts lists it.`;
   if (item.type === 'saving' && !item.matchPattern) return `Every transfer from ${item.accountName} to ${item.transferAccountName}.`;
   if (item.variable) return 'Only payments linked to it show here: its amount varies, so its name alone could match other charges.';
-  return `Every payment ${item.type === 'income' ? 'into' : 'from'} ${item.accountName} that matches “${item.matchPattern || item.name}”${item.type === 'income' ? ' and is at least half its usual amount' : ' at about its usual amount'}, including ones from before you added it.`;
+  return `Every payment ${item.type === 'income' ? 'into' : 'from'} ${item.accountName} that matches "${item.matchPattern || item.name}"${item.type === 'income' ? ' and is at least half its usual amount' : ' at about its usual amount'}, including ones from before you added it.`;
 }
 
 /** Who paid you back, per due date. */
@@ -291,7 +291,7 @@ export function ShareGrid({ item }: { item: Recurring }) {
               <td>{s.name} <span className="muted small">{money(s.amount)}</span></td>
               {cycles.map((c) => {
                 const p = c.people.find((x) => x.shareId === s.id);
-                const title = p?.paidDate ? `${money(p.paid)} on ${shortDate(p.paidDate)}` : !c.matched ? 'Not paid yet: nothing owed for this date' : p?.forgotten ? 'Forgotten' : 'Not yet';
+                const title = p?.paidDate ? `${money(p.paid)} on ${shortDate(p.paidDate)}` : !c.matched ? 'Not paid yet. Nothing was owed for this date' : p?.forgotten ? 'Forgotten' : 'Not yet';
                 return <td key={c.dueDate} className="num" title={title}>
                   {p && p.paid > 0 ? <span className={p.paid < p.expected ? 'tone-warn' : 'tone-good'}>{p.paid === p.expected ? '✓' : money(p.paid)}</span>
                     : p?.forgotten ? <span className="muted small">Forgot</span> : <span className="muted">{c.matched ? '–' : '·'}</span>}

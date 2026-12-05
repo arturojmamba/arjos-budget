@@ -208,7 +208,7 @@ function Compare({ budgets }: { budgets: BudgetView[] }) {
           </tbody>
         </table>
       </div>
-      <p className="muted small" style={{ padding: '10px 20px 16px' }}>The average leaves out the current month. ▲ and red mean over that month's limit. Limit says how today's limit compares with what you've actually spent, with a better limit where one would fit.</p>
+      <p className="muted small" style={{ padding: '10px 20px 16px' }}>The average leaves out the current month. ▲ and red mean over that month's limit. Limit says how today's limit compares with what you've spent, with a better limit where one would fit.</p>
     </Card>
   );
 }
@@ -313,7 +313,7 @@ function BudgetForm({ budget, draft, goal = false, takeHome, others, onClose }: 
         </Field>
         {overlaps.length > 0 && (
           <p className="hint-box"><Icon name="info" size={16} />
-            Also covered by {overlaps.map((o) => `“${o.name}”`).join(' and ')}. Spending counts towards both, but only once in the month total. Useful for a weekly limit inside a monthly one.
+            Also covered by {overlaps.map((o) => `"${o.name}"`).join(' and ')}. Spending counts towards both, but only once in the month total. Useful for a weekly limit inside a monthly one.
           </p>
         )}
         </>)}
@@ -525,7 +525,7 @@ function PayGuide({ month, onCreate, startOpen = false }: { month: string; onCre
                   <td>{amount != null ? money(amount) : '—'}</td>
                   <td className={over ? 'over' : 'muted'}>{c.average ? money(c.average) : '—'}</td>
                   <td>{c.budgetId
-                    ? <span className="muted small">In “{c.budgetName}”</span>
+                    ? <span className="muted small">In "{c.budgetName}"</span>
                     : <button className="btn btn-sm" onClick={() => onCreate({ draft: { categoryId: c.categoryId, name: c.name, percent: shown !== '' && Number.isFinite(pctNum) ? Math.round(pctNum * 100) : null } })}>Create budget</button>}</td>
                 </tr>
               );

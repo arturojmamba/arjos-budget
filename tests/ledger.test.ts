@@ -75,7 +75,7 @@ test('transfers and categories cannot be mixed', () => {
       { accountId: acc('Northbank Current'), amount: -100, categoryId: cat('Groceries') },
       { accountId: acc('Lark'), amount: 100 },
     ] }),
-  /cannot have a category/);
+  /can't have a category/);
   assert.throws(() =>
     createTransaction(db, { kind: 'transfer', date: '2026-01-01', description: 'x', postings: [
       { accountId: acc('Northbank Current'), amount: -100 },
