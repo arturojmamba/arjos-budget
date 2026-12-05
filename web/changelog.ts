@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.33",
+    "date": "2026-12-05",
+    "changes": [
+      "The weekly score is now called the Coil score",
+      "A refunded purchase now shows its refunds: the Transactions list says \"Refunded £…\", and its edit dialog lists each refund. Click one to open it, and the refund links back to the purchase"
+    ]
+  },
+  {
     "version": "1.21.32",
     "date": "2026-12-05",
     "changes": [

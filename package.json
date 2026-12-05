@@ -1,6 +1,6 @@
 {
   "name": "finance-app",
-  "version": "1.21.32",
+  "version": "1.21.33",
   "private": true,
   "description": "Local-first personal finance and budgeting app",
   "author": "arjos-budget",
