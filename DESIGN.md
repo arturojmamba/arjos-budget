@@ -4,39 +4,43 @@ colors:
   midnight-navy: "#0f1a2e"
   champagne-gold: "#d9c08e"
   pale-champagne: "#f1e5c6"
-  ivory-ground: "#f5f1e8"
-  ivory-surface: "#fffdf8"
-  ivory-surface-2: "#faf6ee"
-  border: "#e9e2d4"
-  border-strong: "#d8cebb"
-  text-secondary: "#4b5568"
-  text-tertiary: "#626876"
-  good: "#0f9d58"
-  good-text: "#0b7743"
-  warn: "#b7791f"
-  warn-text: "#8d5d18"
-  bad: "#d93025"
-  bad-text: "#c52c22"
-  info: "#2f6fde"
-  info-text: "#2a64c8"
-  spend-series: "#5b6b8c"
-  dark-ground: "#0b1322"
-  dark-surface: "#111c30"
-  dark-surface-2: "#16233b"
-  dark-text: "#f2ecdf"
+  ground: "#f5f5f7"
+  surface: "#ffffff"
+  sidebar: "#ececee"
+  fill: "rgba(120,120,128,0.12)"
+  border: "#e5e5ea"
+  border-strong: "#d1d1d6"
+  text: "#1d1d1f"
+  text-secondary: "#515154"
+  text-tertiary: "#6e6e73"
+  good: "#34c759"
+  good-text: "#1f7a37"
+  warn: "#ff9500"
+  warn-text: "#b25000"
+  bad: "#ff3b30"
+  bad-text: "#d70015"
+  info: "#007aff"
+  info-text: "#0066cc"
+  spend-series: "#6b7a99"
+  dark-ground: "#161618"
+  dark-surface: "#232325"
+  dark-surface-2: "#2c2c2e"
+  dark-sidebar: "#1e1e20"
+  dark-text: "#f5f5f7"
 typography:
   brand:
     fontFamily: "ui-serif, 'New York', 'Iowan Old Style', Georgia, serif"
     fontWeight: 650
   headline:
     fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, sans-serif"
-    fontSize: 24px
+    fontSize: 28px
     fontWeight: 700
-    letterSpacing: -0.02em
+    letterSpacing: -0.025em
   figure:
+    fontFamily: "ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif"
     fontSize: 26px
     fontWeight: 700
-    letterSpacing: -0.03em
+    letterSpacing: -0.025em
     fontFeature: tnum
   body:
     fontSize: 14px
@@ -45,17 +49,17 @@ typography:
     fontSize: 12.5px
     fontWeight: 500
 rounded:
-  sm: 10px
-  md: 16px
+  sm: 8px
+  md: 12px
   pill: 999px
 components:
   button-primary:
     backgroundColor: "{colors.champagne-gold}"
     textColor: "{colors.midnight-navy}"
     rounded: "{rounded.pill}"
-    height: 38px
+    height: 36px
   card:
-    backgroundColor: "{colors.ivory-surface}"
+    backgroundColor: "{colors.surface}"
     rounded: "{rounded.md}"
 ---
 
@@ -63,17 +67,22 @@ components:
 
 ## Overview
 
-Coil is a personal finance app used at a desk once or twice a week: import statements, check the month, run payday. It is an **Operate** surface: familiar controls, scannable numbers, and the brand carried in precise details rather than decoration. The identity is midnight navy and champagne gold, a quiet private-bank feel. Light mode is warm ivory with navy text; dark mode is deep navy with warm off-white text. The serif is for the Coil name only.
+Coil is a personal finance app used at a desk once or twice a week: import statements, check the month, run payday. It is an **Operate** surface: familiar controls, scannable numbers, and the brand carried in precise details rather than decoration.
+
+**It looks and behaves like an app Apple made for the Mac.** The layout is Apple's: a source-list sidebar, large page titles, borderless grouped panels on a soft grey ground, filled grey controls, Apple's system colours for meaning. The brand is Coil's: champagne gold is the accent (selection, primary buttons, sidebar icons, focus, today in the calendar) and navy and gold live in the mark and the pace rings. Light mode is Apple's light grey; dark mode is graphite. The serif is for the Coil name only.
+<!-- 2026-12-05: "redesign the app like it was made by apple" → chose "Apple layout, keep brand" -->
 
 ## Colors
 
 ### Primary
 - **Champagne Gold** (#d9c08e): primary buttons (with navy text), the selected nav item's tint, the logo tile in light mode. The accent is a user setting; text on it and text in it are computed for contrast (`--accent-ink`, `--accent-text`).
-- **Midnight Navy** (#0f1a2e): all body text in light mode, the logo tile and ground in dark mode.
+- **Midnight Navy** (#0f1a2e): text on the gold accent, and the mark's tile in dark mode.
 
 ### Neutral
-- **Ivory ground / surface / surface-2** (#f5f1e8 / #fffdf8 / #faf6ee): page, cards, insets.
-- **Secondary text** (#4b5568) and **tertiary text** (#626876): captions and labels. Tertiary is the lightest grey allowed for text: 4.5:1 on every light surface.
+- **Ground / surface / surface-2** (#f5f5f7 / #ffffff / #f5f5f7; dark #161618 / #232325 / #2c2c2e): page, panels, insets. The sidebar is a shade darker than the ground (#ececee; dark #1e1e20).
+- **Fill** (grey at 12%, 20% for `--fill-2`): secondary buttons, the segmented well, the month picker, hover and selected rows. It reads on any surface.
+- **Text** (#1d1d1f), **secondary** (#515154) and **tertiary** (#6e6e73): tertiary is the lightest grey allowed for text, 4.5:1 on every light surface.
+- **Status colours are Apple's system colours**: green, orange, red and blue, with darker `-text` variants for text in light mode.
 
 ### Named Rules
 
@@ -118,7 +127,7 @@ System sans for everything in the app; tabular numbers for every amount. The ser
 
 ## Layout
 
-Sidebar navigation (grouped: Everyday, Plan, Wealth, Set up), content in a grid of cards with an 18px gap.
+A source-list sidebar (grouped: Everyday, Plan, Wealth, Set up; 13px labels, icons in the accent, the current page a grey fill), a large title (28px) in the top bar, content in a grid of borderless panels with an 18px gap. Rows inside a panel are separated by hairlines inset 20px from each edge; the first row has none.
 
 Spacing is on a 4px grid (4, 8, 12, 16, 20, 24, 32), with 2px for hairline gaps. The one exception is 18px: the gap between cards and the padding inside them.
 
@@ -133,17 +142,21 @@ Spacing is on a 4px grid (4, 8, 12, 16, 20, 24, 32), with 2px for hairline gaps.
 
 ## Elevation & Depth
 
-Flat, tonal layering: cards are a surface tone with a 1px border and a barely-there shadow. Modals use the larger shadow.
+Tonal layering: panels are white (graphite in dark mode) on the grey ground with no border, just a hairline shadow. Dialogs are sheets with the larger shadow over a light scrim.
 
-The one material is the **top bar**. It stays at the top of the window, and once the page scrolls under it it becomes translucent (`--material`, the ground at 72% with a 20px blur): what's underneath shows through, and a soft shadow, not a rule, marks its edge. On Overview it's navy so it carries on the band. With Reduce transparency it goes solid; with Increase contrast it goes solid with a real edge, and cards get the strong border. Never put a translucent surface on top of another one.
+The one material is the **top bar**. It stays at the top of the window, and once the page scrolls under it it becomes translucent (`--material`, the ground at 72% with a 20px blur): what's underneath shows through, and a soft shadow, not a rule, marks its edge. With Reduce transparency it goes solid; with Increase contrast it goes solid with a real edge, and cards get the strong border. Never put a translucent surface on top of another one.
 
 ## Shapes
 
-Cards 16px radius; inputs and insets 10px; buttons, badges and segmented controls are pills.
+Panels 12px radius; inputs and insets 8px; dialogs 16px; buttons, badges, chips and segmented controls are capsules.
 
 ## Components
 
-- **Buttons:** pill, 38px. Primary is gold with navy text; hover darkens the accent; secondary is surface with a strong border.
+- **Buttons:** capsule, 36px. Primary is gold with navy text; hover darkens the accent; secondary is a grey fill with no border.
+- **Segmented controls** are a grey well with a white thumb (#636366 in dark mode) that slides to the selection.
+- **Figures** (stat tiles and other headline amounts) use SF Pro Rounded, as Apple's Health and Fitness do.
+- **Colour tags:** an account's colour is a 10px dot, never a bar.
+- **Calendar:** cells have no box; today is the date in an accent circle; the picked day is a grey fill.
 - **Text links** (`.link-btn`) are secondary text with a faint underline that darkens on hover. The accent is kept for the primary button, the selected item and focus, so it stays rare on a screen.
 - **Icons** are 14px beside small text, 16px in rows and buttons, 18px in navigation; larger only in empty states.
 - **Focus:** a 2px ring in `--accent-text`, offset 2px, on every focusable element.
@@ -163,8 +176,7 @@ Cards 16px radius; inputs and insets 10px; buttons, badges and segmented control
 
 ## Brand surfaces (1.8)
 
-- **Navy sidebar** in both themes (`#0f1a2e` light, `#08101d` dark). It carries the `.on-navy` class, which borrows the dark-mode tokens so anything inside reads correctly. The brand mark stays on its gold tile there.
-- **Navy band on Overview**: behind the page title and the headline tiles, sized by `useNavyBand` to end 26px below them. Tiles inside use `#17243d`.
+- The sidebar and Overview no longer carry navy surfaces (until 1.21: a navy sidebar and a navy band behind Overview's headline tiles). The brand is the gold accent, the mark and the pace rings.
 - **Category icons** are line icons. Stored emoji map to icons through `iconFor` (Icon.tsx); unmapped emoji still show as emoji. Use `CatGlyph` for inline icons, `Bubble` for tinted circles.
 - **Anything that coils or fills a circle goes clockwise from the top**: the snake in the mark (tail at the top right, head leading clockwise), the pace rings, goal and progress rings.
   Why: so the snake "goes better with the ring".
