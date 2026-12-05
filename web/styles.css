@@ -792,16 +792,16 @@ input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); marg
 /* ---------- Bills calendar ---------- */
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .cal-wd { text-align: center; font-size: 11px; font-weight: 600; color: var(--text-3); padding-bottom: 4px; }
-.cal-cell { min-height: 58px; border-radius: 10px; border: 1px solid transparent; background: var(--surface-2); padding: 4px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; font: inherit; color: var(--text); cursor: default; min-width: 0; }
+.cal-cell { min-height: 58px; border-radius: 8px; border: 1px solid transparent; background: none; padding: 4px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; font: inherit; color: var(--text); cursor: default; min-width: 0; }
 .cal-cell.empty { background: none; }
 .cal-cell.has { cursor: pointer; }
 .cal-cell.has:disabled { cursor: default; }
-.cal-cell.has:not(:disabled):hover { border-color: var(--border-strong, var(--border)); }
+.cal-cell.has:not(:disabled):hover { background: var(--fill); }
 .cal-cell.past .cal-day, .cal-cell.past .cal-amt { color: var(--text-3); }
 .cal-cell.past .cal-dots { opacity: 0.55; }
-.cal-cell.today { border-color: var(--accent); }
-.cal-cell.today .cal-day { color: var(--accent-text); }
-.cal-cell.on { background: var(--accent-soft); border-color: var(--accent); opacity: 1; }
+/* Today is the accent circle round the date, as in Calendar. */
+.cal-cell.today .cal-day { background: var(--accent); color: var(--accent-ink); border-radius: 999px; min-width: 20px; height: 20px; padding: 0 4px; display: inline-grid; place-items: center; }
+.cal-cell.on { background: var(--fill-2); opacity: 1; }
 .cal-cell.late { box-shadow: inset 0 0 0 1.5px var(--bad); opacity: 1; }
 .cal-cell.done .cal-dots i { opacity: 0.45; }
 .cal-day { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -1267,8 +1267,7 @@ kbd { font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding
 .place-list .grow, .cut-list .grow { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 1px; }
 /* Spending sub-views, custom dates and Compare */
 .report-sub { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: -4px; }
-.report-sub .segmented { flex-wrap: nowrap; background: transparent; padding: 0; gap: 8px; }
-.report-sub .segmented button { border: 1px solid var(--border); }
+.report-sub .segmented { flex-wrap: nowrap; }
 .report-sub .range-dates { margin-left: auto; }
 .report-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .report-filters select { width: auto; max-width: 100%; }
@@ -1998,3 +1997,14 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 .reveal { transition: opacity 200ms var(--ease-out), translate var(--spring-dur) var(--spring); }
 @starting-style { .reveal { opacity: 0; translate: 0 -4px; } }
 @media (prefers-reduced-motion: reduce) { .reveal { translate: none; transition-property: opacity !important; transition-duration: 150ms !important; } }
+
+/* ---------- Apple layout: grouped lists (Everyday) ---------- */
+/* Rows in a card are separated by a hairline inset from both edges, as in macOS grouped lists.
+   The highlighted row hides its own line. */
+.activity li, .insight-list li, .place-list button, .cut-list button, .tx-mini li, .untracked li {
+  border-top: 0 !important;
+  background-image: linear-gradient(var(--border), var(--border)); background-repeat: no-repeat; background-position: top center; background-size: calc(100% - 40px) 1px;
+}
+:is(.activity, .insight-list, .tx-mini, .untracked) li:first-child, :is(.place-list, .cut-list) li:first-child button { background-image: none; }
+/* Big figures inside cards use the rounded face too. */
+.budget-left, .goal-saved, .cut-hero-num, .pay-big .money, .glance-pay strong, .isa-head strong, .payday-summary strong, .donut-value, .rules-stats strong, .amount-input { font-family: var(--figure-font); }
