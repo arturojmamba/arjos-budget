@@ -1,7 +1,7 @@
 import { UpdateBanner } from './components/Updates.tsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Account, type Appearance, type Category, type Meta, type Profile, APP_NAME } from './api.ts';
-import { AppContext, Modal, useCurrentPageAdd } from './components/ui.tsx';
+import { AppContext, Modal, useCurrentPageAdd, useGlassLight } from './components/ui.tsx';
 import { Icon } from './components/Icon.tsx';
 import { TransactionForm } from './components/TransactionForm.tsx';
 import { useRoute, navigate, setParams, goBack } from './router.ts';
@@ -114,6 +114,7 @@ export function App() {
 
   // The top bar turns into a material once the page scrolls under it.
   const topbarRef = useRef<HTMLElement>(null);
+  useGlassLight();
   useEffect(() => {
     const onScroll = () => { const bar = topbarRef.current; if (!bar) return; if (window.scrollY > 4) bar.dataset.stuck = ''; else delete bar.dataset.stuck; };
     onScroll();
@@ -223,20 +224,20 @@ export function App() {
               <h1>{page.label}</h1>
             </div>
             {showMonth && (
-              <div className="month-nav">
+              <div className="month-nav lit">
                 <button className="icon-btn" aria-label="Previous month" onClick={() => setParams(page.path, { m: addMonths(month, -1) })}><Icon name="chevron-left" /></button>
                 <span>{monthLabel(month)}</span>
                 <button className="icon-btn" aria-label="Next month" onClick={() => setParams(page.path, { m: addMonths(month, 1) })} disabled={month >= meta.currentMonth}><Icon name="chevron-right" /></button>
               </div>
             )}
             <div className="topbar-actions">
-              <button className={`icon-btn privacy-btn ${hidden ? 'on' : ''}`} onClick={toggleHidden} aria-pressed={hidden}
+              <button className={`icon-btn privacy-btn lit ${hidden ? 'on' : ''}`} onClick={toggleHidden} aria-pressed={hidden}
                 aria-label={hidden ? 'Show balances' : 'Hide balances'} title={`${hidden ? 'Show' : 'Hide'} balances (H)`}>
                 <Icon name={hidden ? 'eye-off' : 'eye'} size={18} />
               </button>
-              {page.path === '/' && <a className="btn afford-btn" href="#/afford" title="Try a purchase before you buy it (G then F)"><Icon name="scale" size={16} /> <span>Can I afford it?</span></a>}
+              {page.path === '/' && <a className="btn afford-btn lit" href="#/afford" title="Try a purchase before you buy it (G then F)"><Icon name="scale" size={16} /> <span>Can I afford it?</span></a>}
               {pageAdd?.label !== null && (
-                <button className="btn btn-primary add-btn" onClick={() => (pageAdd ? pageAdd.run() : setAdding(true))} disabled={pageAdd?.disabled}
+                <button className="btn btn-primary add-btn lit" onClick={() => (pageAdd ? pageAdd.run() : setAdding(true))} disabled={pageAdd?.disabled}
                   title={pageAdd ? pageAdd.label! : 'Add transaction (N)'} aria-label={pageAdd ? pageAdd.label! : 'Add transaction'}>
                   <Icon name={pageAdd?.icon ?? 'plus'} size={16} /> <span>{pageAdd ? pageAdd.label : 'Add transaction'}</span>
                 </button>

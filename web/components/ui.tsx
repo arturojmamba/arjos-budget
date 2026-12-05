@@ -119,6 +119,12 @@ export function useSegmentThumb<E extends HTMLElement>(key: unknown) {
     const place = () => {
       const on = box.querySelector<HTMLElement>(':scope > button.on, :scope > button[aria-selected="true"]');
       if (!on) { delete box.dataset.thumb; return; }
+      // The glass thumb lifts while it travels to a new option, then settles.
+      if (box.dataset.ready !== undefined && box.style.getPropertyValue('--x') !== `${on.offsetLeft}px`) {
+        box.dataset.moving = '';
+        clearTimeout(Number(box.dataset.movingTimer));
+        box.dataset.movingTimer = String(window.setTimeout(() => { delete box.dataset.moving; }, 220));
+      }
       box.style.setProperty('--x', `${on.offsetLeft}px`); box.style.setProperty('--y', `${on.offsetTop}px`);
       box.style.setProperty('--w', `${on.offsetWidth}px`); box.style.setProperty('--h', `${on.offsetHeight}px`);
       box.dataset.thumb = '';
@@ -515,4 +521,18 @@ export function MenuButton({ label, icon = 'dots', children, className = '' }: {
       {open && <div className="menu" role="menu" ref={menuRef}>{children(() => setOpen(false))}</div>}
     </div>
   );
+}
+
+/** The pointer's light on glass: a highlight that follows the pointer across any `.lit` control. One listener for the app. */
+export function useGlassLight() {
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      const el = (e.target as Element | null)?.closest?.<HTMLElement>('.lit');
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      el.style.setProperty('--mx', `${e.clientX - r.left}px`); el.style.setProperty('--my', `${e.clientY - r.top}px`);
+    };
+    document.addEventListener('pointermove', move, { passive: true });
+    return () => document.removeEventListener('pointermove', move);
+  }, []);
 }

@@ -144,7 +144,15 @@ Spacing is on a 4px grid (4, 8, 12, 16, 20, 24, 32), with 2px for hairline gaps.
 
 Tonal layering: panels are white (graphite in dark mode) on the grey ground with no border, just a hairline shadow. Dialogs are sheets with the larger shadow over a light scrim.
 
-The one material is the **top bar**. It stays at the top of the window, and once the page scrolls under it it becomes translucent (`--material`, the ground at 72% with a 20px blur): what's underneath shows through, and a soft shadow, not a rule, marks its edge. With Reduce transparency it goes solid; with Increase contrast it goes solid with a real edge, and cards get the strong border. Never put a translucent surface on top of another one.
+**Liquid glass is for the layer that floats over content and controls it**, never the content itself:
+- **The sidebar** is a glass pane inset 8px from the window with 16px corners; the current page is a denser glass pill.
+- **The top bar** isn't a slab: what scrolls under it softens out of focus and fades at its edge (a scroll-edge effect), and its controls (month picker, hide balances, Can I afford it?) are glass capsules over that. The primary Add is the gold with the same lit edge.
+- **The segmented thumb** is a drop of glass that lifts and swells a little while it slides, then settles.
+- **Menus and toasts** are denser glass so their text reads over anything. Error toasts stay solid red.
+- Cards, tables and dialogs stay solid: numbers and forms are read, not looked through.
+
+Glass is the surface tint (`--glass`, `--glass-strong`) blurred and brightened (blur 16-24px, saturate 180%), with an edge that catches the light: bright at the top (`--glass-hi`), faint at the bottom (`--glass-lo`). Controls marked `.lit` carry a soft highlight that follows the pointer (`useGlassLight`). Never put glass on glass. With Reduce transparency everything glass goes solid; with Increase contrast it goes solid with a real edge, and cards get the strong border; with Reduce motion the thumb doesn't swell.
+<!-- 2026-12-05: "could you add some liquid glass elements to the app" -->
 
 ## Shapes
 
@@ -153,7 +161,7 @@ Panels 12px radius; inputs and insets 8px; dialogs 16px; buttons, badges, chips 
 ## Components
 
 - **Buttons:** capsule, 36px. Primary is gold with navy text; hover darkens the accent; secondary is a grey fill with no border.
-- **Segmented controls** are a grey well with a white thumb (#636366 in dark mode) that slides to the selection.
+- **Segmented controls** are a grey well with a glass thumb (white, #636366 in dark mode) that slides to the selection.
 - **Figures** (stat tiles and other headline amounts) use SF Pro Rounded, as Apple's Health and Fitness do.
 - **Colour tags:** an account's colour is a 10px dot, never a bar.
 - **Calendar:** cells have no box; today is the date in an accent circle; the picked day is a grey fill.

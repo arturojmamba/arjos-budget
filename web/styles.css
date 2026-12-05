@@ -62,6 +62,13 @@
   --fill-2: rgba(120, 120, 128, 0.2);
   --sidebar: #ececee;
   --thumb: #ffffff;
+  /* Liquid glass: a light tint of the surface, the edge catching light (top bright, bottom faint). */
+  --glass: color-mix(in srgb, var(--surface) 58%, transparent);
+  --glass-strong: color-mix(in srgb, var(--surface) 80%, transparent);
+  --glass-hi: rgba(255, 255, 255, 0.85);
+  --glass-lo: rgba(255, 255, 255, 0.35);
+  --glass-glow: rgba(255, 255, 255, 0.45);
+  --glass-shade: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 2px 6px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.06);
   --figure-font: ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, var(--font);
   --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, sans-serif;
   /* The Coil mark: gold tile and navy snake in light mode, the other way round in dark mode. */
@@ -108,6 +115,12 @@
     --fill-2: rgba(120, 120, 128, 0.36);
     --sidebar: #1e1e20;
     --thumb: #636366;
+    --glass: color-mix(in srgb, var(--surface-2) 52%, transparent);
+    --glass-strong: color-mix(in srgb, var(--surface-2) 78%, transparent);
+    --glass-hi: rgba(255, 255, 255, 0.22);
+    --glass-lo: rgba(255, 255, 255, 0.06);
+    --glass-glow: rgba(255, 255, 255, 0.14);
+    --glass-shade: 0 0 0 0.5px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.25), 0 8px 24px rgba(0, 0, 0, 0.3);
     color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -146,6 +159,12 @@
     --fill-2: rgba(120, 120, 128, 0.36);
     --sidebar: #1e1e20;
     --thumb: #636366;
+    --glass: color-mix(in srgb, var(--surface-2) 52%, transparent);
+    --glass-strong: color-mix(in srgb, var(--surface-2) 78%, transparent);
+    --glass-hi: rgba(255, 255, 255, 0.22);
+    --glass-lo: rgba(255, 255, 255, 0.06);
+    --glass-glow: rgba(255, 255, 255, 0.14);
+    --glass-shade: 0 0 0 0.5px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.25), 0 8px 24px rgba(0, 0, 0, 0.3);
     color-scheme: dark;
   }
 }
@@ -2057,3 +2076,61 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 @media (prefers-reduced-motion: reduce) { .step-pane.from-right, .step-pane.from-left { animation-name: fade !important; animation-duration: 150ms !important; } }
 /* A worked-out preview inside a form (the Pay in 3 schedule): a quiet inset, not a coloured box. */
 .schedule-box { background: var(--surface-2); border-radius: var(--radius-sm); padding: 12px 16px; }
+
+/* ---------- Liquid glass (1.22) ---------- */
+/* Glass is for the layer that floats over content and controls it: the sidebar, the top bar's controls, the
+   segmented thumb, menus and toasts. Content (cards, tables, dialogs' forms) stays solid. Glass is a light tint
+   that blurs and brightens what's behind it, with an edge that catches the light, and a highlight that follows
+   the pointer. Never glass on glass. */
+.sidebar, .topbar .month-nav, .topbar .privacy-btn, .topbar .afford-btn, .menu, .toast:not(.toast-error) {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(16px) saturate(180%) brightness(1.04); backdrop-filter: blur(16px) saturate(180%) brightness(1.04);
+  box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 -1px 0 var(--glass-lo), inset 0 0 0 0.5px var(--glass-lo), var(--glass-shade);
+  border-color: transparent;
+}
+
+/* The sidebar floats: an inset pane with rounded corners over the ground. */
+.shell { grid-template-columns: 240px 1fr; }
+.sidebar { top: 8px; height: calc(100vh - 16px); margin: 8px 0 8px 8px; border: 0; border-radius: 16px; }
+.sidebar nav a.active { background: var(--glass-strong); box-shadow: inset 0 1px 0 var(--glass-hi), 0 0 0 0.5px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.06); }
+
+/* The top bar is no longer a slab: what scrolls under it softens out of focus at the edge, and its controls
+   are glass capsules over that. */
+.topbar::before { background: linear-gradient(color-mix(in srgb, var(--bg) 88%, transparent) 70%, transparent);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  -webkit-mask-image: linear-gradient(#000 72%, transparent); mask-image: linear-gradient(#000 72%, transparent);
+  inset: 0 -100vw -20px; box-shadow: none !important; }
+.topbar .privacy-btn { border: 0; }
+.topbar .privacy-btn.on { background: color-mix(in srgb, var(--accent) 30%, var(--glass)); color: var(--accent-text); }
+.topbar .afford-btn { border: 0; }
+/* The primary Add is tinted glass: the gold, with the same lit edge. */
+.topbar .btn-primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -1px 0 rgba(0, 0, 0, 0.08), 0 2px 8px color-mix(in srgb, var(--accent) 45%, transparent); }
+
+/* The pointer's light: a soft highlight that follows it across a glass control. */
+.lit { position: relative; isolation: isolate; }
+.lit::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0;
+  background: radial-gradient(80px circle at var(--mx, 50%) var(--my, 50%), var(--glass-glow), transparent 70%);
+  transition: opacity 200ms var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .lit:hover::before { opacity: 1; } }
+
+/* The segmented thumb is a drop of glass: lit edge, and while it travels it lifts and swells a little, then settles. */
+.segmented-thumb { box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 -1px 0 var(--glass-lo), 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04); }
+.segmented[data-ready] .segmented-thumb { transition: transform var(--spring-dur) var(--spring), width var(--spring-dur) var(--spring), scale 250ms var(--spring), background 200ms var(--ease-out); }
+.segmented[data-moving] .segmented-thumb { scale: 1.06 1.14; background: var(--glass-strong); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 -1px 0 var(--glass-lo), 0 4px 12px rgba(0, 0, 0, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.06); }
+
+/* Menus and toasts: glass, a little denser so their text reads over anything. */
+.menu { background: var(--glass-strong); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); }
+.toast:not(.toast-error) { background: color-mix(in srgb, var(--text) 72%, transparent); color: var(--bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), var(--shadow-lg); }
+
+/* Reduce transparency: glass goes solid. More contrast: solid with a real edge. Reduce motion: the thumb doesn't swell. */
+@media (prefers-reduced-transparency: reduce) {
+  .sidebar, .topbar .month-nav, .topbar .privacy-btn, .topbar .afford-btn, .menu { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .toast:not(.toast-error) { background: var(--text); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .topbar::before { background: var(--bg); -webkit-mask-image: none; mask-image: none; -webkit-backdrop-filter: none; backdrop-filter: none; inset: 0 -100vw; }
+}
+@media (prefers-contrast: more) {
+  .sidebar, .topbar .month-nav, .topbar .privacy-btn, .topbar .afford-btn, .menu { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 1px var(--border-strong); }
+  .topbar::before { background: var(--bg); -webkit-mask-image: none; mask-image: none; inset: 0 -100vw; box-shadow: 0 1px 0 var(--border-strong) !important; }
+}
+@media (prefers-reduced-motion: reduce) { .segmented[data-moving] .segmented-thumb { scale: none; } }
