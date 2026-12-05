@@ -458,7 +458,7 @@ export function EmojiPicker({ value, onChange, colour, allowNone }: { value: str
         {moreOpen ? 'Fewer' : 'More: emoji'} <Icon name={moreOpen ? 'chevron-up' : 'chevron-down'} size={14} />
       </button>
       {moreOpen && EMOJI_GROUPS.map((g) => (
-        <div key={g.name}>
+        <div key={g.name} className="reveal">
           <p className="emoji-group">{g.name}</p>
           <div className="emoji-grid">
             {g.emojis.map((e) => (

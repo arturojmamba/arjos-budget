@@ -464,7 +464,7 @@ function NetWorth({ months }: { months: number }) {
       )}
       <Card title="What changed it each month" pad={false} action={<button className="link-btn small" aria-expanded={detail} onClick={() => setDetail(!detail)}>{detail ? 'Hide' : 'Show'}</button>}>
         {detail && <>
-          <div className="table-wrap">
+          <div className="table-wrap reveal">
             <table className="report-table">
               <thead><tr><th>Month</th><th className="num">Change</th><th className="num">Saved</th><th className="num">Investment growth</th><th className="num">Debt paid down</th></tr></thead>
               <tbody>

@@ -107,7 +107,7 @@ System sans for everything in the app; tabular numbers for every amount. The ser
 - **Label** (500, 12px): captions under figures, table headers, hints.
 - **Sizes** come from one scale: 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 26, 32. No half pixels.
 - **Weights** are 400, 500, 600 and 700 only; 700 is for headlines and figures. Bold inside a figure inherits its weight.
-- **Small text** has no letter spacing.
+- **Tracking follows size**: `--track-display` (-0.025em) at 26px and up, `--track-title` (-0.02em) at 20-24px, `--track-head` (-0.01em) at 15-18px, 0 for body and small text. Never write a letter-spacing value by hand.
 - **Money** shows pence in figures and rows. Captions, calendar cells and chart labels round to whole pounds.
 
 ### Named Rules
@@ -133,7 +133,9 @@ Spacing is on a 4px grid (4, 8, 12, 16, 20, 24, 32), with 2px for hairline gaps.
 
 ## Elevation & Depth
 
-Flat, tonal layering: cards are a surface tone with a 1px border and a barely-there shadow. Modals use the larger shadow. No other depth.
+Flat, tonal layering: cards are a surface tone with a 1px border and a barely-there shadow. Modals use the larger shadow.
+
+The one material is the **top bar**. It stays at the top of the window, and once the page scrolls under it it becomes translucent (`--material`, the ground at 72% with a 20px blur): what's underneath shows through, and a soft shadow, not a rule, marks its edge. On Overview it's navy so it carries on the band. With Reduce transparency it goes solid; with Increase contrast it goes solid with a real edge, and cards get the strong border. Never put a translucent surface on top of another one.
 
 ## Shapes
 
@@ -176,11 +178,16 @@ Cards 16px radius; inputs and insets 10px; buttons, badges and segmented control
 
 Coil is used every day, so most things don't move. Motion has to have a purpose: feedback, showing where something came from, or bridging a change that would otherwise jump.
 
-- Easing: `--ease-out` (cubic-bezier(0.23, 1, 0.32, 1)) for anything entering or changing; `--ease-in-out` for things travelling across the screen. Never `ease-in`, never `transition: all`.
-- Durations: presses 120ms, value changes 250ms, dialogs 200ms, accordions 220ms. Nothing in the app over 300ms except the pace-ring draw-in (650ms, once per launch).
+- Easing: `--spring` (a critically damped spring: no overshoot, 350ms) for anything that appears from somewhere or slides to a new place: dialogs, menus, the segmented control's thumb, switches, toasts, revealed sections. `--ease-out` (cubic-bezier(0.23, 1, 0.32, 1)) for fades and colour. Never `ease-in`, never `transition: all`. No bounce: nothing in Coil is flicked, so nothing overshoots.
+- Durations: presses 120ms, fades 200ms, springs 350ms, accordions 220ms. Nothing else over 350ms except the pace-ring draw-in (650ms, once per launch).
+- **Feedback on the press.** Everything clickable reacts when the button goes down: buttons and chips scale to 0.97-0.98, cards to 0.99, rows and menu items darken.
+- **Leave the way you came.** A dialog or menu that animated in plays the same motion backwards when it goes (`useLeaveTrail`). Menus grow out of the button that opened them and shrink back into it. The leaving copy can't be clicked, so nothing waits for it.
+- **Start from where it is.** Use transitions, not keyframes, for anything that can change again mid-way (the segmented thumb, switches), so a second click re-targets from the current position.
+- What a "Show" link reveals fades in with a 4px drop (`.reveal`); hiding is instant.
+- Switching light and dark cross-fades (250ms).
 - Never animate: page switches, month and pager arrows, charts, numbers, list rows, or anything opened from a keyboard shortcut (`kbd-open` makes those dialogs instant).
 - Hover effects are colour only and sit behind `@media (hover: hover) and (pointer: fine)`.
-- Reduce motion turns everything off (system setting and Settings → Appearance).
+- Reduce motion (the system setting) stops anything moving: no slides, scales or springs. Dialogs, menus, toasts and revealed sections cross-fade instead, so you still see that something changed.
 
 ## Privacy
 

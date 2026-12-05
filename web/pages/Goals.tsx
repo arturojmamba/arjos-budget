@@ -95,7 +95,7 @@ export function Goals() {
       <div>
         <button className="link-btn small" onClick={() => setShowArchived(!showArchived)}>{showArchived ? 'Hide finished and archived goals' : 'Show finished and archived goals'}</button>
         {showArchived && (archived.length === 0 ? <p className="muted small">None yet.</p> : (
-          <div className="goal-grid" style={{ marginTop: 12 }}>
+          <div className="goal-grid reveal" style={{ marginTop: 12 }}>
             {archived.map((g) => <GoalCard key={g.id} g={g} onEdit={() => setEditing(g)} onMove={() => setMoving(g)} />)}
           </div>
         ))}
@@ -314,7 +314,7 @@ function GoalForm({ goal, preset, list, onClose }: { goal: Goal | null; preset?:
         <button type="button" className="link-btn small goal-more" aria-expanded={more} onClick={() => setMore(!more)}>
           <Icon name={more ? 'chevron-up' : 'chevron-down'} size={14} /> {more ? 'Fewer options' : 'Monthly plan, icon and notes'}
         </button>
-        {more && <>
+        {more && <div className="form reveal">
           <Field label="Plan to add each month" hint="Shown against what you add.">
             <Segmented value={monthlyMode} onChange={setMonthlyMode} options={[{ value: 'none', label: 'No plan' }, { value: 'amount', label: 'A set amount' }, { value: 'percent', label: '% of take-home pay' }]} />
             {monthlyMode === 'amount' && <div className="amount-field" style={{ maxWidth: 220, marginTop: 8 }}><span>£</span><input inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value)} placeholder="500.00" /></div>}
@@ -327,7 +327,7 @@ function GoalForm({ goal, preset, list, onClose }: { goal: Goal | null; preset?:
           </Field>
           <Field label="Icon"><EmojiPicker value={icon} onChange={setIcon} colour={goal?.colour ?? accounts.find((a) => a.id === accountId)?.colour ?? '#0ea5e9'} /></Field>
           <Field label="Notes"><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Flights booked in March" /></Field>
-        </>}
+        </div>}
         {error && <p className="form-error">{error}</p>}
       </form>
       {confirmNode}
@@ -404,7 +404,7 @@ function MoveModal({ g, list, onClose }: { g: Goal; list: GoalList; onClose: () 
           <Icon name={details ? 'chevron-up' : 'chevron-down'} size={14} /> {details ? 'Fewer details' : date === meta.today ? 'Date and note' : `${shortDate(date)}, note`}
         </button>
         {details && (
-          <div className="grid-2">
+          <div className="grid-2 reveal">
             <Field label="Date"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
             <Field label="Note (optional)"><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="November payday" /></Field>
           </div>

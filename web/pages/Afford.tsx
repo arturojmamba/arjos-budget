@@ -451,7 +451,7 @@ function OptionEditor({ option: o, result, ctx, purchaseDate, onChange }: {
           </div>
           <button type="button" className="link-btn small afford-more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Fewer details' : 'More details: first payment, deposit, fees'}</button>
           {more && (
-            <div className="grid-4">
+            <div className="grid-4 reveal">
               <Field label="First payment"><input type="date" value={o.firstPayment ?? result.schedule.find((r) => r.n === 1)?.date ?? ''} min={purchaseDate} onChange={(e) => onChange({ firstPayment: e.target.value || undefined })} /></Field>
               {o.kind !== 'bnpl' && <Field label="Deposit"><PoundsInput value={o.deposit ?? 0} onChange={(v) => onChange({ deposit: v ?? 0 })} ariaLabel="Deposit" /></Field>}
               <Field label="Arrangement fee"><PoundsInput value={o.upfrontFee ?? 0} onChange={(v) => onChange({ upfrontFee: v ?? 0 })} ariaLabel="Arrangement fee" /></Field>
@@ -599,7 +599,7 @@ function WorkedOut({ ctx, sim, overrides, onChange, disabled }: { ctx: Ctx; sim:
     <Card title="How this is worked out" action={<button className="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</button>}>
       {!open ? <p className="muted small worked-out-note">{changed ? 'Some figures are changed for this simulation.' : 'Your pay, bills, saving and usual spending, from your own records.'}</p> : (
         <>
-          <ul className="assumptions">
+          <ul className="assumptions reveal">
             {sim.assumptions.map((a) => <li key={a.label}><span className="field-label">{a.label}</span><span>{a.value} {a.changed && <Badge tone="info">Changed</Badge>}</span></li>)}
           </ul>
           {!disabled && !editing && <button className="btn btn-sm worked-out-edit" onClick={() => setEditing(true)}>Change figures</button>}

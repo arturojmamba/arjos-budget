@@ -810,7 +810,8 @@ input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); marg
 /* ---------- Categories: ordering and emoji ---------- */
 .cat-hint { padding: 0 20px 8px; }
 .cat-manage li[draggable="true"] { cursor: grab; }
-.cat-manage li.dragging { opacity: 0.4; }
+.cat-manage li[draggable="true"] { cursor: grab; }
+.cat-manage li.dragging { opacity: 0.4; cursor: grabbing; }
 .cat-manage li.drop-target { box-shadow: inset 0 2px 0 var(--accent); }
 .drag-handle { color: var(--text-3); display: inline-flex; margin-left: -4px; }
 .cat-manage li:hover .drag-handle { color: var(--text-2); }
@@ -1527,7 +1528,8 @@ button.viz-key:hover { background: var(--surface-2); color: var(--text); }
 .lock-dots span.on { background: var(--text); border-color: var(--text); }
 .lock-dots.bad span { border-color: var(--bad); }
 .lock-dots.shake { animation: lock-shake .42s; }
-@keyframes lock-shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-9px); } 40%, 80% { transform: translateX(9px); } }
+/* A wrong code shakes like a spring settling: each swing smaller than the last. */
+@keyframes lock-shake { 0%, 100% { transform: translateX(0); } 14% { transform: translateX(-10px); } 30% { transform: translateX(8px); } 46% { transform: translateX(-5px); } 62% { transform: translateX(3px); } 78% { transform: translateX(-1px); } }
 .lock-pad { display: grid; grid-template-columns: repeat(3, 72px); gap: 12px 24px; }
 .lock-pad button { width: 72px; height: 72px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 26px; font-weight: 500; cursor: pointer; transition: background .12s, transform .06s; }
 .lock-pad button:hover:not(:disabled) { background: var(--surface-2); }
@@ -1999,3 +2001,8 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 
 /* Switching between light and dark cross-fades instead of flashing. */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 250ms; animation-timing-function: var(--ease-out); }
+
+/* What a "Show" link reveals grows out from under it: a fade and a 4px drop toward where it's going. Hiding is instant. */
+.reveal { transition: opacity 200ms var(--ease-out), translate var(--spring-dur) var(--spring); }
+@starting-style { .reveal { opacity: 0; translate: 0 -4px; } }
+@media (prefers-reduced-motion: reduce) { .reveal { translate: none; transition-property: opacity !important; transition-duration: 150ms !important; } }

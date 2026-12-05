@@ -508,7 +508,7 @@ function PayGuide({ month, onCreate, startOpen = false }: { month: string; onCre
         <button className="link-btn" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'} recommended % for each category <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} /></button>
       </div>
       {open && <>
-      <div className="compare-wrap" style={{ marginTop: 12 }}>
+      <div className="compare-wrap reveal" style={{ marginTop: 12 }}>
         <table className="compare-table guide-table">
           <thead><tr><th>Day-to-day category</th><th>Recommended</th><th>Per month</th><th>You usually spend</th><th></th></tr></thead>
           <tbody>

@@ -323,7 +323,7 @@ function PlanGroup({ title, total, items }: { title: string; total: number; item
         <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} /><span className="grow">{title} <span className="muted small">({items.length})</span></span><strong>{money(total)}</strong>
       </button>
       {open && (
-        <ul>
+        <ul className="reveal">
           {items.length === 0 && <li className="muted small">None</li>}
           {items.map((i) => (
             <li key={i.key} className={i.faded ? 'faded' : ''}>

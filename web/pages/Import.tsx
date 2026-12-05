@@ -296,11 +296,7 @@ export function Import() {
           </Card>
 
           <div className="toolbar">
-            <div className="segmented">
-              {([['all', 'All'], ['attention', 'Needs attention'], ['new', 'New'], ['dupes', 'Duplicates']] as const).map(([k, l]) => (
-                <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>
-              ))}
-            </div>
+            <Segmented value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All' }, { value: 'attention', label: 'Needs attention' }, { value: 'new', label: 'New' }, { value: 'dupes', label: 'Duplicates' }]} />
             <label className="inline-field">
               <span className="muted small">Recorded as</span>
               <select value={recordFilter} onChange={(e) => setRecordFilter(e.target.value as RecordedAs | '')} aria-label="Recorded as">
@@ -493,7 +489,7 @@ function ImportHistory() {
   return (
     <Card title={`Recent imports (${data.length})`} pad={false}
       action={<button className="link-btn" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide recent imports' : 'Show recent imports'}</button>}>
-      {open && <><ul className="cat-manage">
+      {open && <><ul className="cat-manage reveal">
         {rows.map((b) => (
           <li key={b.id}>
             <Icon name="file" size={16} />

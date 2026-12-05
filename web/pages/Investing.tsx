@@ -468,8 +468,8 @@ function IsaAllowance() {
         </ul>
         <button className="link-btn small" aria-expanded={how} onClick={() => setHow(!how)}>{how ? 'Hide how the allowance works' : 'How the allowance works'}</button>
         {how && <>
-          <p className="muted small">The allowance is shared by all your ISAs. In a flexible ISA, money you take out can go back in before 5 April without using allowance, and deposits after a withdrawal count as putting it back first. In one that isn't flexible, every deposit uses allowance. Growth and dividends never do. Using one entry you update as you pay in? Start a new one from 6 April, so next year's money counts in next year.</p>
-          <p className="muted small">From 6 April 2027 the overall allowance stays £20,000, but under-65s can put at most £12,000 of it into Cash ISAs. Stocks & Shares ISAs aren't affected.</p>
+          <p className="muted small reveal">The allowance is shared by all your ISAs. In a flexible ISA, money you take out can go back in before 5 April without using allowance, and deposits after a withdrawal count as putting it back first. In one that isn't flexible, every deposit uses allowance. Growth and dividends never do. Using one entry you update as you pay in? Start a new one from 6 April, so next year's money counts in next year.</p>
+          <p className="muted small reveal">From 6 April 2027 the overall allowance stays £20,000, but under-65s can put at most £12,000 of it into Cash ISAs. Stocks & Shares ISAs aren't affected.</p>
         </>}
       </Card>
       {m && <Deposits m={m} setEarlier={setEarlier} />}
@@ -506,7 +506,7 @@ function Deposits({ m, setEarlier }: { m: NonNullable<Isa['matching']>; setEarli
         )}
       </div>
       {all && m.matched.length > 0 && <>
-        <div className="table-wrap">
+        <div className="table-wrap reveal">
           <table className="report-table">
             <thead><tr><th>Date</th><th>From</th><th className="num">Amount</th></tr></thead>
             <tbody>

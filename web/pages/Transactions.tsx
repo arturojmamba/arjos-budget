@@ -172,7 +172,7 @@ export function Transactions({ params }: { params: URLSearchParams }) {
         </MenuButton>
       </div>
       {showFilters && (
-        <div className="filters-panel" id="txn-filters">
+        <div className="filters-panel reveal" id="txn-filters">
           <AccountSelect allowAll value={f.accountId} onChange={(v) => update({ accountId: v })} />
           <CategorySelect value={f.categoryId} onChange={(v) => update({ categoryId: v, uncategorised: false })} noneLabel="All categories" />
           <select value={f.kind} onChange={(e) => update({ kind: e.target.value })} aria-label="Type">
@@ -203,7 +203,7 @@ export function Transactions({ params }: { params: URLSearchParams }) {
       <div className="cols-main-side">
       <div className="stack">
       {selected.size > 0 && (
-        <div className="bulk-bar">
+        <div className="bulk-bar reveal">
           <span><strong>{selected.size}</strong> selected</span>
           <CategorySelect value={bulkCat} onChange={setBulkCat} />
           <button className="btn" onClick={bulkCategorise}>Set category</button>

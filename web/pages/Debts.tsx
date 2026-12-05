@@ -290,7 +290,7 @@ function BalanceNote({ d }: { d: DebtItem }) {
     <div className="balance-note small">
       <button className="link-btn small" onClick={() => setOpen(!open)}>{open ? 'Hide breakdown' : 'How is this worked out?'}</button>
       {open && (
-        <div className="muted">
+        <div className="muted reveal">
           <div className="bn-row"><span>Balance you confirmed on {shortDate(b.confirmedOn)}</span><Money value={b.confirmedOwed} /></div>
           <div className="bn-row"><span>+ Spent on it since ({b.countSince ? `${b.countSince} transaction${b.countSince === 1 ? '' : 's'}` : 'none yet'})</span><Money value={b.addedSince} /></div>
           <div className="bn-row"><span>− Paid off since</span><Money value={b.paidSince} /></div>
@@ -400,7 +400,7 @@ function Statements({ accountId, list, due, nextDue }: { accountId: number; list
       </div>
       <button className="link-btn small" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'} past statements</button>
       {open && (
-        <table className="stmt-table">
+        <table className="stmt-table reveal">
           <thead><tr><th>Statement</th><th>Spent</th><th>Paid in</th><th>Balance</th><th /></tr></thead>
           <tbody>
             {list.filter((s) => !s.current).map((s) => (

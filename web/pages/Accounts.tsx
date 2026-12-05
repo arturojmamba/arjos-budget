@@ -440,7 +440,7 @@ function ArchivedAccounts() {
   return (
     <Card title={`Archived (${archived.length})`} pad={false} action={<button className="link-btn" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</button>}>
       {open ? (
-        <ul className="acct-list">
+        <ul className="acct-list reveal">
           {archived.map((a) => (
             <li key={a.id} className="acct is-archived">
               <span className="acct-colour" style={{ background: a.colour }} />
