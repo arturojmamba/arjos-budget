@@ -3,6 +3,18 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.30",
+    "date": "2026-12-05",
+    "changes": [
+      "A new look, in the style of Apple's own Mac apps: a Finder-style sidebar, large page titles, panels without borders on a soft grey background, and graphite in dark mode. Gold stays the accent",
+      "The top bar stays at the top as you scroll, with the page showing through it",
+      "Buttons, cards and rows respond the moment you press them. Dialogs and menus close the way they opened, and segmented controls slide to your choice",
+      "The bills calendar looks like Calendar's month view, with today circled",
+      "Account colours show as dots, and big figures use Apple's rounded numbers",
+      "Respects Reduce motion, Reduce transparency and Increase contrast in your Mac's Accessibility settings; switching light and dark fades smoothly"
+    ]
+  },
+  {
     "version": "1.21.29",
     "date": "2026-12-05",
     "changes": [
