@@ -3,6 +3,17 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.32",
+    "date": "2026-12-05",
+    "changes": [
+      "Money score: every week gets a score out of 100, like Health's sleep score, from your day-to-day spending (50 points), how steady it was (30) and surprises like a budget going over (20). It's on the weekly report and Overview, with your past weeks on a chart and the (i) explaining how it works",
+      "Charts are in Apple blue for spending and teal for savings, and bars step back when you point at one",
+      "Reports tabs are grouped by question: Spending, Money in and out, Net worth and Summaries",
+      "The sidebar is regrouped by task: Budgets sits under Everyday and Import under Manage",
+      "New category and New goal go in steps too, and every edit dialog keeps less-used fields under More options"
+    ]
+  },
+  {
     "version": "1.21.31",
     "date": "2026-12-05",
     "changes": [
