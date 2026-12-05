@@ -1,5 +1,5 @@
 import { UpdateBanner } from './components/Updates.tsx';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Account, type Appearance, type Category, type Meta, type Profile, APP_NAME } from './api.ts';
 import { AppContext, Modal, useCurrentPageAdd } from './components/ui.tsx';
 import { Icon } from './components/Icon.tsx';
@@ -112,6 +112,15 @@ export function App() {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);
   }, []);
 
+  // The top bar turns into a material once the page scrolls under it.
+  const topbarRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const onScroll = () => { const bar = topbarRef.current; if (!bar) return; if (window.scrollY > 4) bar.dataset.stuck = ''; else delete bar.dataset.stuck; };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [meta == null]);
+
   const [help, setHelp] = useState(false);
   const [more, setMore] = useState(false);
   // However you get to a page (a link, a shortcut, Back), the More sheet doesn't follow you there.
@@ -204,7 +213,7 @@ export function App() {
 
         <main className="main">
           <UpdateBanner />
-          <header className={`topbar ${page.path === '/' ? 'on-navy band-top' : ''}`}>
+          <header ref={topbarRef} className={`topbar ${page.path === '/' ? 'on-navy band-top' : ''}`}>
             <div className="topbar-title">
               {backTo && (
                 <button type="button" className="back-link" onClick={goBack}>
@@ -289,9 +298,15 @@ export function App() {
 export { navigate };
 
 /** Theme and accent are applied to <html>; also cached so the next load paints correctly at once. */
+let appearanceShown = false;
 export function applyAppearance(a: Appearance, p?: Profile) {
   const r = document.documentElement;
-  if (a.theme === 'system') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', a.theme);
+  const theme = r.getAttribute('data-theme') ?? 'system';
+  const setTheme = () => { if (a.theme === 'system') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', a.theme); };
+  // Changing between light and dark cross-fades rather than flashing the whole window at once.
+  const fade = appearanceShown && theme !== a.theme && 'startViewTransition' in document && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (fade) (document as Document & { startViewTransition: (f: () => void) => unknown }).startViewTransition(setTheme); else setTheme();
+  appearanceShown = true;
   r.style.setProperty('--accent', a.accent);
   // Text on the accent, and the accent as text, chosen so they stay readable whatever accent you pick.
   r.style.setProperty('--accent-ink', contrast(a.accent, '#0f1a2e') >= contrast(a.accent, '#ffffff') ? '#0f1a2e' : '#ffffff');

@@ -317,7 +317,7 @@ function LinkPayments({ d, onClose }: { d: DebtItem; onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   // Pay-in-3 plans usually include past payments in "Already paid"; other debts usually don't.
   const [takeOff, setTakeOff] = useState(!d.details?.schedule);
-  useEffect(() => { const t = setTimeout(() => setQ(search), 250); return () => clearTimeout(t); }, [search]);
+  useEffect(() => { const t = setTimeout(() => setQ(search), 150); return () => clearTimeout(t); }, [search]);
   const { data } = useData<Candidate[]>(() => api.get(`/api/debts/${d.accountId}/candidates${qs({ search: q || undefined })}`), [q]);
   const toggle = (id: number) => setPicked((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const confirmed = d.balanceCheck.confirmedOn;

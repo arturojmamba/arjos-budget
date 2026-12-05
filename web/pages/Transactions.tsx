@@ -53,7 +53,7 @@ export function Transactions({ params }: { params: URLSearchParams }) {
   const [searchText, setSearchText] = useState(f.search);
   useEffect(() => setSearchText(f.search), [f.search]);
   useEffect(() => {
-    const t = setTimeout(() => searchText !== f.search && update({ search: searchText }), 250);
+    const t = setTimeout(() => searchText !== f.search && update({ search: searchText }), 150);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchText]);

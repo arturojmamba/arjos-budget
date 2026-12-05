@@ -110,9 +110,35 @@ export function LoadError({ title, error, onRetry }: { title: string; error: Rea
   );
 }
 
+/** Keeps a sliding thumb under the selected option of a .segmented row. Returns the row's ref. */
+export function useSegmentThumb<E extends HTMLElement>(key: unknown) {
+  const ref = useRef<E>(null);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const place = () => {
+      const on = box.querySelector<HTMLElement>(':scope > button.on, :scope > button[aria-selected="true"]');
+      if (!on) { delete box.dataset.thumb; return; }
+      box.style.setProperty('--x', `${on.offsetLeft}px`); box.style.setProperty('--y', `${on.offsetTop}px`);
+      box.style.setProperty('--w', `${on.offsetWidth}px`); box.style.setProperty('--h', `${on.offsetHeight}px`);
+      box.dataset.thumb = '';
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(box);
+    box.querySelectorAll(':scope > button').forEach((b) => ro.observe(b));
+    return () => ro.disconnect();
+  }, [key]);
+  // Only slide once it has been placed, so it doesn't fly in from the corner on first show.
+  useEffect(() => { const id = requestAnimationFrame(() => { if (ref.current) ref.current.dataset.ready = ''; }); return () => cancelAnimationFrame(id); }, []);
+  return ref;
+}
+
 export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: React.ReactNode }[]; onChange: (v: T) => void }) {
+  const ref = useSegmentThumb<HTMLDivElement>(`${value}|${options.map((o) => o.value).join()}`);
   return (
-    <div className="segmented" role="tablist">
+    <div className="segmented" role="tablist" ref={ref}>
+      <span className="segmented-thumb" aria-hidden="true" />
       {options.map((o) => (
         <button key={o.value} type="button" role="tab" aria-selected={value === o.value} className={value === o.value ? 'on' : ''} onClick={() => onChange(o.value)}>
           {o.label}
@@ -144,8 +170,35 @@ function keepTabInside(box: HTMLElement, e: KeyboardEvent) {
   else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
 }
 
+/**
+ * When something that animated in goes away, a copy of it stays for a moment and plays the same motion backwards,
+ * so it leaves the way it came. The copy can't be clicked or focused, so nothing waits on it.
+ */
+export function useLeaveTrail<E extends HTMLElement>(ref: React.RefObject<E | null>, shown = true) {
+  useLayoutEffect(() => {
+    if (!shown) return;
+    const el = ref.current;
+    return () => {
+      const parent = el?.parentNode;
+      if (!el || !parent || !el.isConnected) return;
+      const trail = el.cloneNode(true) as HTMLElement;
+      trail.classList.add('leaving');
+      trail.setAttribute('aria-hidden', 'true');
+      trail.inert = true;
+      parent.insertBefore(trail, el);
+      trail.scrollTop = el.scrollTop;
+      let gone = false;
+      const remove = () => { if (!gone) { gone = true; trail.remove(); } };
+      trail.addEventListener('animationend', (e) => { if (e.target === trail) remove(); });
+      window.setTimeout(remove, 400);
+    };
+  }, [shown]);
+}
+
 export function Modal({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  useLeaveTrail(overlayRef);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   // Read while rendering, before any autoFocus inside the dialog takes focus away from what opened it.
@@ -169,7 +222,7 @@ export function Modal({ title, onClose, children, footer, wide }: { title: strin
     };
   }, []);
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="overlay" ref={overlayRef} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${wide ? 'modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref} tabIndex={-1}>
         <header className="modal-head">
           <h2>{title}</h2>
@@ -408,6 +461,8 @@ export function MenuButton({ label, icon = 'dots', children, className = '' }: {
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useLeaveTrail(menuRef, open);
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
@@ -421,7 +476,7 @@ export function MenuButton({ label, icon = 'dots', children, className = '' }: {
       <button type="button" className={`icon-btn menu-trigger ${open ? 'on' : ''}`} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <Icon name={icon} size={18} />
       </button>
-      {open && <div className="menu" role="menu">{children(() => setOpen(false))}</div>}
+      {open && <div className="menu" role="menu" ref={menuRef}>{children(() => setOpen(false))}</div>}
     </div>
   );
 }
