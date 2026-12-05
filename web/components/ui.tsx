@@ -235,6 +235,42 @@ export function Modal({ title, onClose, children, footer, wide }: { title: strin
   );
 }
 
+/**
+ * The less-used fields of a form, behind one disclosure. Starts open when any of them already has something in it,
+ * so nothing set is ever hidden.
+ */
+export function MoreOptions({ open: initial = false, label = 'More options', children }: { open?: boolean; label?: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(initial);
+  return (
+    <>
+      <button type="button" className="more-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="chevron-right" size={14} />{label}
+      </button>
+      {open && <div className="form reveal">{children}</div>}
+    </>
+  );
+}
+
+/** Where you are in a stepped dialog: "Step 2 of 3 · When", with a dot per step. */
+export function StepHeader({ step, titles }: { step: number; titles: string[] }) {
+  return (
+    <div className="step-head">
+      <span className="step-dots" aria-hidden="true">{titles.map((t, i) => <i key={t} className={i === step ? 'on' : i < step ? 'done' : ''} />)}</span>
+      <span>Step {step + 1} of {titles.length} · <strong>{titles[step]}</strong></span>
+    </div>
+  );
+}
+
+/**
+ * One screen of a stepped dialog. It slides in from the side you're heading towards (from the right going on,
+ * from the left going back) and moves focus to its first field.
+ */
+export function StepPane({ dir, children }: { dir: 1 | -1; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.querySelector<HTMLElement>('input:not([type=checkbox]), select, textarea')?.focus(); }, []);
+  return <div ref={ref} className={`form step-pane ${dir > 0 ? 'from-right' : 'from-left'}`}>{children}</div>;
+}
+
 /** Category <select> grouped by kind with subcategories indented. */
 export function CategorySelect({ value, onChange, kind, allowNone = true, noneLabel = 'Uncategorised', id, onCreate }: {
   value: number | null; onChange: (id: number | null) => void; kind?: 'expense' | 'income'; allowNone?: boolean; noneLabel?: string; id?: string;

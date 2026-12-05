@@ -295,45 +295,54 @@ function BudgetForm({ budget, draft, goal = false, takeHome, others, onClose }: 
             </Field>
           </>
         ) : (<>
-        <Field label="Categories" hint="Subcategories are included automatically.">
+        <Field label={cats.size > 1 ? 'Categories' : 'Category'} hint={cats.size ? 'Subcategories are included.' : undefined}>
           <div className="cat-pick">
-            {parents.map((c) => (
-              <React.Fragment key={c.id}>
-                <button type="button" className={`cat-chip ${cats.has(c.id) ? 'on' : ''}`} style={cats.has(c.id) ? { color: c.colour, background: `${c.colour}14` } : undefined} onClick={() => toggle(c.id)} aria-pressed={cats.has(c.id)}>
-                  <span className="dot" style={{ background: c.colour }} />{c.name}
+            {[...cats].map((id) => {
+              const c = expense.find((x) => x.id === id);
+              if (!c) return null;
+              const parent = c.parentId ? expense.find((x) => x.id === c.parentId) : null;
+              const colour = (parent ?? c).colour;
+              return (
+                <button type="button" key={id} className="cat-chip on" style={{ color: colour, background: `${colour}14` }} onClick={() => toggle(id)} aria-label={`Remove ${c.name}`} title="Remove">
+                  <span className="dot" style={{ background: colour }} />{parent && <span className="muted">{parent.name} ›</span>}{c.name}<Icon name="x" size={14} />
                 </button>
-                {!cats.has(c.id) && expense.filter((s) => s.parentId === c.id).map((s) => (
-                  <button type="button" key={s.id} className={`cat-chip ${cats.has(s.id) ? 'on' : ''}`} style={cats.has(s.id) ? { color: c.colour, background: `${c.colour}14` } : undefined} onClick={() => toggle(s.id)} aria-pressed={cats.has(s.id)}>
-                    <span className="muted">{c.name} ›</span> {s.name}
-                  </button>
-                ))}
-              </React.Fragment>
-            ))}
+              );
+            })}
+            <select className="cat-add" aria-label={cats.size ? 'Add another category' : 'Choose a category'} value=""
+              onChange={(e) => { if (e.target.value) toggle(Number(e.target.value)); }}>
+              <option value="">{cats.size ? 'Add another category…' : 'Choose a category…'}</option>
+              {parents.filter((c) => !cats.has(c.id)).map((c) => (
+                <React.Fragment key={c.id}>
+                  <option value={c.id}>{c.name}</option>
+                  {expense.filter((x) => x.parentId === c.id && !cats.has(x.id)).map((x) => <option key={x.id} value={x.id}>{'\u00a0\u00a0\u00a0'}{x.name}</option>)}
+                </React.Fragment>
+              ))}
+            </select>
           </div>
         </Field>
         {overlaps.length > 0 && (
-          <p className="hint-box"><Icon name="info" size={16} />
-            Also covered by {overlaps.map((o) => `"${o.name}"`).join(' and ')}. Spending counts towards both, but only once in the month total. Useful for a weekly limit inside a monthly one.
-          </p>
+          <p className="form-note">Also in {overlaps.map((o) => `"${o.name}"`).join(' and ')}. Spending counts towards both, but once in the month's total.</p>
         )}
         </>)}
         <div className="grid-2">
           <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} placeholder={goal ? 'Emergency fund' : 'Personal spending'} /></Field>
-          <Field label={goal ? 'Target' : 'Limit'} hint={mode === 'percent' && takeHome ? `${money(previewAmount(takeHome, Number(percent), period))} a ${period === 'weekly' ? 'week' : period === 'annual' ? 'year' : 'month'} from ${money(takeHome)} take-home pay` : undefined}>
+          <Field label={goal ? 'Target' : 'Limit'} hint={mode === 'percent' && takeHome ? `${money(previewAmount(takeHome, Number(percent), period))} a ${period === 'weekly' ? 'week' : period === 'annual' ? 'year' : 'month'} now; follows your pay` : undefined}>
             {mode === 'amount'
               ? <div className="amount-field"><span>£</span><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="250.00" /></div>
               : <div className="amount-field"><input inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value)} placeholder="10" /><span>% of pay</span></div>}
           </Field>
         </div>
-        <Segmented value={mode} onChange={setMode} options={[{ value: 'amount', label: 'Fixed amount' }, { value: 'percent', label: '% of take-home pay' }]} />
-        {mode === 'percent' && !takeHome && <p className="form-error">Set your take-home pay in the guide below (or add your pay under Bills and income) to use percentages.</p>}
-        {mode === 'percent' && <p className="muted small">The limit updates automatically when your pay changes. Past months keep the limit they had.</p>}
-        <Field label="Every">
-          <Segmented<Period> value={period} onChange={setPeriod} options={[{ value: 'weekly', label: 'Week' }, { value: 'monthly', label: 'Month' }, { value: 'annual', label: 'Year' }]} />
-        </Field>
-        {period === 'weekly' && <p className="muted small">Weeks run Monday to Sunday.</p>}
+        <div className="grid-2">
+          <Field label="Set as">
+            <Segmented value={mode} onChange={setMode} options={[{ value: 'amount', label: 'Amount' }, { value: 'percent', label: '% of pay' }]} />
+          </Field>
+          <Field label="Every" hint={period === 'weekly' ? 'Monday to Sunday.' : undefined}>
+            <Segmented<Period> value={period} onChange={setPeriod} options={[{ value: 'weekly', label: 'Week' }, { value: 'monthly', label: 'Month' }, { value: 'annual', label: 'Year' }]} />
+          </Field>
+        </div>
+        {mode === 'percent' && !takeHome && <p className="form-error">Add your take-home pay on Budgets (or your pay under Bills and income) to use a percentage.</p>}
         {!goal && <label className="check"><input type="checkbox" checked={rollover} onChange={(e) => setRollover(e.target.checked)} />
-          <span><strong>Roll over unused money</strong><br /><span className="muted small">What you don't spend is added to next {period === 'weekly' ? 'week' : period === 'annual' ? 'year' : 'month'}. Overspending isn't carried forward. Off means it resets each time.</span></span></label>}
+          <span>Roll over what's left<br /><span className="muted small">Unspent money carries into next {period === 'weekly' ? 'week' : period === 'annual' ? 'year' : 'month'}; overspending doesn't.</span></span></label>}
         {amountChanged && budget?.period === period && (
           <label className="check"><input type="checkbox" checked={applyAll} onChange={(e) => setApplyAll(e.target.checked)} />
             <span>Also use the new limit for past {period === 'weekly' ? 'weeks' : period === 'annual' ? 'years' : 'months'}<br /><span className="muted small">Otherwise it applies from now on and past results stay as they were.</span></span></label>

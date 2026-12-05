@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, qs, type OwedItem } from '../api.ts';
 import { addMonths, money, monthLabel, parseAmount, penceToInput, pct, shortDate } from '../format.ts';
-import { AccountSelect, Badge, Card, Field, Modal, Money, Progress, Segmented, Stat, useApp, useConfirm, useData, usePageAdd, LoadError } from '../components/ui.tsx';
+import { AccountSelect, Badge, Card, Field, Modal, Money, MoreOptions, Progress, Segmented, StepHeader, StepPane, Stat, useApp, useConfirm, useData, usePageAdd, LoadError } from '../components/ui.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { LateArrivals } from '../components/LateArrivals.tsx';
 import { OutsideRepaymentForm } from '../components/OutsideRepayment.tsx';
@@ -590,6 +590,9 @@ function DebtForm({ item, startType, onClose }: { item: DebtItem | null; startTy
   const [notes, setNotes] = useState(det?.notes ?? '');
   const [addRepayment, setAddRepayment] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [step, setStep] = useState(0);
+  const [dir, setDir] = useState<1 | -1>(1);
+  const go = (to: number) => { setError(null); setDir(to > step ? 1 : -1); setStep(to); };
 
   const bp = (s: string) => { const n = Number(s.replace('%', '')); return Number.isFinite(n) ? Math.round(n * 100) : NaN; };
 
@@ -645,18 +648,8 @@ function DebtForm({ item, startType, onClose }: { item: DebtItem | null; startTy
     onClose();
   }
 
-  return (
-    <Modal title={item ? `${item.name}: ${isPay3 ? 'pay in 3' : 'debt details'}` : isPay3 ? 'Add pay in 3' : 'Add a debt'} onClose={onClose}
-      footer={<>
-        {item && det && <button type="button" className="btn btn-ghost-danger" onClick={remove}><Icon name="trash" size={16} /> Remove details</button>}
-        <span className="spacer" />
-        <button type="button" className="btn" onClick={onClose}>Cancel</button>
-        <button type="submit" form="debt-form" className="btn btn-primary">Save</button>
-      </>}>
-      <form id="debt-form" className="form" onSubmit={save}>
-        {isPay3 ? (
-          <PayInFields {...{ item, name, setName, provider, setProvider, original, setOriginal, instalments, setInstalments, startDate, setStartDate, frequency, setFrequency, paidSoFar, setPaidSoFar }} today={meta.today} />
-        ) : (<>
+  const pay3Props = { item, name, setName, provider, setProvider, original, setOriginal, instalments, setInstalments, startDate, setStartDate, frequency, setFrequency, paidSoFar, setPaidSoFar, today: meta.today };
+  const debtWhat = <>
         <div className="grid-2">
           {!item && <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Car loan" /></Field>}
           <Field label="Type">
@@ -665,40 +658,54 @@ function DebtForm({ item, startType, onClose }: { item: DebtItem | null; startTy
             </select>
           </Field>
           {!item && <Field label="Owed now"><div className="amount-field"><span>£</span><input inputMode="decimal" value={owed} onChange={(e) => setOwed(e.target.value)} placeholder="4500.00" /></div></Field>}
-          <Field label="Original balance" hint="What you borrowed, to show progress">
-            <div className="amount-field"><span>£</span><input inputMode="decimal" value={original} onChange={(e) => setOriginal(e.target.value)} placeholder="6000.00" /></div>
-          </Field>
+          {!(isCard && paysInFull) && <Field label="APR"><div className="amount-field"><input inputMode="decimal" value={apr} onChange={(e) => setApr(e.target.value)} placeholder="24.9" /><span>%</span></div></Field>}
         </div>
         {isCard && (
           <label className="check"><input type="checkbox" checked={paysInFull} onChange={(e) => setPaysInFull(e.target.checked)} />
-            <span><strong>I pay the full balance every month</strong><br /><span className="muted small">No interest, and it's left out of payoff plans. Charge cards work like this.</span></span></label>
+            <span>I pay the full balance every month<br /><span className="muted small">No interest, and it's left out of payoff plans.</span></span></label>
         )}
-        {isCard && (
-          <Field label="Credit limit" hint="Optional. Lets Can I afford it? check a purchase fits on the card.">
-            <div className="amount-field" style={{ maxWidth: 200 }}><span>£</span><input inputMode="decimal" value={creditLimit} onChange={(e) => setCreditLimit(e.target.value)} placeholder="4000.00" /></div>
-          </Field>
-        )}
-        {isCard && (
-          <Field label="Latest statement" hint="From your last statement. Each one runs to the same day every month, starting the day after the previous one ends.">
-            <div className="row gap">
-              <input type="date" aria-label="Statement from" value={stmtFrom} style={{ maxWidth: 180 }}
-                onChange={(e) => { setStmtFrom(e.target.value); if (e.target.value) setStmtTo(addDays(addMonthsToDate(e.target.value, 1), -1)); }} />
-              <span className="muted small">to</span>
-              <input type="date" aria-label="Statement to" value={stmtTo} style={{ maxWidth: 180 }}
-                onChange={(e) => { setStmtTo(e.target.value); if (e.target.value) setStmtFrom(addDays(addMonthsToDate(e.target.value, -1), 1)); }} />
-              {stmtTo && <button type="button" className="link-btn" onClick={() => { setStmtFrom(''); setStmtTo(''); }}>Clear</button>}
+  </>;
+  const debtPay = <>
+        {!(isCard && paysInFull) && (isCard ? (
+          <>
+            <Field label="Minimum payment">
+              <Segmented value={minType} onChange={setMinType} options={[{ value: 'card', label: '% of balance + interest' }, { value: 'fixed', label: 'Fixed amount' }]} />
+            </Field>
+            {minType === 'card' ? (
+              <div className="grid-2">
+                <Field label="Percent of balance"><div className="amount-field"><input inputMode="decimal" value={minPercent} onChange={(e) => setMinPercent(e.target.value)} /><span>%</span></div></Field>
+                <Field label="Or at least"><div className="amount-field"><span>£</span><input inputMode="decimal" value={minFloor} onChange={(e) => setMinFloor(e.target.value)} /></div></Field>
+              </div>
+            ) : (
+              <Field label="Monthly payment"><div className="amount-field"><span>£</span><input inputMode="decimal" value={minFixed} onChange={(e) => setMinFixed(e.target.value)} /></div></Field>
+            )}
+          </>
+        ) : (
+          <div className="grid-2">
+            <Field label="Payment" hint={debtType === 'student_loan' ? 'Your monthly payslip deduction, or £0 to track only the balance.' : undefined}><div className="amount-field"><span>£</span><input inputMode="decimal" value={minFixed} onChange={(e) => setMinFixed(e.target.value)} placeholder="250.00" /></div></Field>
+            <Field label="Every">
+              <select value={frequency} onChange={(e) => setFrequency(e.target.value)}>
+                <option value="monthly">Month</option><option value="four_weekly">4 weeks</option><option value="fortnightly">2 weeks</option><option value="weekly">Week</option>
+              </select>
+            </Field>
+          </div>
+        ))}
+        <div className="grid-2">
+          <Field label={isCard ? 'Next payment due' : 'Next payment date'} hint="Repeats on that day each month.">
+            <div className="row gap" style={{ flexWrap: 'nowrap' }}>
+              <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+              {dueDate && <button type="button" className="link-btn" onClick={() => setDueDate('')}>Clear</button>}
             </div>
           </Field>
-        )}
-        <Field label={isCard ? 'Next payment due' : 'Next payment date'} hint="It repeats on the same day each month. Your statement shows the date.">
-          <div className="row gap">
-            <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} style={{ maxWidth: 200 }} />
-            {dueDate && <button type="button" className="link-btn" onClick={() => setDueDate('')}>Clear</button>}
-          </div>
-        </Field>
-        {!(isCard && paysInFull) && (
-          <>
-            <Field label="APR"><div className="amount-field" style={{ maxWidth: 200 }}><input inputMode="decimal" value={apr} onChange={(e) => setApr(e.target.value)} placeholder="24.9" /><span>%</span></div></Field>
+          <Field label="Paid from"><AccountSelect value={payFrom} onChange={setPayFrom} filter={(a) => !a.isLiability} /></Field>
+        </div>
+        {!item && payFrom && <label className="check"><input type="checkbox" checked={addRepayment} onChange={(e) => setAddRepayment(e.target.checked)} /><span>Add the repayment to Bills and income</span></label>}
+  </>;
+  const debtExtras = <>
+          <Field label="Original balance" hint="What you borrowed, to show progress. Blank uses what you owe now.">
+            <div className="amount-field"><span>£</span><input inputMode="decimal" value={original} onChange={(e) => setOriginal(e.target.value)} placeholder="6000.00" /></div>
+          </Field>
+          {!(isCard && paysInFull) && <>
             <label className="check"><input type="checkbox" checked={hasPromo} onChange={(e) => setHasPromo(e.target.checked)} /><span>Promotional rate, such as a 0% balance transfer</span></label>
             {hasPromo && (
               <div className="grid-2">
@@ -706,37 +713,68 @@ function DebtForm({ item, startType, onClose }: { item: DebtItem | null; startTy
                 <Field label="Until"><input type="date" value={promoEnd} onChange={(e) => setPromoEnd(e.target.value)} /></Field>
               </div>
             )}
-            {isCard ? (
-              <>
-                <Field label="Minimum payment">
-                  <Segmented value={minType} onChange={setMinType} options={[{ value: 'card', label: '% of balance + interest' }, { value: 'fixed', label: 'Fixed amount' }]} />
-                </Field>
-                {minType === 'card' ? (
-                  <div className="grid-2">
-                    <Field label="Percent of balance"><div className="amount-field"><input inputMode="decimal" value={minPercent} onChange={(e) => setMinPercent(e.target.value)} /><span>%</span></div></Field>
-                    <Field label="Or at least"><div className="amount-field"><span>£</span><input inputMode="decimal" value={minFloor} onChange={(e) => setMinFloor(e.target.value)} /></div></Field>
-                  </div>
-                ) : (
-                  <Field label="Monthly payment"><div className="amount-field"><span>£</span><input inputMode="decimal" value={minFixed} onChange={(e) => setMinFixed(e.target.value)} /></div></Field>
-                )}
-              </>
-            ) : (
-              <div className="grid-2">
-                <Field label="Payment"><div className="amount-field"><span>£</span><input inputMode="decimal" value={minFixed} onChange={(e) => setMinFixed(e.target.value)} placeholder="250.00" /></div></Field>
-                <Field label="Every">
-                  <select value={frequency} onChange={(e) => setFrequency(e.target.value)}>
-                    <option value="monthly">Month</option><option value="four_weekly">4 weeks</option><option value="fortnightly">2 weeks</option><option value="weekly">Week</option>
-                  </select>
-                </Field>
+          </>}
+          {isCard && (
+            <Field label="Credit limit" hint="Lets Can I afford it? check a purchase fits on the card.">
+              <div className="amount-field"><span>£</span><input inputMode="decimal" value={creditLimit} onChange={(e) => setCreditLimit(e.target.value)} placeholder="4000.00" /></div>
+            </Field>
+          )}
+          {isCard && (
+            <Field label="Latest statement" hint="Each statement runs to the same day every month.">
+              <div className="row gap">
+                <input type="date" aria-label="Statement from" value={stmtFrom} style={{ maxWidth: 180 }}
+                  onChange={(e) => { setStmtFrom(e.target.value); if (e.target.value) setStmtTo(addDays(addMonthsToDate(e.target.value, 1), -1)); }} />
+                <span className="muted small">to</span>
+                <input type="date" aria-label="Statement to" value={stmtTo} style={{ maxWidth: 180 }}
+                  onChange={(e) => { setStmtTo(e.target.value); if (e.target.value) setStmtFrom(addDays(addMonthsToDate(e.target.value, -1), 1)); }} />
+                {stmtTo && <button type="button" className="link-btn" onClick={() => { setStmtFrom(''); setStmtTo(''); }}>Clear</button>}
               </div>
-            )}
-          </>
-        )}
-        </>)}
-        <Field label="Paid from"><AccountSelect value={payFrom} onChange={setPayFrom} filter={(a) => !a.isLiability} /></Field>
-        {!item && payFrom && <label className="check"><input type="checkbox" checked={addRepayment} onChange={(e) => setAddRepayment(e.target.checked)} /><span>Add the repayment to Bills and income, so it counts as committed money each month</span></label>}
-        {debtType === 'student_loan' && <p className="hint-box"><Icon name="info" size={16} />UK student loans are usually repaid through your payslip. Use your monthly deduction as the payment, or leave it at £0 to track only the balance.</p>}
-        <Field label="Notes"><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Balance transfer fee 3%" /></Field>
+            </Field>
+          )}
+          <Field label="Notes"><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Balance transfer fee 3%" /></Field>
+  </>;
+  const pay3What = <PayInFields {...pay3Props} part="what" />;
+  const pay3When = <>
+          <PayInFields {...pay3Props} part="when" />
+          <Field label="Paid from"><AccountSelect value={payFrom} onChange={setPayFrom} filter={(a) => !a.isLiability} /></Field>
+          {!item && payFrom && <label className="check"><input type="checkbox" checked={addRepayment} onChange={(e) => setAddRepayment(e.target.checked)} /><span>Add the repayment to Bills and income</span></label>}
+          <Field label="Notes"><input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+  </>;
+
+  // Adding a new debt goes in steps; editing one is a single screen.
+  const stepped = !item;
+  const screens = isPay3 ? [pay3What, pay3When] : [debtWhat, debtPay, debtExtras];
+  const titles = isPay3 ? ['What it is', 'Payments'] : ['The debt', 'Repayments', 'Extras (optional)'];
+  const lastRequired = 1;
+  function submit(e: React.FormEvent) {
+    if (stepped && step < lastRequired) {
+      e.preventDefault();
+      setError(null);
+      if (isPay3 ? !parseAmount(original) : parseAmount(owed) === null) return setError(isPay3 ? 'Enter the total you are paying' : 'Enter how much you owe');
+      return go(step + 1);
+    }
+    return save(e);
+  }
+
+  return (
+    <Modal title={item ? `${item.name}: ${isPay3 ? 'pay in 3' : 'debt details'}` : isPay3 ? 'Add pay in 3' : 'Add a debt'} onClose={onClose}
+      footer={<>
+        {item && det && <button type="button" className="btn btn-ghost-danger" onClick={remove}><Icon name="trash" size={16} /> Remove details</button>}
+        {stepped && step > 0 && <button type="button" className="btn" onClick={() => go(step - 1)}>Back</button>}
+        <span className="spacer" />
+        {(!stepped || step === 0) && <button type="button" className="btn" onClick={onClose}>Cancel</button>}
+        {stepped && step === 1 && !isPay3 && <button type="button" className="btn" onClick={() => go(2)}>Add extras</button>}
+        <button type="submit" form="debt-form" className="btn btn-primary">{stepped && step < lastRequired ? 'Next' : 'Save'}</button>
+      </>}>
+      <form id="debt-form" className="form" onSubmit={submit}>
+        {stepped ? <>
+          <StepHeader step={Math.min(step, titles.length - 1)} titles={titles} />
+          <StepPane key={step} dir={dir}>{screens[Math.min(step, screens.length - 1)]}</StepPane>
+        </> : isPay3 ? <>{pay3What}{pay3When}</> : <>
+          {debtWhat}
+          {debtPay}
+          <MoreOptions open={!!item && (!!det?.notes || det?.promoApr != null || (isCard && (det?.creditLimit != null || !!lastStmt)) || (!!item && !!det && det.originalBalance !== item.owed))}>{debtExtras}</MoreOptions>
+        </>}
         {error && <p className="form-error">{error}</p>}
       </form>
       {confirmNode}
@@ -750,6 +788,8 @@ function PayInFields(p: {
   original: string; setOriginal: (v: string) => void; instalments: string; setInstalments: (v: string) => void;
   startDate: string; setStartDate: (v: string) => void; frequency: string; setFrequency: (v: string) => void;
   paidSoFar: string; setPaidSoFar: (v: string) => void;
+  /** Which half to show: what it is, or when it's paid. */
+  part: 'what' | 'when';
 }) {
   const total = parseAmount(p.original) ?? 0;
   const n = Math.max(2, Math.min(60, Number(p.instalments) || 3));
@@ -760,8 +800,7 @@ function PayInFields(p: {
   // Quick fill: everything due up to today counts as paid.
   const dueByToday = amounts.reduce((s, a, i) => s + (dates[i] <= p.today ? a : 0), 0);
   let left = paid;
-  return (
-    <>
+  if (p.part === 'what') return (
       <div className="grid-2">
         {!p.item && <Field label="What's it for?"><input value={p.name} onChange={(e) => p.setName(e.target.value)} placeholder="Currys TV on Klarna" /></Field>}
         <Field label="Provider">
@@ -769,6 +808,11 @@ function PayInFields(p: {
         </Field>
         <Field label="Total amount"><div className="amount-field"><span>£</span><input inputMode="decimal" value={p.original} onChange={(e) => p.setOriginal(e.target.value)} placeholder="450.00" /></div></Field>
         <Field label="Number of payments"><input type="number" min={2} max={60} value={p.instalments} onChange={(e) => p.setInstalments(e.target.value)} /></Field>
+      </div>
+  );
+  return (
+    <>
+      <div className="grid-2">
         <Field label="First payment (date started)"><input type="date" value={p.startDate} onChange={(e) => p.setStartDate(e.target.value)} /></Field>
         <Field label="Then every">
           <select value={p.frequency} onChange={(e) => p.setFrequency(e.target.value)}>
@@ -783,7 +827,7 @@ function PayInFields(p: {
         </div>
       </Field>
       {total > 0 && (
-        <div className="hint-box" style={{ display: 'block' }}>
+        <div className="schedule-box">
           <p className="small strong" style={{ marginBottom: 8 }}>Schedule · interest-free</p>
           <ol className="instalments compact">
             {amounts.map((a, i) => {

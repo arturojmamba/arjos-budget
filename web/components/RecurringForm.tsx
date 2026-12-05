@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { api, type Recurring, type RecurringType, type Frequency } from '../api.ts';
 import { FREQUENCY_LABELS, money, parseAmount, penceToInput, shortDate } from '../format.ts';
-import { AccountSelect, Badge, CategorySelect, Field, Modal, Segmented, useApp, useConfirm } from './ui.tsx';
+import { AccountSelect, Badge, CategorySelect, Field, Modal, MoreOptions, Segmented, StepHeader, StepPane, useApp, useConfirm } from './ui.tsx';
 import { Icon } from './Icon.tsx';
 
 export interface RecurringDraft {
@@ -9,6 +9,9 @@ export interface RecurringDraft {
   name?: string; type?: RecurringType; amount?: number; variable?: boolean; frequency?: Frequency; startDate?: string;
   accountId?: number; categoryId?: number | null; transferAccountId?: number | null; matchPattern?: string | null;
 }
+
+const STEPS = ['What it is', 'When', 'Extras (optional)'];
+const TYPE_TITLE: Record<RecurringType, string> = { bill: 'New bill', subscription: 'New subscription', saving: 'New saving or debt payment', income: 'New income' };
 
 export function RecurringForm({ item, draft, onClose }: { item?: Recurring | null; draft?: RecurringDraft; onClose: () => void }) {
   const { meta, accounts, categories, refresh, toast } = useApp();
@@ -99,49 +102,41 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
 
   const accountLabel = type === 'income' ? 'Paid into' : type === 'saving' ? 'From' : 'Paid from';
 
-  return (
-    <Modal title={item ? item.name : 'New regular payment'} onClose={onClose}
-      footer={tab === 'details' ? <>
-        {item && <button type="button" className="btn btn-ghost-danger" onClick={remove}><Icon name="trash" size={16} /> Delete</button>}
-        <span className="spacer" />
-        <button type="button" className="btn" onClick={onClose}>Cancel</button>
-        <button type="submit" form="rec-form" className="btn btn-primary">Save</button>
-      </> : undefined}>
-      {item && (
-        <div style={{ marginBottom: 16 }}>
-          <Segmented value={tab} onChange={setTab} options={[{ value: 'details', label: 'Details' }, { value: 'history', label: `History (${item.history.length})` }]} />
-        </div>
-      )}
-      {tab === 'history' && item ? <History item={item} /> : (
-        <form id="rec-form" className="form" onSubmit={save}>
+  // Adding something new goes in steps: what it is, when it's paid, then anything extra (optional).
+  const stepped = !item;
+  const [step, setStep] = useState(0);
+  const [dir, setDir] = useState<1 | -1>(1);
+  const go = (to: number) => { setError(null); setDir(to > step ? 1 : -1); setStep(to); };
+
+  const whatFields = <>
           <Segmented<RecurringType> value={type} onChange={changeType} options={[
             { value: 'bill', label: 'Bill' }, { value: 'subscription', label: 'Subscription' },
             { value: 'saving', label: 'Saving or debt' }, { value: 'income', label: 'Income' },
           ]} />
-          {type === 'saving' && <p className="hint-box"><Icon name="info" size={16} />A regular transfer to savings, your ISA, or a card or loan you're paying off. It counts as committed money, never as spending.</p>}
+          {type === 'saving' && <p className="form-note">A regular transfer to savings or towards a card or loan. It counts as committed money, not spending.</p>}
           <div className="grid-2">
             <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} placeholder={type === 'income' ? 'Salary' : type === 'saving' ? 'ISA contribution' : 'Council tax'} /></Field>
             <Field label={variable ? 'Typical amount' : 'Amount'}>
               <div className="amount-field"><span>£</span><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" /></div>
             </Field>
           </div>
-          <label className="check"><input type="checkbox" checked={variable} onChange={(e) => setVariable(e.target.checked)} />
-            <span>The amount varies (energy, water, phone usage). Any amount will match and price changes won't be flagged.</span></label>
+  </>;
+  const whenFields = <>
           <div className="grid-2">
             <Field label="How often">
-              <select value={frequency} onChange={(e) => setFrequency(e.target.value as Frequency | 'once')}>
-                {meta.frequencies.map((f) => <option key={f} value={f}>{FREQUENCY_LABELS[f]}</option>)}
+              <select value={frequency === 'monthly' && lastWorking ? 'last_working' : frequency}
+                onChange={(e) => { const v = e.target.value; setLastWorking(v === 'last_working'); setFrequency(v === 'last_working' ? 'monthly' : v as Frequency | 'once'); }}>
+                {meta.frequencies.map((f) => <React.Fragment key={f}>
+                  <option value={f}>{FREQUENCY_LABELS[f]}</option>
+                  {f === 'monthly' && <option value="last_working">Monthly, last working day</option>}
+                </React.Fragment>)}
                 <option value="once">Once (one-off)</option>
               </select>
             </Field>
-            <Field label={frequency === 'once' ? (type === 'income' ? 'Expected on' : 'Due on') : item || draft ? 'First due date' : 'Next due date'} hint={frequency === 'monthly' && lastWorking ? 'Any date in the first month; it moves to the last working day.' : undefined}>
+            <Field label={frequency === 'once' ? (type === 'income' ? 'Expected on' : 'Due on') : item || draft ? 'First due date' : 'Next due date'} hint={frequency === 'monthly' && lastWorking ? 'Any day that month; it moves to the last working day.' : undefined}>
               <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
             </Field>
           </div>
-          {frequency === 'monthly' && (
-            <label className="check"><input type="checkbox" checked={lastWorking} onChange={(e) => setLastWorking(e.target.checked)} />
-              <span>On the last working day of the month (skips weekends and UK bank holidays)</span></label>
-          )}
           <div className="grid-2">
             <Field label={accountLabel}><AccountSelect value={accountId} onChange={setAccountId} exclude={type === 'saving' ? transferAccountId : null} /></Field>
             {type === 'saving' ? (
@@ -150,35 +145,65 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
               <Field label="Category"><CategorySelect kind={type === 'income' ? 'income' : 'expense'} value={categoryId} onChange={setCategoryId} /></Field>
             )}
           </div>
-          <Field label="Bank description contains" hint={type === 'saving' ? 'Optional: leave blank to match any transfer between these accounts.' : `Used to spot the payment in your transactions. Leave blank to use "${name || 'the name'}".`}>
-            <input value={matchPattern} onChange={(e) => setMatch(e.target.value)} placeholder={type === 'income' ? 'ACME LTD' : 'NETFLIX'} />
-          </Field>
-          {type === 'income' && frequency !== 'once' && (
-            <p className="hint-box"><Icon name="info" size={16} />
-              <span>Bonuses are handled automatically. If a bonus comes in the same payment as your salary, it's matched as that month's pay and shown as extra, and your usual salary stays the same. If it's paid separately, categorise it as <strong>{categories.find((c) => c.role === 'bonus')?.name ?? 'Bonuses'}</strong>. To plan for one, add it as a one-off.</span></p>
-          )}
-          {shareable && frequency !== 'once' && (
-            <SharedWith shares={shares} setShares={setShares} total={parseAmount(amount) ?? 0} />
-          )}
-          {shareable && frequency !== 'once' ? (
-            <>
+  </>;
+  const extraFields = <>
+            <label className="check"><input type="checkbox" checked={variable} onChange={(e) => setVariable(e.target.checked)} />
+              <span>The amount varies<br /><span className="muted small">For energy, water or phone usage. Any amount matches, and price changes aren't flagged.</span></span></label>
+            <Field label="Bank description contains" hint={type === 'saving' ? 'Leave blank to match any transfer between these accounts.' : `How Coil spots the payment. Blank uses "${name || 'the name'}".`}>
+              <input value={matchPattern} onChange={(e) => setMatch(e.target.value)} placeholder={type === 'income' ? 'ACME LTD' : 'NETFLIX'} />
+            </Field>
+            {type === 'income' && frequency !== 'once' && (
+              <p className="form-note">A bonus paid with your salary shows as extra that month. Paid separately, categorise it as {categories.find((c) => c.role === 'bonus')?.name ?? 'Bonuses'}.</p>
+            )}
+            {shareable && frequency !== 'once' && (
+              <SharedWith shares={shares} setShares={setShares} total={parseAmount(amount) ?? 0} />
+            )}
+            {frequency !== 'once' && (
               <div className="grid-2">
-                <Field label="Contract ends (optional)" hint="We'll remind you a month before, while there's time to switch.">
+                {shareable && <Field label="Contract ends" hint="You'll get a reminder a month before.">
                   <input type="date" value={contractEnd} onChange={(e) => setContractEnd(e.target.value)} />
-                </Field>
-                <Field label="Payments stop (optional)" hint="Leave blank if it carries on after the contract.">
-                  <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
-                </Field>
+                </Field>}
+                <Field label={shareable ? 'Payments stop' : 'Ends'}><input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></Field>
               </div>
-              <Field label="Notes"><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Account number, how to cancel" /></Field>
-            </>
-          ) : (
-            <div className="grid-2">
-              {frequency !== 'once' && <Field label="Ends (optional)"><input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></Field>}
-              <Field label="Notes"><input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
-            </div>
-          )}
-          {item && <label className="check"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /><span>Active (untick when cancelled; history is kept)</span></label>}
+            )}
+            <Field label="Notes"><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={shareable ? 'Account number, how to cancel' : undefined} /></Field>
+            {item && <label className="check"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /><span>Active<br /><span className="muted small">Untick when it's cancelled; its history is kept.</span></span></label>}
+  </>;
+
+  function submit(e: React.FormEvent) {
+    if (stepped && step === 0) {
+      e.preventDefault();
+      if (!parseAmount(amount)) return setError(variable ? 'Enter a typical amount' : 'Enter the amount');
+      return go(1);
+    }
+    return save(e);
+  }
+
+  return (
+    <Modal title={item ? item.name : TYPE_TITLE[type]} onClose={onClose}
+      footer={tab === 'details' ? <>
+        {item && <button type="button" className="btn btn-ghost-danger" onClick={remove}><Icon name="trash" size={16} /> Delete</button>}
+        {stepped && step > 0 && <button type="button" className="btn" onClick={() => go(step - 1)}>Back</button>}
+        <span className="spacer" />
+        {(!stepped || step === 0) && <button type="button" className="btn" onClick={onClose}>Cancel</button>}
+        {stepped && step === 1 && <button type="button" className="btn" onClick={() => { if (!accountId) return setError('Choose an account'); go(2); }}>Add extras</button>}
+        <button type="submit" form="rec-form" className="btn btn-primary">{stepped && step === 0 ? 'Next' : 'Save'}</button>
+      </> : undefined}>
+      {item && (
+        <div style={{ marginBottom: 16 }}>
+          <Segmented value={tab} onChange={setTab} options={[{ value: 'details', label: 'Details' }, { value: 'history', label: `History (${item.history.length})` }]} />
+        </div>
+      )}
+      {tab === 'history' && item ? <History item={item} /> : (
+        <form id="rec-form" className="form" onSubmit={submit}>
+          {stepped ? <>
+            <StepHeader step={step} titles={STEPS} />
+            <StepPane key={step} dir={dir}>{[whatFields, whenFields, extraFields][step]}</StepPane>
+          </> : <>
+            {whatFields}
+            {whenFields}
+            <MoreOptions open={!!item && (item.variable || !!item.matchPattern || item.shares.length > 0 || !!item.contractEnd || (!item.oneOff && !!item.endDate) || !!item.notes || !item.active)}>{extraFields}</MoreOptions>
+          </>}
           {error && <p className="form-error">{error}</p>}
         </form>
       )}
