@@ -1,4 +1,5 @@
 import { PaceRings, PaceKey, paceTone, useDrawOnce } from '../components/PaceRings.tsx';
+import { PARTS, ScoreAboutButton, ScoreHistory, ScoreRing, type ScoreData } from '../components/score.tsx';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, qs, type Summary, type Plan, type Occurrence, type MonthSpending, type PayCycle } from '../api.ts';
 import { money, monthLabel, pct, dayMonth, relativeDay, addMonths, shortDate, privateLabel, niceName } from '../format.ts';
@@ -133,6 +134,9 @@ export function Overview({ month }: { month: string }) {
           </Card>
         )}
       </div>
+
+      {/* How last week went, as one number: the money score */}
+      {hasData && isCurrent && <ScoreCard />}
 
       {/* Then what this month still asks of you: budgets and what's due */}
       {budgetsRow}
@@ -437,3 +441,39 @@ function HealthBanner() {
   );
 }
 
+/**
+ * The money score on Overview: last week's ring (a full week, as a night is for sleep), how it moved
+ * from the week before, and the weeks behind it. Opens the weekly summary.
+ */
+function ScoreCard() {
+  const { data } = useData<ScoreData>(() => api.get('/api/score?weeks=12'), []);
+  if (!data || !data.lastFull) return null;
+  const s = data.lastFull;
+  const i = data.history.findIndex((h) => h.from === s.from);
+  const before = i > 0 ? data.history[i - 1] : null;
+  const change = before ? s.score - before.score : null;
+  const now = data.week && data.week.current ? data.week : null;
+  // This week is the report's default, so it opens without a week in the address.
+  const open = (from: string) => navigate(`/reports${qs({ tab: 'week', week: from === now?.from ? undefined : from })}`);
+  return (
+    <Card title="Money score" action={<span className="row gap"><ScoreAboutButton /><button className="link-btn" onClick={() => open(s.from)}>Last week</button></span>}>
+      <div className="ov-score">
+        <button type="button" className="ov-score-ring" onClick={() => open(s.from)} aria-label={`Open last week: ${s.score}, ${s.band}`}>
+          <ScoreRing score={s} size={120} label="Last week's money score" />
+        </button>
+        <div className="ov-score-text">
+          <p className="score-band">{s.band}</p>
+          <p className="score-when">Last week · {shortDate(s.from)} – {shortDate(s.to)}</p>
+          {change != null && <p className="small muted">{change === 0 ? 'Same as the week before' : `${change > 0 ? 'Up' : 'Down'} ${Math.abs(change)} on the week before`}</p>}
+          <ul className="ov-score-parts">
+            {PARTS.map((p) => <li key={p.key}><i style={{ background: p.colour }} aria-hidden="true" />{p.label} <strong>{s.parts[p.key]}</strong><span className="muted">/{p.max}</span></li>)}
+          </ul>
+          {now && <p className="small muted">This week so far: <strong className="ov-score-now">{now.score}</strong> · {now.band}</p>}
+        </div>
+        <div className="ov-score-history">
+          <ScoreHistory history={data.history} selected={s.from} onPick={open} height={150} />
+        </div>
+      </div>
+    </Card>
+  );
+}

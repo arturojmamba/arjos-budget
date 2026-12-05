@@ -51,6 +51,10 @@
   --wants: #8b5cf6;
   /* A purchase you're simulating (Can I afford it?). */
   --purchase: #af52de;
+  /* The money score's three parts (web/components/score.tsx). */
+  --score-spending: var(--spend);
+  --score-steadiness: #5856d6;
+  --score-surprises: #ff2d55;
   /* Net worth series (Reports). */
   --nw-investments: #8b5cf6;
   --nw-cards: #f97316;
@@ -108,6 +112,8 @@
     --saved: #40c8e0;
     --saved-text: #40c8e0;
     --purchase: #bf5af2;
+    --score-steadiness: #5e5ce6;
+    --score-surprises: #ff375f;
     --shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.06), 0 1px 3px rgba(0, 0, 0, 0.4);
     --shadow-lg: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 24px 60px rgba(0, 0, 0, 0.6);
     --accent-text: var(--accent-text-dark, #d9c08e);
@@ -155,6 +161,8 @@
     --saved: #40c8e0;
     --saved-text: #40c8e0;
     --purchase: #bf5af2;
+    --score-steadiness: #5e5ce6;
+    --score-surprises: #ff375f;
     --shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.06), 0 1px 3px rgba(0, 0, 0, 0.4);
     --shadow-lg: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 24px 60px rgba(0, 0, 0, 0.6);
     --accent-text: var(--accent-text-dark, #d9c08e);
@@ -2153,4 +2161,52 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 @media (hover: hover) and (pointer: fine) {
   .debt-history:not(.cleared) span:hover { background: var(--bad); }
   .debt-history.cleared span:hover { background: var(--spend); }
+}
+
+/* ---------- Money score (1.22) ---------- */
+.score-ring { display: block; flex-shrink: 0; }
+.score-number { fill: var(--text); font-family: var(--figure-font); font-weight: 700; letter-spacing: var(--track-display); font-variant-numeric: tabular-nums; }
+.score-arc { transition: stroke-dasharray 650ms var(--ease-out); }
+@starting-style { .score-arc { stroke-dasharray: 0.001 10000; } }
+.score-band { font-family: var(--figure-font); font-size: 24px; font-weight: 700; letter-spacing: var(--track-title); margin: 0; display: flex; align-items: center; gap: 4px; }
+.score-when { margin: 0; color: var(--text-3); font-size: 13px; }
+.score-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; align-items: center; }
+.score-side { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.score-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.score-parts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.score-parts li { display: flex; gap: 12px; align-items: flex-start; }
+.score-parts li > i { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; margin-top: 5px; }
+.score-parts .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.score-part-head { display: flex; justify-content: space-between; gap: 12px; }
+.score-part-pts { color: var(--text-3); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.score-part-pts strong { color: var(--text); }
+.score-history .score-line { fill: none; stroke: var(--score-spending); stroke-width: 1.5; stroke-linejoin: round; }
+.score-history .score-point { fill: var(--surface); stroke: var(--score-spending); stroke-width: 1.75; transition: r 120ms var(--ease-out); }
+.score-history .score-point.on { fill: var(--score-spending); }
+.score-history .score-point.current { stroke-dasharray: 2 2; }
+.score-month { stroke: var(--border-strong); stroke-width: 1; stroke-dasharray: 2 3; }
+.score-about .score-bands { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.score-about .score-bands li { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--surface-2); font-size: 13px; }
+.score-about p { margin: 0; }
+/* The score isn't an amount: it stays readable with balances hidden. */
+:root.private .score-history .viz-axis, :root.private .score-history .viz-tip .v { filter: none; }
+@media (max-width: 900px) { .score-card { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .score-arc { transition: none; } }
+.score-history-head { margin: 20px 0 8px; }
+
+/* The money score on Overview: ring, what it means, the weeks behind it. */
+.ov-score { display: grid; grid-template-columns: auto minmax(180px, 240px) minmax(0, 1fr); gap: 24px; align-items: center; }
+.ov-score-ring { background: none; border: 0; padding: 0; cursor: pointer; border-radius: 50%; display: block; }
+.ov-score-ring:active { transform: scale(0.97); transition: transform 100ms ease-out; }
+.ov-score-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ov-score-text p { margin: 0; }
+.ov-score-parts { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.ov-score-parts li { display: flex; align-items: center; gap: 6px; }
+.ov-score-parts i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.ov-score-parts strong { margin-left: auto; font-variant-numeric: tabular-nums; }
+.ov-score-now { font-variant-numeric: tabular-nums; }
+.ov-score-history { min-width: 0; }
+@media (max-width: 1000px) {
+  .ov-score { grid-template-columns: auto minmax(0, 1fr); }
+  .ov-score-history { grid-column: 1 / -1; }
 }

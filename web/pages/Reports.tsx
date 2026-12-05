@@ -8,6 +8,7 @@ import { Icon, CatGlyph } from '../components/Icon.tsx';
 import { SERIES } from '../series.ts';
 import { navigate, setParams } from '../router.ts';
 import { type Range, iso, lastMonths, shortMonth, rangeText } from '../reportDates.ts';
+import { ScoreAboutButton, ScoreHistory, ScoreParts, ScoreRing, type ScoreData } from '../components/score.tsx';
 import { CompareTab, CutBack, Habits, PaydayToPayday, FlowDetail, DateRange, type Look, type PaydayData, type FlowRow } from './ReportsMore.tsx';
 
 type Tab = 'spending' | 'week' | 'compare' | 'flow' | 'networth' | 'year';
@@ -320,6 +321,7 @@ function Week({ week }: { week: string | null }) {
         </Empty></Card>
       ) : <>
         <p className="report-lede"><WeekSentence data={data} /></p>
+        <WeekScoreCard week={data.from} current={data.current} />
         {data.insights.length > 0 && (
           <Card title="What stood out" pad={false}>
             <ul className="insight-list">
@@ -353,6 +355,35 @@ function Week({ week }: { week: string | null }) {
 }
 
 /** Day-to-day spending against last week and a usual week, then the fixed costs, each figure once. */
+/** The week's money score: the ring and what made it, then the weeks before as points on a line. */
+function WeekScoreCard({ week, current }: { week: string; current: boolean }) {
+  const { meta } = useApp();
+  const { data } = useData<ScoreData>(() => api.get(`/api/score${qs({ week, weeks: 26 })}`), [week]);
+  if (!data) return null;
+  const s = data.week;
+  const pick = (from: string) => setParams('/reports', { tab: 'week', week: from >= mondayOf(meta.today) ? undefined : from });
+  return (
+    <Card title="Money score" action={<ScoreAboutButton />}>
+      {s ? (
+        <div className="score-card">
+          <div className="score-side">
+            <ScoreRing score={s} />
+            <p className="score-band">{s.band}</p>
+            <p className="score-when">{current ? `This week so far · ${s.days} of 7 days` : `${shortDate(s.from)} – ${shortDate(s.to)}`}</p>
+          </div>
+          <div className="score-body">
+            <ScoreParts score={s} />
+          </div>
+        </div>
+      ) : <p className="muted">Your money score starts once there are two full weeks of spending before this one. It compares each week with your own usual week.</p>}
+      {data.history.length > 1 && <>
+        <p className="field-label score-history-head">Last {data.history.length} weeks</p>
+        <ScoreHistory history={data.history} selected={week} onPick={pick} />
+      </>}
+    </Card>
+  );
+}
+
 function WeekSentence({ data }: { data: WeekData }) {
   const partWeek = data.current && data.days.some((d) => d.future);
   const when = data.current ? (partWeek ? 'So far this week' : 'This week') : data.isLastWeek ? 'Last week' : `In the week of ${shortDate(data.from)}`;

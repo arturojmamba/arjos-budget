@@ -1,3 +1,4 @@
+import { weekScores } from './score.ts';
 import { refuse } from './guard.ts';
 import { savingsInterest, setTaxBand } from './savingsinterest.ts';
 import { balanceCheckins, confirmBalance, snoozeCheckin } from './checkins.ts';
@@ -547,6 +548,7 @@ route('GET', '/api/reports/habits', ({ db, query }) => habits(db, rng(query)));
 route('GET', '/api/reports/budgets', ({ db }) => budgetRecord(db));
 route('GET', '/api/reports/cashflow', ({ db, query }) => cashFlow(db, Number(query.get('months') ?? 12)));
 route('GET', '/api/reports/week', ({ db, query }) => weekly(db, query.get('week')));
+route('GET', '/api/score', ({ db, query }) => weekScores(db, { week: query.get('week'), weeks: query.get('weeks') ? Number(query.get('weeks')) : undefined }));
 route('GET', '/api/reports/compare2', ({ db, query }) => compareDrivers(db, rng(query, 'aFrom', 'aTo'), rng(query, 'bFrom', 'bTo')));
 route('GET', '/api/reports/compare', ({ db, query }) => compare(db, rng(query, 'aFrom', 'aTo'), rng(query, 'bFrom', 'bTo')));
 route('GET', '/api/reports/networth', ({ db, query }) => netWorthHistory(db, Number(query.get('months') ?? 24)));
