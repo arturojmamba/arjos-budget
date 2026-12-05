@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.37",
+    "date": "2026-12-05",
+    "changes": [
+      "On your phone, dialogs fill the screen and the page behind stays still while one is open",
+      "Phone fixes: Coming up no longer overlaps amounts and names, date fields fit their card, ISA deposits read properly, and the notifications bell matches the buttons beside it"
+    ]
+  },
+  {
     "version": "1.21.36",
     "date": "2026-12-05",
     "changes": [
