@@ -24,10 +24,11 @@ export function testDb() {
 }
 
 /**
- * For tests that rewind a database to before version 29: undo v30 (money_back replaced owed_payments and
- * refund_links) and v29 (refund_links), leaving owed_payments as version 21 made it.
+ * For tests that rewind a database to before version 29: undo v31 (category_skipped), v30 (money_back
+ * replaced owed_payments and refund_links) and v29 (refund_links), leaving owed_payments as version 21 made it.
  */
-export const UNDO_MONEY_BACK = `DROP TABLE money_back;
+export const UNDO_MONEY_BACK = `ALTER TABLE transactions DROP COLUMN category_skipped;
+  DROP TABLE money_back;
   CREATE TABLE owed_payments (
     id INTEGER PRIMARY KEY,
     owed_id INTEGER NOT NULL REFERENCES owed(id) ON DELETE CASCADE,

@@ -500,3 +500,11 @@ export function refile(db: DB, id: number, to: { kind: Kind; categoryId: number 
     db.prepare('UPDATE postings SET category_id = ? WHERE transaction_id = ?').run(to.categoryId, id);
   });
 }
+
+/** Leave transactions without a category for now (skip), or count them as needing one again. All or none. */
+export function skipCategory(db: DB, ids: number[], skip: boolean) {
+  tx(db, () => {
+    const st = db.prepare('UPDATE transactions SET category_skipped = ? WHERE id = ?');
+    for (const id of ids) st.run(skip ? 1 : 0, id);
+  });
+}

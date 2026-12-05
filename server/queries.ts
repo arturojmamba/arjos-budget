@@ -7,6 +7,13 @@ import { addMonths, monthOf, todayIso, daysInMonth } from './dates.ts';
 import { parseMoney } from './money.ts';
 import { merchantKey } from './merchant.ts';
 import { paidAPayment } from './recurring.ts';
+
+/**
+ * A transaction that still needs a category: not a transfer, a part without one, and not skipped for
+ * now. The Overview banner, the health check and Payday's loose ends all count with this.
+ */
+export const NEEDS_CATEGORY = `t.kind != 'transfer' AND t.category_skipped = 0
+  AND EXISTS (SELECT 1 FROM postings np WHERE np.transaction_id = t.id AND np.category_id IS NULL)`;
 import { figures, SAVED_SQL, dailySpending, spendingByCategory as byTopSpending, incomeByCategory as byTopIncome } from './monthfigures.ts';
 
 export interface AccountView {
@@ -175,6 +182,8 @@ export interface TransactionView {
   importBatchId: number | null;
   /** A debt repayment made outside your accounts (cash, in kind): it has only the debt's side. */
   paidOutside: 'cash' | 'in_kind' | 'other' | null;
+  /** No category yet, and you chose to leave it for now: it doesn't count as needing one. */
+  categorySkipped: boolean;
   /** People who owe you part of this payment. */
   owed: OwedView[];
   /** Money in filed against an earlier payment: someone's share paid back (owedId, name) or a refund for a purchase. */
@@ -235,6 +244,7 @@ export function listTransactions(db: DB, f: TransactionFilters): {
     where.push(ids.length ? `t.id IN (${ids.join(',')})` : '0');
   }
   if (f.uncategorised) {
+    // Every transaction without a category, the ones skipped for now included (they're labelled as such).
     where.push("t.kind != 'transfer' AND EXISTS (SELECT 1 FROM postings p WHERE p.transaction_id = t.id AND p.category_id IS NULL)");
   }
   if (f.search && f.search.trim()) {
@@ -331,6 +341,7 @@ function hydrate(db: DB, txns: any[]): TransactionView[] {
     notes: t.notes,
     importBatchId: t.import_batch_id,
     paidOutside: t.paid_outside ?? null,
+    categorySkipped: !!t.category_skipped,
     postings: (byTxn.get(t.id) ?? []).map((p) => ({
       id: p.id,
       accountId: p.account_id,
@@ -436,8 +447,7 @@ export function monthSummary(db: DB, month: string) {
   const uncategorised = (
     db
       .prepare(
-        `SELECT COUNT(DISTINCT t.id) AS n FROM transactions t JOIN postings p ON p.transaction_id = t.id
-         WHERE t.kind != 'transfer' AND p.category_id IS NULL AND t.period = ?`,
+        `SELECT COUNT(*) AS n FROM transactions t WHERE ${NEEDS_CATEGORY} AND t.period = ?`,
       )
       .get(month) as { n: number }
   ).n;

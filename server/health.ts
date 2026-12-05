@@ -3,6 +3,7 @@
  * Each check returns a plain-English problem and where to fix it.
  */
 import { type DB } from './db.ts';
+import { NEEDS_CATEGORY } from './queries.ts';
 import { addDays, todayIso } from './dates.ts';
 import { stillToPay } from './recurring.ts';
 import { uncountedRepayments, allLateArrivals } from './debts.ts';
@@ -44,8 +45,7 @@ export function healthChecks(db: DB, today = todayIso()): HealthIssue[] {
     link: '/accounts', linkLabel: 'Check' });
 
   const uncat = (db.prepare(
-    `SELECT COUNT(DISTINCT t.id) AS n FROM transactions t JOIN postings p ON p.transaction_id = t.id
-     WHERE t.kind != 'transfer' AND p.category_id IS NULL AND t.date >= ?`,
+    `SELECT COUNT(*) AS n FROM transactions t WHERE ${NEEDS_CATEGORY} AND t.date >= ?`,
   ).get(addDays(today, -90)) as { n: number }).n;
   if (uncat > 0) out.push({ id: 'uncategorised', level: 'warn', title: `${uncat} transaction${uncat === 1 ? '' : 's'} without a category`, detail: 'From the last 90 days. They show as "Uncategorised" in reports and budgets.', link: '/transactions?uncategorised=1&month=all', linkLabel: 'Categorise' });
 

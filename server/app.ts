@@ -8,7 +8,7 @@ import type { DB } from './db.ts';
 import { getSetting, setSetting, backup } from './db.ts';
 import { ValidationError } from './money.ts';
 import { Lock, LOCK_COOKIE, IDLE_CHOICES, readCookie, sessionCookie, clearCookie } from './lock.ts';
-import { createTransaction, updateTransaction, deleteTransaction, simpleToPostings, mergeIntoTransfer, ACCOUNT_TYPES } from './ledger.ts';
+import { createTransaction, updateTransaction, deleteTransaction, simpleToPostings, mergeIntoTransfer, skipCategory, ACCOUNT_TYPES } from './ledger.ts';
 import { listAccounts, listCategories, listTransactions, getTransaction, monthSummary, monthSpending, monthsWithData } from './queries.ts';
 import {
   createAccount, updateAccount, deleteAccount, createCategory, updateCategory, deleteCategory, reorderCategories, bulkCategorise,
@@ -279,6 +279,11 @@ route('POST', '/api/owed/:id/forgive', ({ db, params, body }) => { forgiveOwed(d
 route('POST', '/api/transactions/bulk-categorise', ({ db, body }) => {
   if (!Array.isArray(body.ids)) throw new ValidationError('ids required');
   bulkCategorise(db, body.ids.map(Number), body.categoryId ?? null);
+  return { ok: true };
+});
+route('POST', '/api/transactions/skip-category', ({ db, body }) => {
+  if (!Array.isArray(body.ids)) throw new ValidationError('ids required');
+  skipCategory(db, body.ids.map(Number), body.skip !== false);
   return { ok: true };
 });
 route('POST', '/api/transactions/bulk-delete', ({ db, body }) => {

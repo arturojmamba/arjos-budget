@@ -116,6 +116,13 @@ export function Transactions({ params }: { params: URLSearchParams }) {
     toast(`Updated ${selected.size} transactions`);
     refresh();
   }
+  // Selected transactions without a category that aren't skipped yet.
+  const skippable = items.filter((t) => selected.has(t.id) && t.kind !== 'transfer' && !t.categorySkipped && t.postings.some((p) => p.categoryId == null));
+  async function bulkSkip() {
+    await api.post('/api/transactions/skip-category', { ids: skippable.map((t) => t.id), skip: true });
+    toast(`Skipped ${skippable.length} for now. They're still in Needs category.`);
+    refresh();
+  }
   async function bulkDelete() {
     if (!(await confirm(`Delete ${selected.size} transactions? Balances will be recalculated.`))) return;
     await api.post('/api/transactions/bulk-delete', { ids: [...selected] });
@@ -200,6 +207,7 @@ export function Transactions({ params }: { params: URLSearchParams }) {
           <span><strong>{selected.size}</strong> selected</span>
           <CategorySelect value={bulkCat} onChange={setBulkCat} />
           <button className="btn" onClick={bulkCategorise}>Set category</button>
+          {skippable.length > 0 && <button className="btn" onClick={bulkSkip} title="Leave these without a category for now: they stop counting as needing one">Skip for now</button>}
           <button className="btn btn-ghost-danger" onClick={bulkDelete}><Icon name="trash" size={16} /> Delete</button>
           <span className="spacer" />
           <button className="link-btn" onClick={() => setSelected(new Set())}>Clear</button>
@@ -347,17 +355,18 @@ export function TxnRow({ t, accountId, onClick, selectable, selected, onSelect, 
     const parent = cat?.parentId ? categories.find((c) => c.id === cat.parentId) : null;
     const split = t.postings.length > 1;
     const partName = (id: number | null) => categories.find((c) => c.id === id)?.name ?? 'Uncategorised';
+    const needsBadge = t.categorySkipped ? <Badge>Skipped for now</Badge> : <Badge tone="warn">Needs category</Badge>;
     subtitle = split ? (
       <>
         <span title={t.postings.map((p) => `${partName(p.categoryId)} ${money(Math.abs(p.amount))}`).join('\n')}>
           Split: {t.postings.slice(0, 3).map((p) => `${partName(p.categoryId)} ${money(Math.abs(p.amount))}`).join(', ')}{t.postings.length > 3 ? ` and ${t.postings.length - 3} more` : ''}
         </span>
-        {t.postings.some((p) => p.categoryId == null) && <Badge tone="warn">Needs category</Badge>}
+        {t.postings.some((p) => p.categoryId == null) && needsBadge}
         <span className="sep">·</span>{p0.accountName}
       </>
     ) : (
       <>
-        {cat ? (parent ? `${parent.name} › ${cat.name}` : cat.name) : <Badge tone="warn">Needs category</Badge>}
+        {cat ? (parent ? `${parent.name} › ${cat.name}` : cat.name) : needsBadge}
         <span className="sep">·</span>{p0.accountName}
       </>
     );

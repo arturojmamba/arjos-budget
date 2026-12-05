@@ -11,6 +11,7 @@
  * Pay on the last working day funds the next month (the "period"), as everywhere else in the app.
  */
 import { type DB, tx } from './db.ts';
+import { NEEDS_CATEGORY } from './queries.ts';
 import { ValidationError, assertPence, perMonth } from './money.ts';
 import { addDays, addMonths, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
 import { yourPay, paydayIn, paydayOnOrBefore, payCycle, cycleFrom, fundedMonth } from './paycycle.ts';
@@ -85,8 +86,7 @@ export function payday(db: DB, cycleIn?: string | null, today = todayIso()) {
   }));
   const looseEnds: { title: string; detail: string; link: string; linkLabel: string }[] = [];
   const uncategorised = (db.prepare(
-    `SELECT COUNT(*) AS n FROM postings p JOIN transactions t ON t.id = p.transaction_id
-     WHERE t.kind IN ('expense','income') AND p.category_id IS NULL AND t.date >= ?`,
+    `SELECT COUNT(*) AS n FROM transactions t WHERE ${NEEDS_CATEGORY} AND t.date >= ?`,
   ).get(addDays(cycle, -62)) as { n: number }).n;
   if (uncategorised) looseEnds.push({ title: `${uncategorised} transaction${uncategorised === 1 ? '' : 's'} without a category`, detail: 'From the last two months.', link: '/transactions?uncategorised=1&month=all', linkLabel: 'Sort them' });
   for (const h of healthChecks(db, today)) looseEnds.push({ title: h.title, detail: h.detail, link: h.link, linkLabel: h.linkLabel });

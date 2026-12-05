@@ -661,6 +661,10 @@ export const MIGRATIONS: string[] = [
   DROP TABLE owed_payments;
   DROP TABLE refund_links;
   `,
+  // v31: a transaction without a category you've chosen to leave for now: it stops counting as needing one.
+  `
+  ALTER TABLE transactions ADD COLUMN category_skipped INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export function openDb(file: string): DB {

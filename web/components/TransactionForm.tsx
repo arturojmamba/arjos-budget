@@ -70,6 +70,15 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
   const isTransfer = mode === 'transfer' || mode === 'repayment';
   // Money back: its kind, category and month follow the payment it's for.
   const locked = !!transaction?.moneyBack;
+  // Leaving it without a category for now saves straight away, like the pay-back links.
+  const [skipped, setSkipped] = useState(!!transaction?.categorySkipped);
+  async function toggleSkip() {
+    if (!transaction) return;
+    await api.post('/api/transactions/skip-category', { ids: [transaction.id], skip: !skipped });
+    setSkipped(!skipped);
+    toast(skipped ? 'Counts as needing a category again' : 'Skipped for now');
+    refresh();
+  }
 
   useEffect(() => {
     if (transaction || picked || isTransfer || parts) return;
@@ -235,6 +244,12 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
                 Split across categories
               </button>
               {canOwe && !people && <button type="button" className="link-btn split-link" onClick={() => setPeople([{ name: '', amount: '', paid: 0 }])}>Split with people</button>}
+              {transaction && categoryId == null && (
+                <button type="button" className="link-btn split-link" onClick={toggleSkip}
+                  title={skipped ? 'Count it as needing a category again' : 'Leave it without a category for now: it stops counting as needing one'}>
+                  {skipped ? 'Skipped for now · Undo' : 'Skip for now'}
+                </button>
+              )}
             </span>
           </div>
         )}

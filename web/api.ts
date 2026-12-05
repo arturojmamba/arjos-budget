@@ -20,6 +20,8 @@ export interface Transaction {
   notes: string | null; importBatchId: number | null; postings: Posting[];
   /** A debt repayment made outside your accounts (cash, or paying for something instead). */
   paidOutside?: 'cash' | 'in_kind' | 'other' | null;
+  /** No category yet, left for now on purpose: it doesn't count as needing one. */
+  categorySkipped?: boolean;
   /** People who owe you part of this payment. */
   owed?: Owed[];
   /** Money in filed against an earlier payment, in its category and month: someone's share paid back (owedId, name) or a refund for a purchase. */
