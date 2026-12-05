@@ -3,6 +3,22 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.27",
+    "date": "2026-12-05",
+    "changes": [
+      "Import: flipping signs keeps the categories and choices you'd already made on each row",
+      "Transactions: \"Skip for now\" leaves a transaction without a category without it being flagged. Skipped ones stop counting on the Overview, in the health check and in Payday's loose ends, still show under Needs category, labelled, and Undo brings them back",
+      "Reports: a Compare tab puts two periods side by side, ready-made or your own dates, with what made the difference by category and place",
+      "Reports: Spending has Habits and Where to cut back again, and a Custom period with dates of your own",
+      "Reports: Money in and out shows your savings rate, spending from payday to payday, fixed against flexible spending, and the savings rate month by month. A big refund no longer pulls the payday curve below zero",
+      "Overview: this month comes first, with each figure shown once and your biggest spends",
+      "Bills and income: one table for every regular item, with ended ones folded away and Mark paid or Mark received on each row",
+      "Budgets: simpler cards, each figure once, and a budget spent exactly is all used (green), not over",
+      "Debts: a card you clear each month reads as spending, not debt",
+      "Transactions: on narrower windows the summary sits above the list"
+    ]
+  },
+  {
     "version": "1.21.26",
     "date": "2026-12-04",
     "changes": [
