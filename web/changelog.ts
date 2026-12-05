@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.34",
+    "date": "2026-12-05",
+    "changes": [
+      "Notifications on Overview: a bell in the top bar, red when something's unread, opens your bills, payday, weekly summary, budget and import notices, newest first, a page at a time. They stay until you delete them",
+      "One refund for several purchases: pick more than one purchase for money in (an employer paying back two expenses at once). It's split so each purchase gets its part back in its own month, and unlinking joins it back into one payment"
+    ]
+  },
+  {
     "version": "1.21.33",
     "date": "2026-12-05",
     "changes": [
