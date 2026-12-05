@@ -108,6 +108,28 @@ export function moneyBackFor(db: DB, transactionIds: number[]): Map<number, Mone
   return out;
 }
 
+export interface RefundOf { id: number; description: string; date: string; amount: number }
+
+/**
+ * The other way round: for each of these purchases, the refunds linked to it, oldest first. Pay-backs
+ * aren't here: a payment shows those as what each person owes and has paid (owed.ts).
+ */
+export function refundsOf(db: DB, transactionIds: number[]): Map<number, RefundOf[]> {
+  const out = new Map<number, RefundOf[]>();
+  if (!transactionIds.length) return out;
+  const rows = db.prepare(
+    `SELECT mb.for_transaction_id AS for_id, t.id, t.description, t.date, mb.amount FROM money_back mb
+     JOIN transactions t ON t.id = mb.transaction_id
+     WHERE mb.owed_id IS NULL AND mb.for_transaction_id IN (${transactionIds.map(() => '?').join(',')})
+     ORDER BY t.date, t.id`,
+  ).all(...transactionIds) as { for_id: number; id: number; description: string; date: string; amount: number }[];
+  for (const r of rows) {
+    if (!out.has(r.for_id)) out.set(r.for_id, []);
+    out.get(r.for_id)!.push({ id: r.id, description: r.description, date: r.date, amount: r.amount });
+  }
+  return out;
+}
+
 /** How a linked money in is described, and how to undo it, in the words the app uses. */
 function linkOf(db: DB, id: number) {
   const f = moneyBackFor(db, [id]).get(id);

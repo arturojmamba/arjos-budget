@@ -1,6 +1,6 @@
 import type { DB } from './db.ts';
 import { owedFor, type OwedView } from './owed.ts';
-import { moneyBackFor, type MoneyBackFor } from './moneyback.ts';
+import { moneyBackFor, refundsOf, type MoneyBackFor, type RefundOf } from './moneyback.ts';
 import { contributions, type ContributionSource } from './contributions.ts';
 import { isLiability, LIABILITY_TYPES } from './ledger.ts';
 import { addMonths, monthOf, todayIso, daysInMonth } from './dates.ts';
@@ -188,6 +188,8 @@ export interface TransactionView {
   owed: OwedView[];
   /** Money in filed against an earlier payment: someone's share paid back (owedId, name) or a refund for a purchase. */
   moneyBack: MoneyBackFor | null;
+  /** Refunds linked to this purchase (the other side of moneyBack). */
+  refunds: RefundOf[];
   postings: {
     id: number;
     accountId: number;
@@ -329,12 +331,14 @@ function hydrate(db: DB, txns: any[]): TransactionView[] {
   }
   const owed = owedFor(db, ids);
   const back = moneyBackFor(db, ids);
+  const refunds = refundsOf(db, ids);
   return txns.map((t) => ({
     id: t.id,
     date: t.date,
     period: t.period,
     owed: owed.get(t.id) ?? [],
     moneyBack: back.get(t.id) ?? null,
+    refunds: refunds.get(t.id) ?? [],
     description: t.description,
     merchant: t.merchant,
     kind: t.kind,

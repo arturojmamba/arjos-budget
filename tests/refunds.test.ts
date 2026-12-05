@@ -32,6 +32,22 @@ test('an insurance payout two months later counts against the car, in July', () 
   assert.deepEqual(getTransaction(db, payout)!.moneyBack, { forTransactionId: car, forDescription: 'UB CARS LTD', forDate: '2026-07-08', owedId: null, name: null });
 });
 
+test('the purchase shows the refunds linked to it, and loses them when unlinked', () => {
+  const { db, northbank, car, payout } = setup();
+  assert.deepEqual(getTransaction(db, car)!.refunds, []);
+  linkRefund(db, payout, car);
+  // A second, smaller refund for the same car.
+  const more = createTransaction(db, simpleToPostings({ kind: 'income', date: '2026-09-20', description: 'EUI EXCESS', accountId: northbank, categoryId: null, amount: 25000 }));
+  linkRefund(db, more, car);
+  assert.deepEqual(getTransaction(db, car)!.refunds, [
+    { id: payout, description: 'EUI LIMITED', date: '2026-09-03', amount: 887100 },
+    { id: more, description: 'EUI EXCESS', date: '2026-09-20', amount: 25000 },
+  ]);
+  assert.deepEqual(getTransaction(db, payout)!.refunds, [], 'the refund itself has none');
+  unlinkRefund(db, payout);
+  assert.deepEqual(getTransaction(db, car)!.refunds.map((r) => r.id), [more]);
+});
+
 test('unlinking puts it back exactly as it was', () => {
   const { db, car, payout, filed } = setup();
   const was = { ...filed(payout) };

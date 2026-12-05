@@ -26,6 +26,8 @@ export interface Transaction {
   owed?: Owed[];
   /** Money in filed against an earlier payment, in its category and month: someone's share paid back (owedId, name) or a refund for a purchase. */
   moneyBack?: MoneyBack | null;
+  /** Refunds linked to this purchase. */
+  refunds?: RefundOf[];
 }
 export interface Owed {
   id: number; transactionId: number; name: string; amount: number; paid: number; remaining: number; forgiven: boolean;
@@ -35,6 +37,7 @@ export interface Owed {
   payments: { id: number; transactionId: number; date: string; amount: number }[];
 }
 /** Someone who still owes you, from GET /api/owed. */
+export interface RefundOf { id: number; description: string; date: string; amount: number }
 export interface MoneyBack { forTransactionId: number; forDescription: string; forDate: string; owedId: number | null; name: string | null }
 export interface OwedItem {
   id: number; name: string; amount: number; paid: number; remaining: number; transactionId: number; date: string; description: string; categoryName: string | null;

@@ -4,7 +4,7 @@ import { money, parseAmount, penceToInput, monthLabel, addMonths, looksLikeTrans
 import { AccountSelect, CategorySelect, Field, Modal, MoreOptions, Segmented, useApp, useConfirm } from './ui.tsx';
 import { Icon } from './Icon.tsx';
 import { OutsideRepaymentForm } from './OutsideRepayment.tsx';
-import { MoneyBackLinked, MoneyBackPicker, type MoneyBackChoice } from './MoneyBack.tsx';
+import { MoneyBackLinked, MoneyBackPicker, RefundsLinked, type MoneyBackChoice } from './MoneyBack.tsx';
 
 type Mode = 'expense' | 'income' | 'transfer' | 'repayment';
 
@@ -27,13 +27,17 @@ function fromTransaction(t: Transaction | null, accounts: { id: number; isLiabil
 export function TransactionForm(props: {
   transaction?: Transaction | null; onClose: () => void; defaults?: { accountId?: number | null };
 }) {
+  const { toast } = useApp();
+  // A refund and its purchase link to each other: following a link opens the other in this dialog.
+  const [shown, setShown] = useState<Transaction | null>(props.transaction ?? null);
+  const open = (id: number) => api.get<Transaction>(`/api/transactions/${id}`).then(setShown, (err: Error) => toast(err.message));
   // A repayment made outside your accounts has only the debt's side: it has its own small form.
-  if (props.transaction?.paidOutside) return <OutsideRepaymentForm transaction={props.transaction} onClose={props.onClose} />;
-  return <TransactionFormInner {...props} />;
+  if (shown?.paidOutside) return <OutsideRepaymentForm transaction={shown} onClose={props.onClose} />;
+  return <TransactionFormInner key={shown?.id ?? 'new'} {...props} transaction={shown} onOpen={open} />;
 }
 
-function TransactionFormInner({ transaction, onClose, defaults }: {
-  transaction?: Transaction | null; onClose: () => void; defaults?: { accountId?: number | null };
+function TransactionFormInner({ transaction, onClose, defaults, onOpen }: {
+  transaction?: Transaction | null; onClose: () => void; defaults?: { accountId?: number | null }; onOpen: (id: number) => void;
 }) {
   const { accounts, categories, meta, refresh, toast } = useApp();
   const [confirm, confirmNode] = useConfirm();
@@ -259,7 +263,8 @@ function TransactionFormInner({ transaction, onClose, defaults }: {
         {canOwe && people && (
           <PeopleParts people={people} setPeople={setPeople} total={pence} onRemove={() => { setPeople(null); setError(null); }} />
         )}
-        {transaction?.moneyBack && <MoneyBackLinked back={transaction.moneyBack} onUnlink={unlink} />}
+        {transaction?.moneyBack && <MoneyBackLinked back={transaction.moneyBack} onUnlink={unlink} onOpen={onOpen} />}
+        {!!transaction?.refunds?.length && <RefundsLinked refunds={transaction.refunds} onOpen={onOpen} />}
         {incoming && <MoneyBackPicker date={date} amount={pence} excludeId={transaction?.id} onChange={setBack} />}
         {mode === 'expense' && !parts && categoryId != null && looksLikeTransfer(categories.find((c) => c.id === categoryId)?.name ?? '') && (
           <p className="hint-box hint-warn"><Icon name="alert" size={16} />

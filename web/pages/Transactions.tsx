@@ -320,8 +320,18 @@ function owedLine(t: Transaction): React.ReactNode {
   if (b) return b.name != null
     ? <span title={`For ${b.forDescription}, ${shortDate(b.forDate)}`}>Paid back by {b.name}</span>
     : <span title={`Counts in the purchase's category and month (${shortDate(b.forDate)})`}>Refund for {b.forDescription}</span>;
+  const refunded = (t.refunds ?? []).reduce((s, r) => s + r.amount, 0);
+  const refundLine = refunded > 0 && (
+    <span title={(t.refunds ?? []).map((r) => `${r.description}, ${shortDate(r.date)}: ${money(r.amount)}`).join(' · ')}>Refunded {money(refunded)}</span>
+  );
   const owed = (t.owed ?? []).filter((o) => o.paid > 0 || !o.forgiven);
-  if (!owed.length) return null;
+  if (!owed.length) return refundLine || null;
+  if (refundLine) return <>{refundLine} · {owedLineFor(owed)}</>;
+  return owedLineFor(owed);
+}
+
+/** Who owes you part of a payment, in one line. */
+function owedLineFor(owed: NonNullable<Transaction['owed']>): React.ReactNode {
   const say = (o: NonNullable<Transaction['owed']>[number]) =>
     o.remaining === 0 ? `${o.name} paid back ${money(o.paid)}`
       : o.paid > 0 ? `${o.name} paid back ${money(o.paid)}, owes ${money(o.remaining)}`

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api, qs, type MoneyBack, type OwedItem, type RefundCandidate } from '../api.ts';
+import { api, qs, type MoneyBack, type OwedItem, type RefundCandidate, type RefundOf } from '../api.ts';
 import { money, monthLabel, shortDate } from '../format.ts';
 import { Field } from './ui.tsx';
 import { Icon } from './Icon.tsx';
@@ -11,14 +11,30 @@ import { Icon } from './Icon.tsx';
  */
 export type MoneyBackChoice = { owedId: number } | { purchaseId: number };
 
-/** What money in that's already money back is for, and how to undo it. */
-export function MoneyBackLinked({ back, onUnlink }: { back: MoneyBack; onUnlink: () => void }) {
+/** What money in that's already money back is for, and how to undo it. The payment it's for opens from here. */
+export function MoneyBackLinked({ back, onUnlink, onOpen }: { back: MoneyBack; onUnlink: () => void; onOpen: (id: number) => void }) {
   const when = shortDate(back.forDate);
+  const forLink = <button type="button" className="link-btn" onClick={() => onOpen(back.forTransactionId)}>{back.forDescription}</button>;
   return (
     <p className="hint-box"><Icon name="info" size={16} />
       {back.name != null
-        ? <span>{back.name} paying you back for {back.forDescription} ({when}). It takes their share off that payment's category, in that payment's month. <button type="button" className="link-btn" onClick={onUnlink}>Not a pay-back</button></span>
-        : <span>A refund for {back.forDescription} ({when}). It counts as money back on that purchase's category, in that purchase's month. <button type="button" className="link-btn" onClick={onUnlink}>Not a refund for a purchase</button></span>}
+        ? <span>{back.name} paying you back for {forLink} ({when}). It takes their share off that payment's category, in that payment's month. <button type="button" className="link-btn" onClick={onUnlink}>Not a pay-back</button></span>
+        : <span>A refund for {forLink} ({when}). It counts as money back on that purchase's category, in that purchase's month. <button type="button" className="link-btn" onClick={onUnlink}>Not a refund for a purchase</button></span>}
+    </p>
+  );
+}
+
+/** The other side: a purchase that refunds are linked to. Each refund opens from here, and is unlinked there. */
+export function RefundsLinked({ refunds, onOpen }: { refunds: RefundOf[]; onOpen: (id: number) => void }) {
+  const total = refunds.reduce((s, r) => s + r.amount, 0);
+  const link = (r: RefundOf) => <button type="button" className="link-btn" onClick={() => onOpen(r.id)}>{r.description}</button>;
+  return (
+    <p className="hint-box"><Icon name="info" size={16} />
+      {refunds.length === 1
+        ? <span>Refunded {money(total)} by {link(refunds[0])} ({shortDate(refunds[0].date)}). It comes off this purchase's category, in this purchase's month. To undo it, open the refund.</span>
+        : <span>Refunded {money(total)} in {refunds.length} payments: {refunds.map((r, i) => (
+            <React.Fragment key={r.id}>{i > 0 && (i === refunds.length - 1 ? ' and ' : ', ')}{link(r)} ({money(r.amount)}, {shortDate(r.date)})</React.Fragment>
+          ))}. They come off this purchase's category, in this purchase's month. To undo one, open it.</span>}
     </p>
   );
 }
