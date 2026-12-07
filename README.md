@@ -17,6 +17,18 @@ Made for UK banking: pay on the last working day funds the next month, bank holi
 - **Notifications** for bills due, payday, your week and budgets, with amounts hidden unless you turn them on
 - **Passcode lock**, with Touch ID on Mac
 
+## Screenshots
+
+All the data shown is made up (from `npm run demo`).
+
+![Every screen on a desktop](docs/screenshots/all-desktop.png)
+
+On an iPhone, through Tailscale:
+
+![Every screen on an iPhone](docs/screenshots/all-iphone.png)
+
+Each screen full size: [desktop](docs/screenshots/desktop) · [iPhone](docs/screenshots/iphone)
+
 ## Get the app
 
 Download the latest version from the [Releases page](https://github.com/arturojmamba/arjos-budget/releases/latest):
