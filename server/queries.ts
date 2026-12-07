@@ -1,3 +1,4 @@
+import { picturesFor, type PictureView } from './pictures.ts';
 import type { DB } from './db.ts';
 import { owedFor, type OwedView } from './owed.ts';
 import { moneyBackFor, refundsOf, type MoneyBackFor, type RefundOf } from './moneyback.ts';
@@ -190,6 +191,8 @@ export interface TransactionView {
   moneyBack: MoneyBackFor | null;
   /** Refunds linked to this purchase (the other side of moneyBack). */
   refunds: RefundOf[];
+  /** Pictures kept with it, such as a receipt (bytes from /api/pictures/:id). */
+  pictures: PictureView[];
   postings: {
     id: number;
     accountId: number;
@@ -332,6 +335,7 @@ function hydrate(db: DB, txns: any[]): TransactionView[] {
   const owed = owedFor(db, ids);
   const back = moneyBackFor(db, ids);
   const refunds = refundsOf(db, ids);
+  const pictures = picturesFor(db, ids);
   return txns.map((t) => ({
     id: t.id,
     date: t.date,
@@ -339,6 +343,7 @@ function hydrate(db: DB, txns: any[]): TransactionView[] {
     owed: owed.get(t.id) ?? [],
     moneyBack: back.get(t.id) ?? null,
     refunds: refunds.get(t.id) ?? [],
+    pictures: pictures.get(t.id) ?? [],
     description: t.description,
     merchant: t.merchant,
     kind: t.kind,

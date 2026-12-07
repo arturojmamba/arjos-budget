@@ -303,6 +303,8 @@ export function mergeIntoTransfer(db: DB, outId: number, inId: number): number {
     db.prepare('UPDATE postings SET category_id = NULL WHERE transaction_id = ?').run(outId);
     db.prepare('UPDATE postings SET transaction_id = ?, category_id = NULL WHERE id = ?').run(outId, i.id);
     movePayments(db, inId, outId);
+    // Pictures kept with either side stay with the transfer.
+    db.prepare('UPDATE transaction_pictures SET transaction_id = ? WHERE transaction_id = ?').run(outId, inId);
     db.prepare('DELETE FROM transactions WHERE id = ?').run(inId);
     return outId;
   });

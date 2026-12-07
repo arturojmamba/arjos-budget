@@ -686,6 +686,22 @@ export const MIGRATIONS: string[] = [
     deleted_at TEXT
   );
   `,
+  // v34: pictures kept with a transaction, such as receipts (server/pictures.ts). They live in the database
+  // so backups and restores carry them; they go when their transaction does.
+  `
+  CREATE TABLE transaction_pictures (
+    id INTEGER PRIMARY KEY,
+    transaction_id INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    width INTEGER,
+    height INTEGER,
+    size INTEGER NOT NULL,
+    data BLOB NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX transaction_pictures_txn ON transaction_pictures(transaction_id);
+  `,
 ];
 
 export function openDb(file: string): DB {

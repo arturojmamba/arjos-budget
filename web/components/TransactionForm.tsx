@@ -4,6 +4,7 @@ import { money, parseAmount, penceToInput, monthLabel, addMonths, looksLikeTrans
 import { AccountSelect, CategorySelect, Field, Modal, MoreOptions, Segmented, useApp, useConfirm } from './ui.tsx';
 import { Icon } from './Icon.tsx';
 import { OutsideRepaymentForm } from './OutsideRepayment.tsx';
+import { PicturesField, uploadPictures, type PendingPicture } from './Pictures.tsx';
 import { MoneyBackLinked, MoneyBackPicker, RefundsLinked, type MoneyBackChoice } from './MoneyBack.tsx';
 
 type Mode = 'expense' | 'income' | 'transfer' | 'repayment';
@@ -61,8 +62,10 @@ function TransactionFormInner({ transaction, onClose, defaults, onOpen }: {
   const [suggested, setSuggested] = useState<{ categoryId: number; source: string } | null>(null);
   const [picked, setPicked] = useState(!!existing?.categoryId);
   const [notes, setNotes] = useState(transaction?.notes ?? '');
+  const [pictures, setPictures] = useState(transaction?.pictures ?? []);
+  const [pendingPictures, setPendingPictures] = useState<PendingPicture[]>([]);
   const [period, setPeriod] = useState<string>(transaction && transaction.period !== transaction.date.slice(0, 7) ? transaction.period : '');
-  const showMore = !!period || !!transaction?.notes;
+  const showMore = !!period || !!transaction?.notes || !!transaction?.pictures?.length;
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // Split with people: who owes you part of it. Your spending only drops when they pay you back.
@@ -148,6 +151,7 @@ function TransactionFormInner({ transaction, onClose, defaults, onOpen }: {
       else id = (await api.post<{ id: number }>('/api/transactions', body)).id;
       if (owed || hadOwed) await api.put(`/api/transactions/${id}/owed`, { people: owed ?? [] });
       if (incoming && back) await api.post(`/api/transactions/${id}/money-back`, back);
+      if (!transaction && pendingPictures.length) await uploadPictures(id!, pendingPictures);
       localStorageSet(LAST_ACCOUNT_KEY, String(accountId));
       toast(transaction ? 'Transaction updated' : 'Transaction added');
       refresh();
@@ -276,8 +280,15 @@ function TransactionFormInner({ transaction, onClose, defaults, onOpen }: {
             <span>{mode === 'expense' ? 'This is a refund, money back that reduces spending' : 'This is a reversal, money taken back'}</span>
           </label>
         )}
-        <MoreOptions label={locked ? 'Notes' : 'Notes and month'} open={showMore}>
+        <MoreOptions label={locked ? 'Notes and pictures' : 'Notes, pictures and month'} open={showMore}>
             <Field label="Notes"><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+            {/* Not a Field: a <label> would send every click inside it to the first picture. */}
+            <div className="field" role="group" aria-labelledby="txn-pictures">
+              <span className="field-label" id="txn-pictures">Pictures</span>
+              <PicturesField transactionId={transaction?.id ?? null} saved={pictures} onSavedChange={setPictures}
+                pending={pendingPictures} onPendingChange={setPendingPictures} />
+              <span className="field-hint">Receipts, or anything else worth keeping with it.</span>
+            </div>
             {!locked && <Field label="Counts towards" hint="Salary paid in the last few days of a month automatically counts towards the next month.">
               <select value={period} onChange={(e) => setPeriod(e.target.value)}>
                 <option value="">Automatic</option>

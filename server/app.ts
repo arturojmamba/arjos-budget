@@ -54,6 +54,7 @@ import { payday, paydayStatus, setCheck, setPaydayBudgets, completePayday, reope
 import { notifySettings, updateNotifySettings } from './notify.ts';
 import { inbox, markRead, deleteFromInbox } from './inbox.ts';
 import { moneyFlow } from './moneyflow.ts';
+import { addPicture, deletePicture, pictureData } from './pictures.ts';
 import { spendingExplorer, cutBack, habits, budgetRecord, cashFlow, compareDrivers, weekly } from './insights.ts';
 
 type Handler = (ctx: { db: DB; params: Record<string, string>; query: URLSearchParams; body: any; session?: string; setCookie: (c: string) => void }) => unknown;
@@ -267,6 +268,9 @@ route('PUT', '/api/transactions/:id', ({ db, params, body }) => {
   return { ok: true };
 });
 route('DELETE', '/api/transactions/:id', ({ db, params }) => { deleteTransaction(db, id(params)); return { ok: true }; });
+route('POST', '/api/transactions/:id/pictures', ({ db, params, body }) => addPicture(db, id(params), body));
+route('GET', '/api/pictures/:id', ({ db, params }) => { const p = pictureData(db, id(params)); return { __raw: p.data, type: p.mime, inline: true }; });
+route('DELETE', '/api/pictures/:id', ({ db, params }) => { deletePicture(db, id(params)); return { ok: true }; });
 route('PUT', '/api/transactions/:id/owed', ({ db, params, body }) => { setOwed(db, id(params), body.people ?? []); return { ok: true }; });
 route('GET', '/api/owed', ({ db }) => ({ items: outstandingOwed(db) }));
 route('GET', '/api/owed/:id/payments-in', ({ db, params }) => ({ items: paymentsInFor(db, id(params)) }));
@@ -675,7 +679,10 @@ export function createApp(db: DB, opts: {
         const result: any = await r.handler({ db, params, query: url.searchParams, body, session, setCookie: (c) => cookies.push(c) });
         if (cookies.length) res.setHeader('Set-Cookie', cookies);
         if (result && typeof result === 'object' && '__raw' in result) {
-          res.writeHead(200, { 'Content-Type': result.type, 'Content-Disposition': `attachment; filename="${result.filename}"` });
+          // A picture shows in the page; anything else downloads. A picture never changes, so it can be kept.
+          res.writeHead(200, result.inline
+            ? { 'Content-Type': result.type, 'Content-Disposition': 'inline', 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' }
+            : { 'Content-Type': result.type, 'Content-Disposition': `attachment; filename="${result.filename}"` });
           return res.end(result.__raw);
         }
         return send(res, 200, result ?? { ok: true });

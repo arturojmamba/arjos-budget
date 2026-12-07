@@ -28,7 +28,10 @@ export interface Transaction {
   moneyBack?: MoneyBack | null;
   /** Refunds linked to this purchase. */
   refunds?: RefundOf[];
+  /** Pictures kept with it, such as a receipt: /api/pictures/:id. */
+  pictures?: Picture[];
 }
+export interface Picture { id: number; name: string; width: number | null; height: number | null; size: number; createdAt: string }
 export interface Owed {
   id: number; transactionId: number; name: string; amount: number; paid: number; remaining: number; forgiven: boolean;
   /** The shared bill this person's share comes from (set on Bills, not with Split with people). */

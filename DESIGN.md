@@ -180,6 +180,8 @@ Panels 12px radius; inputs and insets 8px; dialogs 16px; buttons, badges, chips 
   <!-- 2026-12-05 -->
 - **Notifications:** a bell in Overview's top bar. It's red while something is unread and plain otherwise; opening it reads everything, and what was new keeps a blue dot until it closes. The popover is anchored to the bell, newest first, 5 to a page. Notices stay until deleted (each one, or Delete all after a confirm). The inbox holds everything Coil works out to tell you, whether or not system notifications are on (server/inbox.ts).
   <!-- 2026-12-05 -->
+- **Pictures on a transaction** (receipts) sit under its notes, in "Notes, pictures and month": square thumbnails, Add picture (on a phone it offers the camera), up to 10. A photo is shrunk on the device to 2,000px on its longest side before it's sent, and kept in the database so backups carry it. A picture opens in a viewer as large as the window, with arrows between them; deleting asks first. A transaction with pictures shows a paperclip in the list (server/pictures.ts, Pictures.tsx).
+  <!-- 2026-12-07: "let transactions able to hold pictures in their notes, for example receipts users might want to store" -->
 - **Figures** (stat tiles and other headline amounts) use SF Pro Rounded, as Apple's Health and Fitness do.
 - **Colour tags:** an account's colour is a 10px dot, never a bar.
 - **Calendar:** cells have no box; today is the date in an accent circle; the picked day is a grey fill.

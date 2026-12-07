@@ -1373,6 +1373,29 @@ button.viz-key:hover { background: var(--surface-2); color: var(--text); }
 .viz-cross { stroke: var(--text-3); stroke-width: 1; }
 .viz-connector { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 2 2; }
 .viz g.dimmed { opacity: 0.45; }
+/* Pictures kept with a transaction (receipts): square thumbnails, and a viewer as large as the window. */
+.pictures { display: flex; flex-direction: column; gap: 8px; }
+.picture-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
+.picture-grid li { position: relative; }
+.picture-thumb { display: block; width: 100%; aspect-ratio: 1; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: var(--fill); cursor: zoom-in; }
+.picture-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.picture-grid .picture-del { position: absolute; top: 4px; right: 4px; background: rgba(0, 0, 0, 0.55); color: white; }
+.picture-add { position: relative; align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.picture-add input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.picture-add:focus-within { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.picture-add.disabled { opacity: 0.5; pointer-events: none; }
+.picture-viewer { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.92);
+  padding: calc(64px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); animation: fade 200ms var(--ease-out); }
+.picture-viewer-img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 4px; }
+.picture-viewer-bar { position: absolute; top: env(safe-area-inset-top); left: 0; right: 0; display: flex; align-items: center; gap: 8px; padding: 12px 12px 12px 16px; color: white; }
+.picture-viewer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.picture-viewer-name .muted { color: rgba(255, 255, 255, 0.6); }
+.picture-viewer .icon-btn { color: white; background: rgba(255, 255, 255, 0.14); }
+.picture-viewer .picture-prev, .picture-viewer .picture-next { position: absolute; top: 50%; transform: translateY(-50%); }
+.picture-prev { left: 12px; }
+.picture-next { right: 12px; }
+html:has(.picture-viewer) { overflow: hidden; }
+
 /* Reports › Spending: where the money went, as a flow. Streams are faint until you follow one. */
 .flow-wrap { position: relative; overflow-x: auto; overscroll-behavior-x: contain; margin: 0 -4px; padding: 0 4px; }
 .flow-chart { display: block; }

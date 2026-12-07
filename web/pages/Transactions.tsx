@@ -395,7 +395,7 @@ export function TxnRow({ t, accountId, onClick, selectable, selected, onSelect, 
       <button className="txn-main" onClick={onClick} disabled={!onClick}>
         {bubble}
         <span className="txn-text">
-          <span className="txn-desc" title={t.description}>{niceName(t.description)}{t.notes && <Icon name="edit" size={14} className="muted" />}</span>
+          <span className="txn-desc" title={t.description}>{niceName(t.description)}{t.notes && <Icon name="edit" size={14} className="muted" />}{!!t.pictures?.length && <span className="muted" title={`${t.pictures.length} ${t.pictures.length === 1 ? 'picture' : 'pictures'}`} aria-label={`${t.pictures.length} ${t.pictures.length === 1 ? 'picture' : 'pictures'}`}><Icon name="paperclip" size={14} /></span>}</span>
           <span className="txn-sub">
             {showDate && <>{shortDate(t.date)}<span className="sep">·</span></>}
             {isRepayment ? <>Debt repayment<span className="sep">·</span></>
