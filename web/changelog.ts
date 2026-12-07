@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.38",
+    "date": "2026-12-07",
+    "changes": [
+      "Reports › Spending shows where your money went as a flow: money in, what it paid for (fixed costs, saving, flexible spending, what was left) and each category. Point at a stream to follow it, click a category to look inside",
+      "Keep pictures with a transaction, such as receipts: Add picture under its notes, or take a photo on your phone. Transactions with pictures show a paperclip"
+    ]
+  },
+  {
     "version": "1.21.37",
     "date": "2026-12-05",
     "changes": [
