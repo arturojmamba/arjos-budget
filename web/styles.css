@@ -1373,6 +1373,21 @@ button.viz-key:hover { background: var(--surface-2); color: var(--text); }
 .viz-cross { stroke: var(--text-3); stroke-width: 1; }
 .viz-connector { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 2 2; }
 .viz g.dimmed { opacity: 0.45; }
+/* Reports › Spending: where the money went, as a flow. Streams are faint until you follow one. */
+.flow-wrap { position: relative; overflow-x: auto; overscroll-behavior-x: contain; margin: 0 -4px; padding: 0 4px; }
+.flow-chart { display: block; }
+.flow-in { margin: 0 0 8px; }
+.flow-ribbon { opacity: 0.3; }
+.flow-ribbon.lit { opacity: 0.55; }
+.flow-ribbon.dim { opacity: 0.07; }
+.flow-node.dim { opacity: 0.35; }
+.flow-label { font-size: 13px; font-weight: 500; fill: var(--text); }
+.flow-amount { font-size: 12px; fill: var(--text-3); font-variant-numeric: tabular-nums; }
+.flow-node.mid text { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.flow-node.drill { cursor: pointer; }
+.flow-node:focus { outline: none; }
+.flow-node:focus-visible .flow-bar { stroke: var(--accent-text); stroke-width: 2px; }
+@media (hover: hover) and (pointer: fine) { .flow-node.drill:hover .flow-label { text-decoration: underline; } }
 .viz-tip { position: absolute; z-index: 5; pointer-events: none; min-width: 160px; max-width: 280px; padding: 8px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14); font-size: 12px; }
 .viz-tip-title { font-weight: 600; color: var(--text); margin-bottom: 8px; }
 .viz-tip-row { display: flex; align-items: center; gap: 8px; line-height: 1.7; color: var(--text-2); }

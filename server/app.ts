@@ -53,6 +53,7 @@ import { performance } from './performance.ts';
 import { payday, paydayStatus, setCheck, setPaydayBudgets, completePayday, reopenPayday, paydayLogs, addPaydayItem, deletePaydayItem } from './payday.ts';
 import { notifySettings, updateNotifySettings } from './notify.ts';
 import { inbox, markRead, deleteFromInbox } from './inbox.ts';
+import { moneyFlow } from './moneyflow.ts';
 import { spendingExplorer, cutBack, habits, budgetRecord, cashFlow, compareDrivers, weekly } from './insights.ts';
 
 type Handler = (ctx: { db: DB; params: Record<string, string>; query: URLSearchParams; body: any; session?: string; setCookie: (c: string) => void }) => unknown;
@@ -554,6 +555,7 @@ route('GET', '/api/reports/trends', ({ db, query }) => trends(db, Number(query.g
 route('GET', '/api/reports/merchants', ({ db, query }) => merchants(db, rng(query)));
 route('GET', '/api/reports/explore', ({ db, query }) => explore(db, { ...rng(query), categoryId: int(query.get('categoryId')) ?? null, search: query.get('search') ?? '', kind: query.get('kind') === 'income' ? 'income' : 'expense' }));
 route('GET', '/api/reports/spending', ({ db, query }) => spendingExplorer(db, { ...rng(query), categoryId: int(query.get('categoryId')) ?? null, merchant: query.get('merchant') || null, search: query.get('search') || null }));
+route('GET', '/api/reports/flow', ({ db, query }) => moneyFlow(db, rng(query)));
 route('GET', '/api/reports/cutback', ({ db }) => cutBack(db));
 route('GET', '/api/reports/habits', ({ db, query }) => habits(db, rng(query)));
 route('GET', '/api/reports/budgets', ({ db }) => budgetRecord(db));

@@ -4,6 +4,7 @@ import { money, monthLabel, pct, shortDate, niceName } from '../format.ts';
 import { Card, Empty, Money, Segmented, Stat, useApp, useData, useFitRows, usePaged, usePageAdd, clickableRow, LoadError } from '../components/ui.tsx';
 import { IncomeSpendBars } from '../components/charts.tsx';
 import { StackedBars, useHidden } from '../components/viz.tsx';
+import { MoneyFlowChart, type MoneyFlowData } from '../components/MoneyFlow.tsx';
 import { Icon, CatGlyph } from '../components/Icon.tsx';
 import { SERIES } from '../series.ts';
 import { navigate, setParams } from '../router.ts';
@@ -138,12 +139,14 @@ function Spending({ range, params, go }: { range: Range; params: URLSearchParams
       )}
       {data.count === 0 ? <Card><Empty icon="search" title="No spending here">Try a longer period.</Empty></Card> : <>
         <p className="report-lede"><SpendingSentence data={data} here={here} /></p>
+        {data.level === 'category' ? <WhereItWent range={range} onCategory={(id) => go({ cat: id, merchant: null })} /> : (
         <Card title="Month by month" action={<span className="muted small">Click a month to see its transactions</span>}>
           <StackedBars labels={data.months.map(shortMonth)} titles={data.months.map((m) => `${monthLabel(m)}${m === thisMonth ? ' (so far)' : ''}`)} legend={false} height={220}
             series={[{ key: 'all', label: here, colour: data.category?.colour ?? 'var(--spend)', values: data.monthTotals }]}
             reference={n > 1 ? { value: data.perMonth, label: 'average' } : undefined}
             onBarClick={openMonth} barHint="Click to see these transactions" />
         </Card>
+        )}
         {data.level === 'transactions' ? <Latest data={data} range={range} /> : (
           <div className="grid-main">
             <Card pad={false} title={data.level === 'category' ? 'By category' : data.level === 'subcategory' ? 'By subcategory' : 'By place'}
@@ -166,6 +169,18 @@ function Spending({ range, params, go }: { range: Range; params: URLSearchParams
         )}
       </>}
     </div>
+  );
+}
+
+/** Everything at once: money in, what it paid for, and the categories it went on. Looking inside a category goes back to its months. */
+function WhereItWent({ range, onCategory }: { range: Range; onCategory: (id: number) => void }) {
+  const { data, loading, error } = useData<MoneyFlowData>(() => api.get(`/api/reports/flow${qs({ from: range.from, to: range.to })}`), [range.from, range.to]);
+  return (
+    <Card title="Where the money went" action={<span className="muted small"><span className="no-phone">Point at a stream to follow it · click a category to look inside</span><span className="phone-only">Tap a category to look inside</span></span>}>
+      {error && !data ? <LoadError title="Couldn't load where the money went" error={error} />
+        : !data ? <div className="loading" style={{ minHeight: 372 }} />
+        : <div className={`stale-wrap ${loading ? 'stale' : ''}`}><MoneyFlowChart data={data} onCategory={onCategory} /></div>}
+    </Card>
   );
 }
 

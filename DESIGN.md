@@ -104,6 +104,9 @@ Coil is a personal finance app used at a desk once or twice a week: import state
 **Charts are Apple-style.** Bars have rounded tops; pointing at a bar keeps it solid and fades every other bar, as in Health and Screen Time. In a short history (card statements) the latest bar is solid and earlier ones are a light tint of the same colour.
 <!-- 2026-12-05: "the bar charts on debts, reports and other pages are a bland grey… maybe use apple blue" → chose "Spending blue, savings teal" -->
 
+**Where the money went (Reports › Spending) is a flow, not bars.** Money in by income category, into Money in, out to Fixed costs (`--bills`), Saved and invested (`--saved`), Flexible spending (`--spend`) and Left in your accounts (neutral), then on to each spending category in its own colour. Streams take the colour of what they pay for; money from your balances when more went out than came in is red, from savings teal. Streams are faint; pointing at one or a bar traces its whole path and fades the rest. Click a category to look inside it, where its months are bars again. Where the card is narrow (a phone) it starts at Fixed costs and the rest, with what came in as a line above. Worked out in server/moneyflow.ts.
+  <!-- 2026-12-07: "in reports in spending, instead of having a barchart, i want to create something similar to this sankey diagram" -->
+
 **Status text uses the -text variants.** The fills (good, warn, bad, info) are for bars, dots and charts; text in those meanings uses `--good-text` and friends, which pass 4.5:1 in light mode. In dark mode both are the same.
 
 - **Red is for debt you're carrying.** A credit card paid in full each month is spending, not debt: its balance history is spending blue (`--spend`), never red.
