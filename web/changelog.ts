@@ -3,6 +3,17 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.39",
+    "date": "2026-12-11",
+    "changes": [
+      "Overview leads with what's free to spend, then a Needs you list with one button for each thing that wants you",
+      "Where the money went: clicking a category opens it",
+      "After an import, Coil says what it added and matched, where to check it, and exactly what Undo puts back",
+      "Bills shows one month at a time: pick a day on the calendar to see what's due, move with the arrow keys and Page Up or Page Down, or go back to today",
+      "Transactions on a narrow screen or your phone puts payments first, with Out, In and Net at the top and spending by category one tap away"
+    ]
+  },
+  {
     "version": "1.21.38",
     "date": "2026-12-07",
     "changes": [
