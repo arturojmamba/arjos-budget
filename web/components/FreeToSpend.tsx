@@ -51,7 +51,7 @@ export function FreeHero({ f, fresh, ahead, trio }: {
           {f.next && (
             <p className="hero-next">
               <Badge tone="info">{f.next.payday === f.today ? 'Payday today' : `Payday ${dm(f.next.payday)}`}</Badge>
-              <span>{monthName(f.next.month)}: <Money value={f.next.free} /> free from {dayShort(f.next.first)}, <Money value={f.next.perDay} /> a day for {f.next.days} days.</span>
+              <span>{monthName(f.next.month)}: <Money value={f.next.free} /> free, <Money value={f.next.perDay} /> a day.</span>
             </p>
           )}
           {fresh && <FreshnessLine fresh={fresh} month={f.month} onOpen={() => setSheet('fresh')} />}

@@ -2385,7 +2385,7 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 .needs-list .btn { white-space: nowrap; }
 .needs-more { margin: 4px 20px 8px; }
 /* Where the card is narrow (beside the hero, or a phone), the button goes under the words so neither is squeezed. */
-@container (max-width: 480px) {
+@container (max-width: 300px) {
   .needs-list li { grid-template-columns: 32px minmax(0, 1fr); align-items: start; }
   .needs-list li .btn { grid-column: 2; justify-self: start; }
   .needs-icon { margin-top: 2px; }
@@ -2402,8 +2402,8 @@ button.hero-value:focus-visible { outline: 2px solid var(--accent-text); outline
 button.hero-value:active { transform: scale(0.99); transition: transform 120ms var(--ease-out); }
 .hero-how { font-family: var(--font); font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--text-2); text-decoration: underline dotted; text-underline-offset: 3px; }
 @media (hover: hover) and (pointer: fine) { button.hero-value:hover .hero-how { color: var(--text); text-decoration-style: solid; } }
-.hero-next { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); font-size: 14px; line-height: 1.45; max-width: 52ch; }
-.hero-fresh { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--text-2); cursor: pointer; border-radius: 6px; min-height: 28px; }
+.hero-next { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: var(--text-2); }
+.hero-fresh { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 13px; color: var(--text-2); cursor: pointer; border-radius: 6px; min-height: 28px; }
 .hero-fresh u { text-decoration-color: var(--text-3); text-underline-offset: 2px; }
 .hero-fresh:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .hero-fresh:hover { color: var(--text); } }
@@ -2623,7 +2623,7 @@ button.hero-value:active { transform: scale(0.99); transition: transform 120ms v
   .budget-lead-value { font-size: 34px; }
   .topbar .afford-btn { display: none; }
   .due-list.compact li:nth-child(n+7) { display: none; }
-  button.hero-value { font-size: 40px; }
+  button.hero-value { font-size: 40px; flex-wrap: wrap; row-gap: 2px; max-width: 100%; }
   .hero-next { font-size: 13px; }
   .pay-status { margin: 0 16px 12px; }
   .pay-status-acts .btn { width: 100%; justify-content: center; min-height: 44px; }

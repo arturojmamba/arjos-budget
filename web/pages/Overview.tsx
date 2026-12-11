@@ -165,16 +165,22 @@ function NeedsYou({ uncategorised, due, fresh }: { uncategorised: number; due: D
     const open = () => navigate(`/bills${qs({ day: o.dueDate, focus: o.recurringId, from: 'needs' })}`);
     const amount = money(o.expected);
     if (unseen) needs.push({ key: `due-${o.recurringId}-${o.dueDate}`, icon: 'alert', tone: 'warn', what: <>{o.name}, <Money value={o.expected} />, due {dayShort(o.dueDate)}</>,
-      why: <>Payment not yet seen: your {o.accountName} statement covers to {dm(o.seenTo!)}.</>, action: `Check ${amount} payment`, label: `Check the ${o.name} payment of ${amount}`, onAct: open });
+      why: <>Payment not yet seen: your {o.accountName} statement covers to {dm(o.seenTo!)}.</>, action: 'Check', label: `Check the ${o.name} payment of ${amount}`, onAct: open });
     else if (o.status === 'overdue') needs.push({ key: `due-${o.recurringId}-${o.dueDate}`, icon: 'alert', tone: 'warn', what: <>{o.name}, <Money value={o.expected} />, overdue since {dayShort(o.dueDate)}</>,
-      why: o.seenTo ? <>Not on your {o.accountName} statement, which covers to {dm(o.seenTo)}.</> : 'Mark it paid if it went out, or under another name.', action: `Check ${amount} payment`, label: `Check the ${o.name} payment of ${amount}`, onAct: open });
+      why: o.seenTo ? <>Not on your {o.accountName} statement, which covers to {dm(o.seenTo)}.</> : 'Mark it paid if it went out, or under another name.', action: 'Check', label: `Check the ${o.name} payment of ${amount}`, onAct: open });
     else needs.push({ key: `due-${o.recurringId}-${o.dueDate}`, icon: 'calendar', tone: 'info', what: <>{o.name}, <Money value={o.expected} />, due {relativeDay(o.dueDate, meta.today).toLowerCase()}</>,
       why: <>From {o.accountName}.</>, action: 'Open', label: `Open the ${o.name} payment`, onAct: open });
   }
   // 2. Statements a week or more behind.
-  for (const a of fresh?.behind ?? []) {
-    needs.push({ key: `fresh-${a.id}`, icon: 'upload', tone: 'info', what: `${a.name}: statement covers to ${dm(a.coversTo!)}`,
-      why: `Imported ${dm(a.importedOn!)}. Spending after ${dm(a.coversTo!)} isn't in your figures yet.`, action: 'Import', label: `Import a statement for ${a.name}`, onAct: () => navigate(`/import${qs({ accountId: a.id })}`) });
+  // One row for all of them, so the list stays short beside Free to spend.
+  const behind = fresh?.behind ?? [];
+  if (behind.length === 1) {
+    const a = behind[0];
+    needs.push({ key: `fresh-${a.id}`, icon: 'upload', tone: 'info', what: `${a.name}, covers to ${dm(a.coversTo!)}`,
+      why: `Spending after ${dm(a.coversTo!)} isn't counted yet.`, action: 'Import', label: `Import a statement for ${a.name}`, onAct: () => navigate(`/import${qs({ accountId: a.id })}`) });
+  } else if (behind.length > 1) {
+    needs.push({ key: 'fresh', icon: 'upload', tone: 'info', what: `${behind.length} statements to import`,
+      why: behind.map((a) => `${a.name} to ${dm(a.coversTo!)}`).join(', '), action: 'Import', label: `Import ${behind.length} statements`, onAct: () => navigate(`/import${qs({ accountId: behind[0].id })}`) });
   }
   // 3. Payday, then sorting.
   if (payday?.show) needs.push({ key: 'payday', icon: 'cash', tone: 'accent', what: payday.daysSince === 0 ? "It's payday" : `Run payday for ${monthLabel(payday.period)}`, why: `${payday.stepsDone} of ${payday.stepsTotal} steps done`, action: payday.stepsDone ? 'Carry on' : 'Start', onAct: () => navigate('/payday') });
