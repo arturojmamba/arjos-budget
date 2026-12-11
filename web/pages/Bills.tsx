@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api, qs, type Occurrence, type Plan, type Recurring, type Suggestion } from '../api.ts';
 import { amountsHidden as amountsHiddenNow } from '../format.ts';
 import { FREQUENCY_LABELS, privateLabel, addMonths, dayMonth, money, monthLabel, pct, relativeDay, shortDate } from '../format.ts';
 import { Badge, Bubble, Card, Empty, Modal, Money, Stat, useApp, useData, useFitRows, usePaged, usePageAdd, clickableRow, LoadError, useConfirm } from '../components/ui.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { SERIES } from '../series.ts';
+import { dueView, inOut, longDay, stepDate } from '../billsCalendar.ts';
 import { RecurringForm, type RecurringDraft } from '../components/RecurringForm.tsx';
 
 const TYPE_ICON: Record<string, string> = { bill: 'bolt', subscription: 'repeat', saving: 'piggy-bank', income: 'briefcase' };
@@ -17,7 +18,11 @@ export function Bills() {
   const { meta, categories, refresh } = useApp();
   const { data: items, error: itemsError } = useData<Recurring[]>(() => api.get('/api/recurring'), []);
   const { data: monthItems, error: monthError } = useData<Occurrence[]>(() => api.get(`/api/upcoming${qs({ month: meta.currentMonth })}`), []);
+  // One month drives the calendar and the list; a picked day narrows the list to that day.
+  const [month, setMonth] = useState(meta.currentMonth);
   const [day, setDay] = useState<string | null>(null);
+  const { data: otherMonth } = useData<Occurrence[]>(() => (month === meta.currentMonth ? Promise.resolve([]) : api.get(`/api/upcoming${qs({ month })}`)), [month]);
+  const dueRef = useRef<HTMLDivElement>(null);
   const { data: plan, error: planError } = useData<Plan>(() => api.get(`/api/plan${qs({ month: meta.currentMonth })}`), []);
   const { data: suggestions } = useData<Suggestion[]>(() => api.get('/api/recurring/suggestions'), []);
   const [editing, setEditing] = useState<{ item?: Recurring; draft?: RecurringDraft } | null>(null);
@@ -30,9 +35,20 @@ export function Bills() {
     <div className="page"><Card><LoadError title="Couldn't load your bills and income" error={loadError} onRetry={refresh} /></Card></div>
   );
   if (!items || !monthItems || !plan) return <div className="loading" />;
-  // The rest of this month: anything due from today, plus anything still unpaid from earlier.
-  const upcoming = monthItems.filter((o) => (day ? o.dueDate === day : o.dueDate >= meta.today || o.status === 'overdue' || o.status === 'due'));
+  const shownItems = month === meta.currentMonth ? monthItems : (otherMonth ?? []);
+  const { mode, list: upcoming } = dueView(shownItems, { month, day, today: meta.today, current: meta.currentMonth });
   const leftOut = monthItems.filter((o) => o.type !== 'income' && o.dueDate >= meta.today && o.status !== 'paid' && o.status !== 'skipped').reduce((s, o) => s + o.expected, 0);
+  const shownTotals = inOut(upcoming);
+  const monthName = monthLabel(month).split(' ')[0];
+  const changeMonth = (m: string) => { setMonth(m); if (day && !day.startsWith(m)) setDay(null); };
+  const pickDay = (d: string) => {
+    const next = d === day ? null : d;
+    setDay(next);
+    // Where the list sits under the calendar (narrow windows, phones), bring the day's entries into view.
+    if (next && window.matchMedia('(max-width: 1100px)').matches) {
+      requestAnimationFrame(() => dueRef.current?.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+    }
+  };
 
   // One group per Plan series; savings and debt repayments are separate.
   const groups: Group[] = [
@@ -70,20 +86,32 @@ export function Bills() {
       {suggestions && suggestions.length > 0 && <Untracked suggestions={suggestions} onEdit={(s) => setEditing({ draft: s })} />}
 
       <div className="grid-main">
-        <Card className="fit-row" title={day ? `Due ${shortDate(day)}` : `Rest of ${monthLabel(meta.currentMonth)}`} pad={false}
+        <div className="bills-due" ref={dueRef}>
+        <Card className="fit-row" title={<span key={`${month}|${day ?? ''}`} className={`due-title ${month !== meta.currentMonth || day ? 'changed' : ''}`}>{day ? longDay(day, meta.today) : mode === 'rest' ? `Rest of ${monthLabel(meta.currentMonth)}` : `Due in ${monthLabel(month)}`}</span>} pad={false}
           action={<span className="due-head-actions">
             {day
-              ? <button className="link-btn" onClick={() => setDay(null)}>Show the rest of the month</button>
-              : <span className="muted small">{money(leftOut)} still to go out, incl. savings and debts</span>}
+              ? <button className="link-btn" onClick={() => setDay(null)}>{mode === 'day' && month === meta.currentMonth ? `Show the rest of ${monthName}` : `Show all of ${monthName}`}</button>
+              : mode === 'rest'
+                ? <span className="muted small">{money(leftOut)} still to go out, incl. savings and debts</span>
+                : <span className="muted small">{money(shownTotals.out)} out · <span className="amt-in">{money(shownTotals.in)}</span> in</span>}
           </span>}>
+          {day && upcoming.length > 0 && (
+            <p className="due-day-sum small" aria-live="polite">
+              {shownTotals.in > 0 && <span>In <Money value={shownTotals.in} sign className="amt-in" /></span>}
+              {shownTotals.out > 0 && <span>Out <Money value={shownTotals.out} /></span>}
+              <span className="muted">{upcoming.length === 1 ? '1 entry' : `${upcoming.length} entries`}</span>
+            </p>
+          )}
           {upcoming.length === 0 ? (
             day
               ? <Empty icon="calendar" title="Nothing due that day" />
+              : mode === 'month'
+                ? <Empty icon="calendar" title={`Nothing due in ${monthLabel(month)}`} />
               : items.length === 0
                 ? <Empty icon="calendar" title="Nothing due">Add your bills, subscriptions and salary to see what's coming.</Empty>
                 : <Empty icon="check" title="All done for this month">Nothing else is due before the end of {monthLabel(meta.currentMonth)}.</Empty>
           ) : (
-            <DueList upcoming={upcoming} resetKey={day ?? ''} render={(o) => {
+            <DueList upcoming={upcoming} resetKey={`${month}|${day ?? ''}`} render={(o) => {
                 const dm = dayMonth(o.dueDate);
                 const done = o.status === 'paid' || o.status === 'skipped';
                 return (
@@ -98,14 +126,17 @@ export function Bills() {
                     <span className={`money due-amt ${o.type === 'income' ? 'amt-in' : ''}`}>
                       {o.type === 'income' ? '+' : ''}{money(done && o.paidAmount != null ? o.paidAmount : o.expected)}
                     </span>
-                    <button className="btn btn-sm" onClick={() => setPaying(o)}>{done ? 'Change' : o.type === 'income' ? 'Mark received' : 'Mark paid'}</button>
+                    {o.dueDate.slice(0, 7) <= meta.currentMonth
+                      ? <button className="btn btn-sm" onClick={() => setPaying(o)}>{done ? 'Change' : o.type === 'income' ? 'Mark received' : 'Mark paid'}</button>
+                      : null}
                   </li>
                 );
               }} />
           )}
         </Card>
+        </div>
 
-        <BillCalendar today={meta.today} current={meta.currentMonth} selected={day} onSelect={(d) => setDay(d === day ? null : d)} />
+        <BillCalendar month={month} items={shownItems} today={meta.today} current={meta.currentMonth} selected={day} onSelect={pickDay} onMonth={changeMonth} />
       </div>
 
       <Card title="This month" className="plan-wide">
@@ -487,11 +518,18 @@ function addDaysIso(iso: string, n: number): string {
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 /** Month grid of what's due each day. Steps through months; picking a day in this month filters the list. */
-function BillCalendar({ today, current, selected, onSelect }: { today: string; current: string; selected: string | null; onSelect: (d: string) => void }) {
-  const [month, setMonth] = useState(current);
-  const { data } = useData<Occurrence[]>(() => api.get(`/api/upcoming${qs({ month })}`), [month]);
+/**
+ * The month's bills and income by day. The page owns the month and the picked day, so the list beside it
+ * always shows the same month. Every day opens, in any month. A payday shows its income and anything
+ * going out that day, each on its own line. Arrow keys move a day or a week, Page Up and Page Down a
+ * month; Enter or Space opens the focused day.
+ */
+function BillCalendar({ month, items, today, current, selected, onSelect, onMonth }: {
+  month: string; items: Occurrence[]; today: string; current: string; selected: string | null;
+  onSelect: (d: string) => void; onMonth: (m: string) => void;
+}) {
   const byDay = new Map<string, Occurrence[]>();
-  for (const o of data ?? []) {
+  for (const o of items) {
     if (!o.dueDate.startsWith(month)) continue;
     byDay.set(o.dueDate, [...(byDay.get(o.dueDate) ?? []), o]);
   }
@@ -500,44 +538,62 @@ function BillCalendar({ today, current, selected, onSelect }: { today: string; c
   const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7; // Monday first
   const cells: (string | null)[] = [...Array(lead).fill(null), ...Array.from({ length: days }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`)];
   while (cells.length % 7) cells.push(null);
-  const out = [...byDay.values()].flat().filter((o) => o.type !== 'income').reduce((s, o) => s + (o.paidAmount ?? o.expected), 0);
-  const inn = [...byDay.values()].flat().filter((o) => o.type === 'income').reduce((s, o) => s + (o.paidAmount ?? o.expected), 0);
+  const totals = inOut([...byDay.values()].flat());
+  // One day in the grid takes Tab: the picked day, else today, else the 1st.
+  const tabDay = selected?.startsWith(month) ? selected : today.startsWith(month) ? today : `${month}-01`;
+  const gridRef = useRef<HTMLDivElement>(null);
+  const pendingFocus = useRef<string | null>(null);
+  useEffect(() => {
+    if (!pendingFocus.current) return;
+    gridRef.current?.querySelector<HTMLButtonElement>(`[data-date="${pendingFocus.current}"]`)?.focus();
+    pendingFocus.current = null;
+  }, [month]);
+  function onKeyDown(e: React.KeyboardEvent) {
+    const from = (e.target as HTMLElement).dataset.date;
+    const next = from ? stepDate(from, e.key) : null;
+    if (!next) return;
+    e.preventDefault();
+    if (!next.startsWith(month)) { pendingFocus.current = next; onMonth(next.slice(0, 7)); return; }
+    gridRef.current?.querySelector<HTMLButtonElement>(`[data-date="${next}"]`)?.focus();
+  }
 
   return (
-    <Card title="Calendar" action={
+    <Card className="bill-cal" title="Calendar" action={
       <span className="month-step">
-        <button className="icon-btn" onClick={() => setMonth(addMonths(month, -1))} aria-label="Previous month"><Icon name="chevron-left" size={16} /></button>
-        <span className="small strong">{monthLabel(month)}</span>
-        <button className="icon-btn" onClick={() => setMonth(addMonths(month, 1))} aria-label="Next month"><Icon name="chevron-right" size={16} /></button>
+        {month !== current && <button className="link-btn small" onClick={() => onMonth(current)}>Back to today</button>}
+        <button className="icon-btn" onClick={() => onMonth(addMonths(month, -1))} aria-label="Previous month"><Icon name="chevron-left" size={16} /></button>
+        <span className="small strong" aria-live="polite">{monthLabel(month)}</span>
+        <button className="icon-btn" onClick={() => onMonth(addMonths(month, 1))} aria-label="Next month"><Icon name="chevron-right" size={16} /></button>
       </span>
     }>
-      <div className="cal" role="grid" aria-label={`Bills in ${monthLabel(month)}`}>
-        {WEEKDAYS.map((w, i) => <span key={i} className="cal-wd">{w}</span>)}
+      <div className="cal" role="group" aria-label={`Bills and income in ${monthLabel(month)}`} ref={gridRef} onKeyDown={onKeyDown}>
+        {WEEKDAYS.map((w, i) => <span key={i} className="cal-wd" aria-hidden="true">{w}</span>)}
         {cells.map((d, i) => {
-          if (!d) return <span key={i} className="cal-cell empty" />;
+          if (!d) return <span key={i} className="cal-cell empty" aria-hidden="true" />;
           const list = byDay.get(d) ?? [];
-          const total = list.filter((o) => o.type !== 'income').reduce((s, o) => s + (o.paidAmount ?? o.expected), 0);
-          const income = list.some((o) => o.type === 'income');
+          const { in: income, out } = inOut(list);
           const allDone = list.length > 0 && list.every((o) => o.status === 'paid' || o.status === 'skipped');
           const late = list.some((o) => o.status === 'overdue');
-          const clickable = month === current && list.length > 0;
+          const said = list.map((o) => `${o.name} ${o.type === 'income' ? '+' : ''}${money(o.paidAmount ?? o.expected)}${o.status === 'paid' ? ' (paid)' : ''}`);
           return (
-            <button key={d} type="button" disabled={!clickable}
+            <button key={d} type="button" data-date={d} tabIndex={d === tabDay ? 0 : -1} aria-pressed={d === selected}
+              aria-label={`${longDay(d, today)}: ${said.length ? said.join(', ') : 'nothing due'}`}
               className={`cal-cell ${d === today ? 'today' : ''} ${d < today ? 'past' : ''} ${d === selected ? 'on' : ''} ${list.length ? 'has' : ''} ${allDone ? 'done' : ''} ${late ? 'late' : ''}`}
-              title={list.map((o) => `${o.name}: ${money(o.paidAmount ?? o.expected)}${o.status === 'paid' ? ' (paid)' : ''}`).join('\n') || undefined}
-              onClick={() => clickable && onSelect(d)}>
+              title={said.join('\n') || undefined}
+              onClick={() => onSelect(d)}>
               <span className="cal-day">{Number(d.slice(8))}</span>
               {list.length > 0 && (
-                <span className="cal-dots">{list.slice(0, 4).map((o, j) => <i key={j} style={{ background: o.categoryColour ?? occColour(o) }} />)}</span>
+                <span className="cal-dots" aria-hidden="true">{list.slice(0, 4).map((o, j) => <i key={j} style={{ background: o.categoryColour ?? occColour(o) }} />)}</span>
               )}
-              {income ? <span className="cal-amt amt-in">Pay</span> : total > 0 ? <span className="cal-amt">{calAmount(total)}</span> : null}
+              {income > 0 && <span className="cal-amt amt-in" aria-hidden="true">+{calAmount(income)}</span>}
+              {out > 0 && <span className="cal-amt" aria-hidden="true">{calAmount(out)}</span>}
             </button>
           );
         })}
       </div>
       <div className="cal-foot small">
-        <span className="muted">{money(out)} out{inn ? <> · <span className="amt-in">{money(inn)}</span> in</> : null}</span>
-        <span className="muted">{month === current ? 'Tap a day to see what\'s due' : ''}</span>
+        <span className="muted">{money(totals.out)} out{totals.in ? <> · <span className="amt-in">{money(totals.in)}</span> in</> : null}</span>
+        <span className="muted">Pick a day to see what's due</span>
       </div>
     </Card>
   );

@@ -65,6 +65,8 @@ export function Transactions({ params }: { params: URLSearchParams }) {
   const [editing, setEditing] = useState<Transaction | 'new' | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [bulkCat, setBulkCat] = useState<number | null>(null);
+  // Where the side summary doesn't fit (narrow windows, phones), the breakdown waits behind a toggle.
+  const [showCats, setShowCats] = useState(false);
 
   const monthQ = f.month === 'all' ? undefined : f.month;
   const query = qs({ ...f, month: monthQ, limit: pageSize || 'all', offset: pageSize ? (page - 1) * pageSize : undefined });
@@ -137,8 +139,12 @@ export function Transactions({ params }: { params: URLSearchParams }) {
   const catName = categories.find((c) => c.id === f.categoryId)?.name;
   const budgetName = useBudgetName(f.budgetId);
 
+  const summaryTitle = monthQ ? monthLabel(monthQ) : filtered ? 'In this view' : 'All time';
+  const pickCategory = (c: CategoryTotal) => (c.categoryId ? update({ categoryId: c.categoryId, uncategorised: false }) : update({ uncategorised: true, categoryId: null }));
+
   return (
     <div className="page txn-page">
+      <div className="txn-dock">
       <div className="toolbar">
         <div className="search">
           <Icon name="search" size={16} />
@@ -171,6 +177,13 @@ export function Transactions({ params }: { params: URLSearchParams }) {
           )}
         </MenuButton>
       </div>
+      {/* Totals in a line, where the side summary isn't beside the list. */}
+      <div className="txn-mini" aria-label={`Totals for ${summaryTitle}`}>
+        <div><span>Out</span><Money value={totals.out} /></div>
+        <div><span>In</span><Money value={totals.in} className="amt-in" /></div>
+        <div><span>Net</span><Money value={totals.in - totals.out} sign /></div>
+      </div>
+      </div>
       {showFilters && (
         <div className="filters-panel reveal" id="txn-filters">
           <AccountSelect allowAll value={f.accountId} onChange={(v) => update({ accountId: v })} />
@@ -189,6 +202,18 @@ export function Transactions({ params }: { params: URLSearchParams }) {
         </div>
       )}
 
+      {byCat.length > 0 && (
+        <button type="button" className="txn-cat-toggle" aria-expanded={showCats} aria-controls="txn-cats" onClick={() => setShowCats((v) => !v)}>
+          <strong>Spending by category</strong>
+          <span className="muted">{byCat.length} · most on {byCat[0].name}</span>
+          <Icon name="chevron-right" size={16} className="chev" />
+        </button>
+      )}
+      {showCats && byCat.length > 0 && (
+        <section className="card card-pad txn-cats reveal" id="txn-cats" aria-label="Spending by category">
+          <CategoryBreakdown byCat={byCat} onPick={pickCategory} />
+        </section>
+      )}
       {(f.period || f.linked) && <PlanFilterNote f={f} onClear={() => setParams('/transactions', {})} />}
       <div className="list-summary">
         <label className="check select-page" title="Select everything on this page">
@@ -229,7 +254,7 @@ export function Transactions({ params }: { params: URLSearchParams }) {
             const partial = mt && mt.count > m.shown;
             return (
               <div key={m.month} className="month-group">
-                <h2 className="month-head">
+                <h2 className={`month-head ${months.length === 1 && !partial ? 'only' : ''}`}>
                   <span>{monthLabel(m.month)}{partial && <span className="muted small"> · showing {m.shown} of {mt!.count}</span>}</span>
                   {mt && (
                     <span className={`month-head-totals ${months.length === 1 ? 'single' : ''}`}>
@@ -263,7 +288,7 @@ export function Transactions({ params }: { params: URLSearchParams }) {
       </div>
       <aside className="side-sticky">
         <section className="card card-pad">
-          <header className="card-head"><h2>{monthQ ? monthLabel(monthQ) : filtered ? 'In this view' : 'All time'}</h2></header>
+          <header className="card-head"><h2>{summaryTitle}</h2></header>
           <div className="side-totals">
             <div><span className="muted small">In</span><Money value={totals.in} className="amt-in" /></div>
             <div><span className="muted small">Out</span><Money value={totals.out} /></div>
@@ -272,18 +297,7 @@ export function Transactions({ params }: { params: URLSearchParams }) {
             {byMonth.some((m) => m.saved !== 0) && <div><span className="muted small">Saved</span><Money value={byMonth.reduce((t, m) => t + m.saved, 0)} className="amt-saved" /></div>}
           </div>
           {byCat.length === 0 ? <p className="muted small">No spending in this view.</p> : (
-            <ul className="side-cats">
-              {byCat.slice(0, 10).map((c) => (
-                <li key={c.categoryId ?? 'none'}>
-                  <button onClick={() => c.categoryId ? update({ categoryId: c.categoryId, uncategorised: false }) : update({ uncategorised: true, categoryId: null })} title={`Show ${c.name}`}>
-                    <span className="dot" style={{ background: c.colour }} />
-                    <span className="grow">{c.name}</span>
-                    <Money value={c.amount} />
-                  </button>
-                  <Progress value={c.amount} max={byCat[0].amount} colour={c.colour} />
-                </li>
-              ))}
-            </ul>
+            <CategoryBreakdown byCat={byCat} onPick={pickCategory} />
           )}
         </section>
       </aside>
@@ -460,5 +474,25 @@ function PlanFilterNote({ f, onClear }: { f: { period: string; linked: string; k
     <p className="hint-box plan-note"><Icon name="info" size={16} />
       <span><strong>{what}</strong>{f.period ? <>, counted towards {monthLabel(f.period)}</> : null}. These add up to the figure on Overview. <button className="link-btn" onClick={onClear}>Clear</button></span>
     </p>
+  );
+}
+
+type CategoryTotal = { categoryId: number | null; name: string; colour: string; amount: number };
+
+/** Spending by category, biggest first: the name wraps in its own column, the amount stays right-aligned. */
+function CategoryBreakdown({ byCat, onPick }: { byCat: CategoryTotal[]; onPick: (c: CategoryTotal) => void }) {
+  return (
+    <ul className="side-cats">
+      {byCat.slice(0, 10).map((c) => (
+        <li key={c.categoryId ?? 'none'}>
+          <button onClick={() => onPick(c)} title={`Show ${c.name}`}>
+            <span className="dot" style={{ background: c.colour }} />
+            <span className="grow">{c.name}</span>
+            <Money value={c.amount} />
+          </button>
+          <Progress value={c.amount} max={byCat[0].amount} colour={c.colour} />
+        </li>
+      ))}
+    </ul>
   );
 }

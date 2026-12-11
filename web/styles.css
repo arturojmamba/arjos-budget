@@ -731,15 +731,28 @@ input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); marg
 /* ---------- Phase 4: debts, pay guide, layout fixes ---------- */
 .side-totals { grid-template-columns: 1fr; gap: 8px; }
 .side-totals > div { flex-direction: row; justify-content: space-between; align-items: baseline; }
-/* Below the two-column width the summary would land under every row of the list: it goes on top
-   instead, as a strip (totals in a row, the six biggest categories in two columns). */
+/* Transactions (1.22): where the side summary fits (1280 and up) it sits beside the list. Below that,
+   payments come first: the totals become one line under the toolbar, and the category breakdown waits
+   behind a toggle. On a phone the toolbar and totals stay at the top as the list scrolls. */
+.txn-mini, .txn-cat-toggle, .txn-cats { display: none; }
 @media (max-width: 1279px) {
-  .txn-page .side-sticky { order: -1; }
-  .txn-page .side-totals { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
-  .txn-page .side-totals > div { flex-direction: column; }
-  .txn-page .side-cats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 28px; }
-  .txn-page .side-cats li:nth-child(n + 7) { display: none; }
+  .txn-page .side-sticky { display: none; }
+  .txn-mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+  .txn-mini > div { background: var(--surface); border-radius: 10px; padding: 6px 12px; display: flex; flex-direction: column; min-width: 0; }
+  .txn-mini > div > span:first-child { font-size: 12px; color: var(--text-2); }
+  .txn-mini .money { font-size: 15px; font-weight: 600; }
+  .txn-cat-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; margin-top: 4px; padding: 6px 2px; border: 0; background: none; font: inherit; font-size: 13px; color: var(--text); text-align: left; cursor: pointer; }
+  .txn-cat-toggle strong { color: var(--accent-text); font-weight: 600; }
+  .txn-cat-toggle .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .txn-cat-toggle .chev { margin-left: auto; flex: none; color: var(--accent-text); transition: transform 180ms var(--ease-out); }
+  .txn-cat-toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
+  .txn-cats { display: block; margin-bottom: 12px; }
 }
+@media (prefers-reduced-motion: reduce) { .txn-cat-toggle .chev { transition: none; } }
+/* Category rows: the name wraps in its own column, at least 16px from its amount. */
+.side-cats li { column-gap: 16px; }
+.side-cats .grow { overflow-wrap: anywhere; line-height: 1.3; }
+.side-cats .money { font-weight: 600; }
 .position-link { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 2px; padding: 12px 12px; background: var(--surface-2); border-radius: 10px; }
 .position-link:hover { outline: 1px solid var(--border-strong); }
 .debt-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -863,6 +876,21 @@ input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); marg
 .cal-amt { font-size: 11px; font-weight: 600; color: var(--text-2); white-space: nowrap; max-width: 100%; font-variant-numeric: tabular-nums; }
 .cal-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 @media (max-width: 760px) { .cal-cell { min-height: 50px; padding: 4px 1px; } .cal-amt { font-size: 11px; } }
+/* Bills and income: every day opens, in any month, and the list follows the calendar's month (1.22). */
+.bill-cal .cal-cell { cursor: pointer; min-height: 64px; gap: 2px; }
+@media (hover: hover) { .bill-cal button.cal-cell:hover { background: var(--fill); } }
+.bill-cal .cal-cell.empty { cursor: default; }
+.bill-cal .cal-cell.on { background: var(--fill-2); box-shadow: inset 0 0 0 1.5px var(--accent-line); }
+.bill-cal .cal-dots { margin-bottom: 1px; }
+.bills-due { display: flex; flex-direction: column; min-width: 0; }
+.bills-due > .card { flex: 1 1 auto; display: flex; flex-direction: column; }
+.due-day-sum { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0 20px 8px; }
+.due-title.changed { border-radius: 6px; animation: due-flash 900ms var(--ease-out); }
+@keyframes due-flash { from { background: var(--accent-soft); box-shadow: 0 0 0 4px var(--accent-soft); } }
+@media (prefers-reduced-motion: reduce) { .due-title.changed { animation: none; } }
+/* When the two columns stack, the calendar comes first and the list it drives sits under it. */
+@media (max-width: 1100px) { .grid-main > .bill-cal { order: -1; } }
+@media (max-width: 760px) { .bill-cal .cal-cell { min-height: 56px; padding: 3px 0; } .bill-cal .cal-amt { font-size: 11px; letter-spacing: -0.01em; } }
 
 /* ---------- Debts: sections and pay in 3 ---------- */
 .section-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
@@ -2439,6 +2467,12 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
   .no-phone { display: none; }
   .phone-only { display: inline; }
   .txn-check { width: 22px; height: 22px; }
+  .txn-dock { position: sticky; top: var(--topbar-h, 56px); z-index: 10; margin: 0 -16px; padding: 4px 16px 8px; background: color-mix(in srgb, var(--bg) 92%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+  .txn-mini { gap: 6px; margin-top: 6px; }
+  .txn-mini > div { padding: 4px 10px; }
+  /* One whole month: the totals line above already names it and gives its totals. */
+  .txn-page .month-head.only { display: none; }
+  .txn-mini .money { font-size: 14px; }
   .reorder { opacity: 1; }
   .reorder .icon-btn { width: 32px; height: 32px; }
   /* Skipped import rows: what it was on one line, the buttons under it. */
