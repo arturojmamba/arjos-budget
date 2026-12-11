@@ -116,6 +116,9 @@ export function MoneyFlowChart({ data, onCategory }: { data: MoneyFlowData; onCa
     setTip({ x: e.clientX - box.left + ref.current!.scrollLeft, y: e.clientY - box.top, title, rows });
   };
   const leave = () => { setFocus(null); setTip(null); };
+  // Hover highlights only for a mouse: on a touchscreen, Safari treats a tap that changes the page on
+  // hover as a hover and swallows the click, so a tap goes straight to what it opens.
+  const hover = (e: React.PointerEvent, f: { node?: string; link?: number }) => { if (e.pointerType === 'mouse') setFocus(f); };
   const pad = 16;
   const svgH = height + pad * 2;
   const describe = `Where the money went: ${money(data.income, { whole: true })} came in, ${money(data.spending, { whole: true })} was spent and ${money(data.saved, { whole: true })} saved.`;
@@ -129,11 +132,14 @@ export function MoneyFlowChart({ data, onCategory }: { data: MoneyFlowData; onCa
             {ribbons.map((r) => {
               const a = byId.get(r.from)!, b = byId.get(r.to)!;
               const on = !lit || lit.links.has(r.i);
+              // A stream into a category opens it, like the category itself.
+              const into = b.categoryId;
               return (
                 <path key={r.i} d={ribbonPath(a.x + NODE_W, b.x, r.sy, r.ty, r.t)} fill={r.colour}
-                  className={`flow-ribbon ${on ? '' : 'dim'} ${lit && on ? 'lit' : ''}`}
-                  onPointerEnter={() => setFocus({ link: r.i })}
-                  onPointerMove={(e) => point(e, `${a.label} → ${b.label}`, [money(r.amount, { whole: true }), `${pct(r.amount, a.amount)} of ${a.label}`])} />
+                  className={`flow-ribbon ${on ? '' : 'dim'} ${lit && on ? 'lit' : ''} ${into != null ? 'drill' : ''}`}
+                  onClick={into != null ? () => onCategory(into) : undefined}
+                  onPointerEnter={(e) => hover(e, { link: r.i })}
+                  onPointerMove={(e) => { if (e.pointerType === 'mouse') point(e, `${a.label} → ${b.label}`, [money(r.amount, { whole: true }), `${pct(r.amount, a.amount)} of ${a.label}`]); }} />
               );
             })}
           </g>
@@ -151,10 +157,14 @@ export function MoneyFlowChart({ data, onCategory }: { data: MoneyFlowData; onCa
                 role={drill ? 'button' : undefined} tabIndex={drill ? 0 : undefined}
                 aria-label={drill ? `${n.label}, ${money(n.amount, { whole: true })}. Look inside` : undefined}
                 onClick={go} onKeyDown={(e) => { if (drill && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); go(); } }}
-                onFocus={() => setFocus({ node: n.id })} onBlur={leave}
-                onPointerEnter={() => setFocus({ node: n.id })}
-                onPointerMove={(e) => point(e, n.label, [money(n.amount, { whole: true }), share && `${share} of the money`].filter(Boolean) as string[])}>
-                <rect x={n.x - 4} y={n.y - 4} width={NODE_W + 8} height={n.h + 8} fill="transparent" />
+                onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) setFocus({ node: n.id }); }} onBlur={leave}
+                onPointerEnter={(e) => hover(e, { node: n.id })}
+                onPointerMove={(e) => { if (e.pointerType === 'mouse') point(e, n.label, [money(n.amount, { whole: true }), share && `${share} of the money`].filter(Boolean) as string[]); }}>
+                {/* A category's whole row answers a click: the bar, the gap, the name and the amount, out to the
+                    edge. Other bars only cover themselves, so the streams around them stay easy to point at. */}
+                {drill
+                  ? <rect fill="transparent" x={n.x - 4} width={width - n.x + 4} y={Math.min(n.y - 4, ly - 18)} height={Math.max(n.h + 8, 40)} />
+                  : <rect fill="transparent" x={n.x - 4} y={n.y - 4} width={NODE_W + 8} height={n.h + 8} />}
                 <rect className="flow-bar" x={n.x} y={n.y} width={NODE_W} height={n.h} rx={Math.min(3, n.h / 2)} fill={n.colour} />
                 <text x={lx} y={ly - 2} textAnchor={right ? 'start' : 'end'} className="flow-label">{n.label}</text>
                 <text x={lx} y={ly + 14} textAnchor={right ? 'start' : 'end'} className="flow-amount">

@@ -1407,7 +1407,7 @@ html:has(.picture-viewer) { overflow: hidden; }
 .flow-label { font-size: 13px; font-weight: 500; fill: var(--text); }
 .flow-amount { font-size: 12px; fill: var(--text-3); font-variant-numeric: tabular-nums; }
 .flow-node.mid text { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
-.flow-node.drill { cursor: pointer; }
+.flow-node.drill, .flow-ribbon.drill { cursor: pointer; }
 .flow-node:focus { outline: none; }
 .flow-node:focus-visible .flow-bar { stroke: var(--accent-text); stroke-width: 2px; }
 @media (hover: hover) and (pointer: fine) { .flow-node.drill:hover .flow-label { text-decoration: underline; } }
