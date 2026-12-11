@@ -1,16 +1,13 @@
 import { PaceRings, PaceKey, paceTone, useDrawOnce } from '../components/PaceRings.tsx';
-import { PARTS, ScoreAboutButton, ScoreHistory, ScoreRing, type ScoreData } from '../components/score.tsx';
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { PARTS, ScoreAboutButton, ScoreRing, type ScoreData } from '../components/score.tsx';
+import React, { useEffect, useState } from 'react';
 import { api, qs, type Summary, type Plan, type Occurrence, type MonthSpending, type PayCycle } from '../api.ts';
-import { money, monthLabel, pct, dayMonth, relativeDay, addMonths, shortDate, privateLabel, niceName } from '../format.ts';
+import { money, monthLabel, pct, dayMonth, relativeDay, shortDate, privateLabel } from '../format.ts';
 import { Badge, Card, Empty, Money, Stat, useApp, useData, Bubble, Progress, usePaged, LoadError } from '../components/ui.tsx';
-import { Donut, IncomeSpendBars, Cumulative } from '../components/charts.tsx';
-import { GoalStrip } from './Goals.tsx';
-import { PaydayCard } from './Payday.tsx';
+import { Donut } from '../components/charts.tsx';
+import { GoalStrip, type GoalList } from './Goals.tsx';
 import { amountsHidden as amountsHiddenNow } from '../format.ts';
-import { PlanBreakdown } from './Bills.tsx';
 import type { BudgetList } from './Budgets.tsx';
-import { TxnRow } from './Transactions.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { navigate } from '../router.ts';
 
@@ -25,59 +22,61 @@ export function Overview({ month }: { month: string }) {
   if (!s || !plan) return <div className="loading" />;
   const isCurrent = month === meta.currentMonth;
   const open = (upcoming ?? []).filter((o) => o.status !== 'paid' && o.status !== 'skipped');
-  const dueSoon = open.filter((o) => o.dueDate <= addDays(meta.today, 30)).slice(0, 6);
-  const showPlan = plan.billsTotal > 0 || plan.savingsTotal > 0 || plan.debtTotal > 0 || plan.incomeExpected > 0;
-  // This month with a plan: one tile answers "how am I doing?", so the rest needn't repeat it.
+  const dueSoon = open.filter((o) => o.dueDate <= addDays(meta.today, 30)).slice(0, 8);
+  // This month with a plan: one figure answers "how am I doing?", and the rest sit quietly under it.
   const heroOn = isCurrent && plan.incomeExpected > 0 && (plan.billsTotal > 0 || plan.savingsTotal > 0);
   const showBudgets = !!budgets && budgets.budgets.some((b) => b.kind !== 'saving');
   const showDue = isCurrent && dueSoon.length > 0;
 
   const hasData = s.history.some((h) => h.income || h.spending) || s.accounts.some((a) => a.balance !== 0);
-  const catIcon = (id: number | null) => { const c = categories.find((x) => x.id === id); return c?.icon ?? categories.find((x) => x.id === c?.parentId)?.icon ?? 'dots'; };
   const left = s.income - s.spending;
   const paceDiff = s.pace.lastMonthToDate > 0 ? s.pace.spentToDate - s.pace.lastMonthToDate : null;
-  const budgetsRow = (showBudgets || showDue) && (
-    <div className={`ov-row ${showBudgets && showDue ? 'ov-even' : ''}`}>
-      {showBudgets && budgets && (
-        <Card title="Budgets" action={<button className="link-btn" onClick={() => navigate(`/budgets${qs({ m: isCurrent ? undefined : month })}`)}>All budgets</button>}>
-          <div className="stack" style={{ gap: 12 }}>
-            <div className="row gap" style={{ justifyContent: 'space-between' }}>
-              <span><Money value={budgets.summary.spent} className="strong" /> <span className="muted small">of {money(budgets.summary.total)}</span></span>
-              <span className={`small ${budgets.summary.remaining >= 0 ? 'tone-good' : 'tone-bad'}`}>{money(Math.abs(budgets.summary.remaining))} {privateLabel(budgets.summary.remaining >= 0, 'left', 'over', '')}{!amountsHiddenNow() && <> · {pct(budgets.summary.pct)} used</>}</span>
-            </div>
-            <Progress value={budgets.summary.spent} max={budgets.summary.total} />
-            {/* Across the full width the list runs in two columns, so a bar isn't a metre long. */}
-            <ul className={`budget-mini ${showDue ? '' : 'budget-mini-cols'}`}>
-              {budgets.budgets.filter((b) => b.kind !== 'saving').sort((a, b) => b.pct - a.pct).slice(0, 6).map((b) => (
-                <li key={b.id}>
-                  <span className="grow">{b.name}{b.period !== 'monthly' && <span className="muted small"> · {b.period === 'weekly' ? 'this week' : 'this year'}</span>}</span>
-                  <span className={`small ${b.remaining < 0 ? 'tone-bad' : 'muted'}`}>{money(Math.abs(b.remaining))} {privateLabel(b.remaining >= 0, 'left', 'over', '')}</span>
-                  <span className="budget-mini-bar"><Progress value={b.spent} max={b.available} /></span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </Card>
-      )}
-      {showDue && (
-        <Card title="Coming up" pad={false} action={<button className="link-btn" onClick={() => navigate('/bills')}>See all</button>}>
-          <ul className="due-list compact">
-            {dueSoon.map((o) => {
-              const dm = dayMonth(o.dueDate);
-              return (
-                <li key={`${o.recurringId}-${o.dueDate}`} className={`due status-${o.status}`}>
-                  <span className="due-date"><strong>{dm.day}</strong><span>{dm.month}</span></span>
-                  <span className="grow"><span className="due-name">{o.name}</span><span className="muted small">{relativeDay(o.dueDate, meta.today)}</span></span>
-                  {o.status === 'overdue' && <Badge tone="bad">Overdue</Badge>}
-                  <span className={`money ${o.type === 'income' ? 'amt-in' : ''}`}>{o.type === 'income' ? '+' : ''}{money(o.expected)}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
-      )}
-    </div>
+  const incomeSub = plan.incomeExpected > s.income ? `${money(plan.incomeExpected - s.income, { compact: true })} still expected`
+    : plan.incomeExtra > 0 ? `Incl. ${money(plan.incomeExtra, { compact: true })} above usual pay`
+    : s.incomeByCategory.slice(0, 2).map((c) => `${c.name} ${money(c.amount, { compact: true })}`).join(' · ') || 'Nothing yet';
+  const netSub = s.netWorthChange === 0 ? 'Same as last month' : `${s.netWorthChange > 0 ? 'Up' : 'Down'} ${money(Math.abs(s.netWorthChange), { compact: true })} on last month`;
+
+  const budgetsCard = showBudgets && budgets && (
+    <Card title="Budgets" action={<button className="link-btn" onClick={() => navigate(`/budgets${qs({ m: isCurrent ? undefined : month })}`)}>All budgets</button>}>
+      <div className="stack" style={{ gap: 12 }}>
+        <div className="row gap" style={{ justifyContent: 'space-between' }}>
+          <span><Money value={Math.abs(budgets.summary.remaining)} className={`strong ${budgets.summary.remaining < 0 ? 'tone-bad' : ''}`} /> <span className="strong">{privateLabel(budgets.summary.remaining >= 0, 'left', 'over', '')}</span> <span className="muted small">of {money(budgets.summary.total)}</span></span>
+          {!amountsHiddenNow() && <span className="small muted">{pct(budgets.summary.pct)} used</span>}
+        </div>
+        <Progress value={budgets.summary.spent} max={budgets.summary.total} />
+        <ul className="budget-mini">
+          {budgets.budgets.filter((b) => b.kind !== 'saving').sort((a, b) => b.pct - a.pct).slice(0, 6).map((b) => (
+            <li key={b.id}>
+              <span className="grow">{b.name}{b.period !== 'monthly' && <span className="muted small"> · {b.period === 'weekly' ? 'this week' : 'this year'}</span>}</span>
+              <span className={`small ${b.remaining < 0 ? 'tone-bad' : 'muted'}`}>{money(Math.abs(b.remaining))} {privateLabel(b.remaining >= 0, 'left', 'over', '')}</span>
+              <span className="budget-mini-bar"><Progress value={b.spent} max={b.available} /></span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Card>
   );
+  const dueCard = showDue && (
+    <Card title="Coming up" pad={false} action={<button className="link-btn" onClick={() => navigate('/bills')}>Bills and income</button>}>
+      <ul className="due-list compact">
+        {dueSoon.map((o) => {
+          const dm = dayMonth(o.dueDate);
+          const soon = o.status !== 'overdue' && o.dueDate <= addDays(meta.today, 1);
+          return (
+            <li key={`${o.recurringId}-${o.dueDate}`} className={`due status-${o.status}`}>
+              <span className="due-date"><strong>{dm.day}</strong><span>{dm.month}</span></span>
+              <span className="grow"><span className="due-name">{o.name}</span><span className={`small ${soon ? 'tone-warn' : 'muted'}`}>{relativeDay(o.dueDate, meta.today)}</span></span>
+              {o.status === 'overdue' && <Badge tone="bad">Overdue</Badge>}
+              <span className={`money ${o.type === 'income' ? 'amt-in' : ''}`}>{o.type === 'income' ? '+' : ''}{money(o.expected)}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+  // Pairs, so cards side by side end level: spending beside budgets, then what's due beside the score and goals.
+  const besideSpending = budgetsCard || dueCard;
+  const dueLater = budgetsCard ? dueCard : null;
 
   return (
     <div className="page">
@@ -94,72 +93,110 @@ export function Overview({ month }: { month: string }) {
         </div>
       )}
 
-      {s.uncategorised > 0 && (
-        <button className="banner banner-warn" onClick={() => navigate(`/transactions${qs({ uncategorised: 1 })}`)}>
-          <Icon name="tag" size={16} />
-          <span>{s.uncategorised} transaction{s.uncategorised === 1 ? '' : 's'} this month need a category</span>
-          <Icon name="chevron-right" size={16} />
-        </button>
-      )}
-      {/* Before there's any data the welcome is the one next step; payday is only about this month. */}
-      {hasData && isCurrent && <PaydayCard />}
-      {hasData && <HealthBanner />}
-
-      <div className={`stats ${heroOn ? 'stats-hero' : ''}`}>
-        {heroOn && cycle && <FreeHero s={s} plan={plan} cycle={cycle} />}
-        <Stat label="Income" value={<Money value={s.income} />}
-          sub={plan.incomeExpected > s.income ? `${money(plan.incomeExpected - s.income, { compact: true })} still expected`
-            : plan.incomeExtra > 0 ? `Incl. ${money(plan.incomeExtra, { compact: true })} above usual pay`
-            : s.incomeByCategory.slice(0, 2).map((c) => `${c.name} ${money(c.amount, { compact: true })}`).join(' · ') || 'Nothing yet'} />
-        <Stat label="Spent" value={<Money value={s.spending} />} sub={!heroOn && paceDiff != null
-          ? `${money(Math.abs(paceDiff), { compact: true })} ${privateLabel(paceDiff <= 0, 'less', 'more', 'difference')} ${amountsHiddenNow() ? 'vs' : 'than'} ${s.pace.isCurrent ? 'by this point last month' : 'the month before'}`
-          : `${money(s.fixed, { compact: true })} fixed · ${money(s.variable, { compact: true })} variable`} />
-        {heroOn ? null : plan.incomeExpected > 0 && (plan.billsTotal > 0 || plan.savingsTotal > 0) ? (
-          <Stat label={privateLabel(plan.freeToSpend >= 0, 'Free to spend', 'Over budget', 'After bills and spending')} value={<Money value={Math.abs(plan.freeToSpend)} />} tone={plan.freeToSpend >= 0 ? 'good' : 'bad'}
-            sub={`After ${money(plan.committed, { compact: true })} of bills and savings`} />
+      {/* First the answer, then what needs you */}
+      <div className="ov-top">
+        {heroOn && cycle ? (
+          <FreeHero s={s} plan={plan} cycle={cycle} trio={[
+            { label: 'Came in', value: s.income, sub: incomeSub },
+            { label: 'Spent', value: s.spending, sub: `${money(s.fixed, { compact: true })} on fixed costs` },
+            { label: 'Net worth', value: s.netWorth, sub: netSub },
+          ]} />
         ) : (
-          <Stat label={privateLabel(left >= 0, 'Left over', 'Overspent', 'Income minus spending')} value={<Money value={Math.abs(left)} />} tone={left > 0 ? 'good' : left < 0 ? 'bad' : undefined} sub={`Savings rate ${pct(s.savingsRate)}`} />
+          <div className="stats">
+            <Stat label="Income" value={<Money value={s.income} />} sub={incomeSub} />
+            <Stat label="Spent" value={<Money value={s.spending} />} sub={paceDiff != null
+              ? `${money(Math.abs(paceDiff), { compact: true })} ${privateLabel(paceDiff <= 0, 'less', 'more', 'difference')} ${amountsHiddenNow() ? 'vs' : 'than'} ${s.pace.isCurrent ? 'by this point last month' : 'the month before'}`
+              : `${money(s.fixed, { compact: true })} fixed · ${money(s.variable, { compact: true })} variable`} />
+            {plan.incomeExpected > 0 && (plan.billsTotal > 0 || plan.savingsTotal > 0) ? (
+              <Stat label={privateLabel(plan.freeToSpend >= 0, 'Free to spend', 'Over budget', 'After bills and spending')} value={<Money value={Math.abs(plan.freeToSpend)} />} tone={plan.freeToSpend >= 0 ? 'good' : 'bad'}
+                sub={`After ${money(plan.committed, { compact: true })} of bills and savings`} />
+            ) : (
+              <Stat label={privateLabel(left >= 0, 'Left over', 'Overspent', 'Income minus spending')} value={<Money value={Math.abs(left)} />} tone={left > 0 ? 'good' : left < 0 ? 'bad' : undefined} sub={`Savings rate ${pct(s.savingsRate)}`} />
+            )}
+            <Stat label="Net worth" value={<Money value={s.netWorth} />} sub={netSub} />
+          </div>
         )}
-        <Stat label="Net worth" value={<Money value={s.netWorth} />} sub={s.netWorthChange === 0 ? 'Same as last month' : <span>{s.netWorthChange > 0 ? 'Up' : 'Down'} {money(Math.abs(s.netWorthChange), { compact: true })} on last month</span>} />
+        {hasData && isCurrent && <NeedsYou uncategorised={s.uncategorised} due={open} />}
       </div>
 
-      {/* This month: where the money went | where the income goes */}
-      <div className={`ov-row ${showPlan ? 'ov-wide-narrow' : ''}`}>
+      {/* This month: where it went and what's left, then what's coming */}
+      <p className="ov-kicker">{isCurrent ? 'This month' : monthLabel(month)}</p>
+      <div className={`ov-row ${besideSpending ? 'ov-even' : ''}`}>
         <SpendingByCategory s={s} month={month} />
-        {showPlan && (
-          <Card className="plan-card fit-row" title={isCurrent ? 'This month' : monthLabel(month)} action={<button className="link-btn" onClick={() => navigate('/bills')}>Bills</button>}>
-            {/* The tiles above show the income and (with a plan) what's free to spend. */}
-            <PlanBreakdown plan={plan} incomeShown={s.income === plan.incomeExpected} freeShown={plan.incomeExpected > 0 && (plan.billsTotal > 0 || plan.savingsTotal > 0)} explain={false} />
-            <BiggestSpends s={s} catIcon={catIcon} />
-          </Card>
-        )}
+        {besideSpending}
+      </div>
+      <div className="ov-row ov-even ov-pair">
+        {dueLater}
+        <div className="ov-stack">
+          {hasData && isCurrent && <ScoreCard />}
+          <GoalStrip list />
+        </div>
       </div>
 
-      {/* How last week went, as one number: the Coil score */}
-      {hasData && isCurrent && <ScoreCard />}
-
-      {/* Then what this month still asks of you: budgets and what's due */}
-      {budgetsRow}
-
-      {/* Then what you have: every account, grouped by what it is, and the goals in them */}
+      {/* Then what you have */}
+      <p className="ov-kicker">What you have</p>
       <MoneyAndDebt s={s} />
-      <GoalStrip />
 
-      {/* Last, the longer view: the trend, and the latest activity */}
-      <div className="ov-row ov-even">
-        <Card title="Income vs spending" action={<span className="legend"><i className="lg-income" />Income <i className="lg-spend" />Spending <i className="lg-saved" />Saved</span>}>
-          {s.history.some((h) => h.income || h.spending)
-            ? <><IncomeSpendBars data={s.history} height={220} /><HistoryAverages history={s.history} /></>
-            : <Empty icon="trending-up" title="Nothing to compare yet">Import a few months of statements to see income against spending.</Empty>}
-        </Card>
-        <Card title="Recent transactions" pad={false} action={<button className="link-btn" onClick={() => navigate('/transactions')}>See all</button>}>
-          {s.recent.length === 0 ? <Empty icon="list" title="No transactions yet">Your latest payments show here once you import a statement.</Empty> : (
-            <ul className="txn-list compact">{s.recent.map((t) => <TxnRow key={t.id} t={t} showDate />)}</ul>
-          )}
-        </Card>
-      </div>
+      {/* The longer view lives on the pages that own it */}
+      <nav className="ov-more" aria-label="More detail">
+        <span className="muted">The longer view:</span>
+        <a className="chip-link" href="#/reports?tab=flow&months=6"><Icon name="trending-up" size={14} /> Income vs spending, 6 months</a>
+        <a className="chip-link" href={`#/transactions${qs({ month: isCurrent ? undefined : month })}`}><Icon name="list" size={14} /> Latest transactions</a>
+      </nav>
     </div>
   );
+}
+
+type Due = Occurrence;
+type Need = { key: string; icon: string; tone: 'warn' | 'info' | 'good' | 'accent'; what: React.ReactNode; why?: React.ReactNode; action: string; onAct: () => void };
+
+/**
+ * Everything that wants something from you right now, in one list with one button each:
+ * transactions without a category, the health checks, payday, bills due by tomorrow and goals reached.
+ * It isn't shown when there's nothing to do.
+ */
+function NeedsYou({ uncategorised, due }: { uncategorised: number; due: Due[] }) {
+  const { meta, refresh, toast } = useApp();
+  const { data: health } = useData<{ id: string; level: string; title: string; detail: string; link: string; linkLabel: string }[]>(() => api.get('/api/health'), []);
+  const { data: payday } = useData<{ period: string; daysSince: number; stepsDone: number; stepsTotal: number; show: boolean }>(() => api.get('/api/payday/status'), []);
+  const { data: goals } = useData<GoalList>(() => api.get('/api/goals'), []);
+  const needs: Need[] = [];
+  if (uncategorised > 0) needs.push({ key: 'uncat', icon: 'tag', tone: 'warn', what: `${uncategorised} transaction${uncategorised === 1 ? '' : 's'} need${uncategorised === 1 ? 's' : ''} a category`, why: 'This month. Until then they show as Uncategorised in budgets and reports.', action: 'Sort', onAct: () => navigate(`/transactions${qs({ uncategorised: 1 })}`) });
+  if (payday?.show) needs.push({ key: 'payday', icon: 'cash', tone: 'accent', what: payday.daysSince === 0 ? "It's payday" : `Run payday for ${monthLabel(payday.period)}`, why: `${payday.stepsDone} of ${payday.stepsTotal} steps done`, action: payday.stepsDone ? 'Carry on' : 'Start', onAct: () => navigate('/payday') });
+  for (const o of due.filter((d) => d.type !== 'income' && (d.status === 'overdue' || d.dueDate <= addDays(meta.today, 1))).slice(0, 3)) {
+    needs.push({ key: `due-${o.recurringId}-${o.dueDate}`, icon: 'calendar', tone: o.status === 'overdue' ? 'warn' : 'info', what: <>{o.name}, <Money value={o.expected} />, {o.status === 'overdue' ? 'overdue' : relativeDay(o.dueDate, meta.today).toLowerCase()}</>, why: o.status === 'overdue' ? 'Mark it paid if it went out under another name.' : undefined, action: 'Bills', onAct: () => navigate('/bills') });
+  }
+  for (const h of (health ?? []).filter((x) => x.id !== 'uncategorised' && x.id !== 'overdue')) {
+    needs.push({ key: h.id, icon: h.id === 'checkin' ? 'wallet' : h.level === 'warn' ? 'alert' : 'info', tone: h.level === 'warn' ? 'warn' : 'info', what: h.title, why: firstSentence(h.detail), action: h.linkLabel, onAct: () => navigate(h.link) });
+  }
+  for (const g of (goals?.goals ?? []).filter((x) => !x.archived && x.status === 'done')) {
+    needs.push({ key: `goal-${g.id}`, icon: 'check', tone: 'good', what: `${g.name} goal reached`, why: <><Money value={g.saved} /> saved{g.target ? ` of ${money(g.target, { compact: true })}` : ''}</>, action: 'Mark finished', onAct: async () => { await api.put(`/api/goals/${g.id}`, { archived: true }); toast(`${g.name} moved to finished goals`); refresh(); } });
+  }
+  if (!health || !goals || needs.length === 0) return null;
+  return (
+    <Card className="needs-card" pad={false} title="Needs you" action={<span className="needs-count" aria-label={`${needs.length} things`}>{needs.length}</span>}>
+      <ul className="needs-list">
+        {needs.slice(0, 5).map((n) => (
+          <li key={n.key}>
+            <span className={`needs-icon tone-${n.tone}`} aria-hidden="true"><Icon name={n.icon} size={16} /></span>
+            <span className="needs-text"><span className="needs-what" id={`need-${n.key}`}>{n.what}</span>{n.why && <span className="needs-why">{n.why}</span>}</span>
+            <button className="btn btn-sm" onClick={n.onAct} aria-describedby={`need-${n.key}`}>{n.action}</button>
+          </li>
+        ))}
+      </ul>
+      {needs.length > 5 && <p className="needs-more muted small">And {needs.length - 5} more in <button className="link-btn" onClick={() => navigate('/settings')}>Settings › Health</button></p>}
+    </Card>
+  );
+}
+
+/** The first sentence of a health check's detail: enough to say why, short enough to scan. */
+function firstSentence(text: string) {
+  const m = text.match(/^.*?[.!?](\s|$)/);
+  let first = (m ? m[0] : text).trim();
+  // "Car loan, Easy Access Saver: not checked…": the names are in the title's count; keep the reason.
+  const colon = first.indexOf(': ');
+  if (colon > 0) first = first.slice(colon + 2, colon + 3).toUpperCase() + first.slice(colon + 3);
+  return first;
 }
 
 const GROUPS: { key: string; title: string; match: (a: Summary['accounts'][number]) => boolean }[] = [
@@ -265,13 +302,13 @@ function SpendingByCategory({ s, month }: { s: Summary; month: string }) {
   const hiddenTotal = cats.slice(CAT_LIMIT).reduce((t, c) => t + c.amount, 0);
 
   return (
-    <Card className="spend-card" title="Spending by category">
+    <Card className="spend-card" title="Spending by category" action={<button className="link-btn" onClick={() => navigate('/reports')}>Where the money went</button>}>
       {!view ? <div className="loading" /> : cats.length === 0 ? (
         <Empty icon="shopping-bag" title={`No spending recorded in ${monthLabel(m)}`}>Import a statement or add a transaction, and it's split by category here.</Empty>
       ) : (
         <>
           <div className="cat-breakdown">
-            <Donut
+            <Donut size={124} thickness={16}
               items={cats.map((c) => ({ label: c.name, value: c.amount, colour: c.colour }))}
               // This month's total is in the Spent tile; the centre only repeats it for another month.
               centre={m === month
@@ -298,10 +335,6 @@ function SpendingByCategory({ s, month }: { s: Summary; month: string }) {
               )}
             </ul>
           </div>
-          <div className="spark-wrap">
-            <span className="muted small">Spending through {monthLabel(m)}</span>
-            <Cumulative daily={view.daily} month={m} height={88} today={meta.today} />
-          </div>
         </>
       )}
     </Card>
@@ -313,7 +346,7 @@ function SpendingByCategory({ s, month }: { s: Summary; month: string }) {
  * to payday. Over (red) when the plan costs more than this month's pay; "Spending faster" (amber)
  * when well ahead of last month at the same point; otherwise on track (green).
  */
-function FreeHero({ s, plan, cycle }: { s: Summary; plan: Plan; cycle: PayCycle }) {
+function FreeHero({ s, plan, cycle, trio }: { s: Summary; plan: Plan; cycle: PayCycle; trio: { label: string; value: number; sub: string }[] }) {
   const p = s.pace;
   const free = plan.freeToSpend;
   const daysLeft = cycle.daysLeft;
@@ -328,116 +361,35 @@ function FreeHero({ s, plan, cycle }: { s: Summary; plan: Plan; cycle: PayCycle 
   const verdict = tone === 'bad' ? 'Over' : tone === 'warn' ? 'Spending ahead of time' : 'On track';
   const until = cycle.hasPay ? `until payday` : `left this month`;
   return (
-    <div className="stat stat-hero">
-      <div className="stat-hero-body">
-        <div className="stat-hero-top">
-          <p className="stat-label">{free >= 0 ? 'Free to spend' : 'Over this month'}</p>
-          <Badge tone={tone}>{verdict}</Badge>
+    <section className="card hero-card" aria-label="This month at a glance">
+      <div className="hero-main">
+        <div className="hero-body">
+          <div className="hero-label">
+            <p className="stat-label">{free >= 0 ? (cycle.hasPay ? 'Free to spend until payday' : 'Free to spend this month') : 'Over this month'}</p>
+            <Badge tone={tone}>{verdict}</Badge>
+          </div>
+          <p className={`hero-value ${free < 0 ? 'tone-bad' : ''}`}><Money value={Math.abs(free)} /></p>
+          <p className="hero-say">
+            {free < 0
+              ? <>Bills, savings and spending come to more than this month's pay. Spend less or move a saving.</>
+              : <>That's <strong><Money value={perDay} /> a day</strong> for the {daysLeft} day{daysLeft === 1 ? '' : 's'} {until}{ahead !== 0 && Math.abs(ahead) >= 100 ? <>, and <Money value={Math.abs(ahead)} /> {ahead > 0 ? 'more' : 'less'} spent than by this point last month</> : null}.</>}
+          </p>
         </div>
-        <p className={`stat-value ${free < 0 ? 'tone-bad' : ''}`}><Money value={Math.abs(free)} /></p>
-        <p className="stat-sub">
-          {free < 0
-            ? <>Bills, savings and spending come to more than this month's pay. Spend less or move a saving.</>
-            : <><Money value={perDay} /> a day for {daysLeft} day{daysLeft === 1 ? '' : 's'} {until}{ahead !== 0 && Math.abs(ahead) >= 100 ? <>, <Money value={Math.abs(ahead)} /> {ahead > 0 ? 'more' : 'less'} spent than by this point last month</> : null}.</>}
-        </p>
-      </div>
-      <div className="stat-hero-rings">
-        <PaceRings time={time} money={used} tone={tone} drawIn={drawIn} />
-        <PaceKey time={time} money={used} />
-      </div>
-    </div>
-  );
-}
-
-/** The month's biggest purchases, as many as fit beside Spending by category. */
-function BiggestSpends({ s, catIcon }: { s: Summary; catIcon: (id: number | null) => string }) {
-  const { categories } = useApp();
-  const fit = useFitList(s.topSpends.length);
-  if (s.topSpends.length === 0) return null;
-  return (
-    <div className="pace">
-      <div className="pace-top">
-        <span className="muted small strong-label">Biggest spends</span>
-        <div className="pace-top-list" ref={fit.ref}>
-          <ul>
-            {s.topSpends.slice(0, fit.size).map((t) => {
-              const c = categories.find((x) => x.id === t.categoryId);
-              return (
-                <li key={t.id}>
-                  <Bubble colour={c?.colour ?? '#94a3b8'} icon={catIcon(t.categoryId)} size={26} />
-                  <span className="grow ellipsis" title={niceName(t.description)}>{niceName(t.description)}</span><span className="muted small nowrap">{shortDate(t.date)}</span>
-                  <Money value={t.amount} />
-                </li>
-              );
-            })}
-          </ul>
+        <div className="stat-hero-rings">
+          <PaceRings time={time} money={used} tone={tone} drawIn={drawIn} />
+          <PaceKey time={time} money={used} />
         </div>
       </div>
-    </div>
-  );
-}
-
-/** As many biggest spends as fit the card (it takes its height from its neighbour); 3 when stacked. */
-function useFitList(total: number, fallback = 3) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState(Math.min(total, fallback));
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const measure = () => {
-      const card = el.closest<HTMLElement>('.fit-row');
-      if (!card || !getComputedStyle(card).contain.includes('size')) { if (card) card.style.minHeight = ''; setSize(Math.min(total, fallback)); return; }
-      const li = el.querySelector('li');
-      const rowH = li?.getBoundingClientRect().height || 26;
-      const gap = 8;
-      // The card takes its neighbour's height, but never so short that the list is cut off: make it tall
-      // enough for at least `fallback` rows (everything above the list stays the same height, so this is stable).
-      const want = Math.min(total, fallback);
-      const above = card.getBoundingClientRect().height - el.clientHeight;
-      const needed = Math.ceil(above + 8 + want * rowH + (want - 1) * gap);
-      const minH = `${Math.max(360, needed)}px`;
-      if (card.style.minHeight !== minH) card.style.minHeight = minH;
-      const room = el.clientHeight - 8;
-      const n = Math.max(want, Math.min(total, Math.floor((room + gap) / (rowH + gap))));
-      setSize((cur) => (cur === n ? cur : n));
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [total, fallback]);
-  return { ref, size };
-}
-
-/** Averages over the months shown in the chart that have any data. */
-function HistoryAverages({ history }: { history: Summary['history'] }) {
-  const months = history.filter((h) => h.income || h.spending);
-  if (months.length === 0) return null;
-  const avgIn = Math.round(months.reduce((t, h) => t + h.income, 0) / months.length);
-  const avgOut = Math.round(months.reduce((t, h) => t + h.spending, 0) / months.length);
-  const saved = avgIn - avgOut;
-  const avgSaved = Math.round(months.reduce((t, h) => t + h.saved, 0) / months.length);
-  return (
-    <div className="hist-avg">
-      <div><span className="muted small">Avg income</span><Money value={avgIn} className="strong amt-in" /></div>
-      <div><span className="muted small">Avg spending</span><Money value={avgOut} className="strong" /></div>
-      <div><span className="muted small">Avg {privateLabel(saved >= 0, 'left over', 'overspent', 'difference')}</span><Money value={Math.abs(saved)} className={`strong ${saved >= 0 ? 'tone-good' : 'tone-bad'}`} /><span className="muted small">{avgIn > 0 ? `${Math.round((saved / avgIn) * 100)}% of income` : ''}</span></div>
-      <div><span className="muted small">Avg saved</span><Money value={avgSaved} className="strong amt-saved" /><span className="muted small">into savings and investments</span></div>
-    </div>
-  );
-}
-
-/** A quiet nudge when the data health checks (other than uncategorised, shown above) find something. */
-function HealthBanner() {
-  const { data } = useData<{ id: string; title: string }[]>(() => api.get('/api/health'), []);
-  const issues = (data ?? []).filter((h) => h.id !== 'uncategorised');
-  if (!issues.length) return null;
-  return (
-    <button className="banner banner-info" onClick={() => navigate('/settings')}>
-      <Icon name="info" size={16} />
-      <span>{issues.length === 1 ? issues[0].title : `${issues.length} things to tidy up: ${issues.slice(0, 2).map((i) => i.title).join(' · ')}${issues.length > 2 ? '…' : ''}`}</span>
-      <Icon name="chevron-right" size={16} />
-    </button>
+      <dl className="hero-trio">
+        {trio.map((t) => (
+          <div key={t.label}>
+            <dt>{t.label}</dt>
+            <dd className="hero-trio-value"><Money value={t.value} /></dd>
+            <dd className="hero-trio-sub">{t.sub}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -459,7 +411,7 @@ function ScoreCard() {
     <Card title="Coil score" action={<span className="row gap"><ScoreAboutButton /><button className="link-btn" onClick={() => open(s.from)}>Last week</button></span>}>
       <div className="ov-score">
         <button type="button" className="ov-score-ring" onClick={() => open(s.from)} aria-label={`Open last week: ${s.score}, ${s.band}`}>
-          <ScoreRing score={s} size={120} label="Last week's Coil score" />
+          <ScoreRing score={s} size={104} label="Last week's Coil score" />
         </button>
         <div className="ov-score-text">
           <p className="score-band">{s.band}</p>
@@ -469,9 +421,6 @@ function ScoreCard() {
             {PARTS.map((p) => <li key={p.key}><i style={{ background: p.colour }} aria-hidden="true" />{p.label} <strong>{s.parts[p.key]}</strong><span className="muted">/{p.max}</span></li>)}
           </ul>
           {now && <p className="small muted">This week so far: <strong className="ov-score-now">{now.score}</strong> · {now.band}</p>}
-        </div>
-        <div className="ov-score-history">
-          <ScoreHistory history={data.history} selected={s.from} onPick={open} height={150} />
         </div>
       </div>
     </Card>

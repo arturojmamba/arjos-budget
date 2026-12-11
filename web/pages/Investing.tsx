@@ -82,7 +82,7 @@ function AllInvestments({ inv, selected }: { inv: InvAccounts; selected: number 
   const { params } = useRoute();
   return (
     <Card title="All your investments" pad={false}>
-      <div className="stats inv-total">
+      <div className="stats stats-lead inv-total">
         <Stat label="Value" value={<Money value={inv.total.value} />} />
         <Stat label="Money put in" value={<Money value={inv.total.putIn} />} />
         <Stat label="Up or down" value={<Money value={inv.total.growth} sign />} tone={inv.total.growth > 0 ? 'good' : inv.total.growth < 0 ? 'bad' : undefined} sub="value vs money put in" />
@@ -137,7 +137,7 @@ function TradingAccount({ accountId, onSynced }: { accountId: number; onSynced: 
         </div>
       </div>
 
-      <div className="stats">
+      <div className="stats stats-lead">
         <Stat label="Value" value={<Money value={s.value} />}
           sub={waiting ? `${money(waiting)} of it not invested yet` : s.cash.total ? `including ${money(s.cash.total)} cash` : 'all invested'} />
         <Stat label="Money put in" value={<Money value={s.netDeposited} />}

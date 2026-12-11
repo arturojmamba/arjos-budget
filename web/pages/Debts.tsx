@@ -64,7 +64,7 @@ export function Debts() {
   return (
     <div className="page">
       <DoubledPayments />
-      <div className="stats">
+      <div className="stats stats-lead">
         <Stat label="Total owed" value={<Money value={totals.owed} />} tone={carried > 0 ? 'bad' : undefined}
           sub={totals.interestNext > 0 ? `About ${money(totals.interestNext)} interest next month`
             : totals.owed > 0 && carried === 0 ? 'All on cards you clear each month' : 'No interest being charged'} />

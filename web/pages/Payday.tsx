@@ -421,18 +421,3 @@ function OwnSteps({ data, onCheck, onChange }: { data: PaydayData; onCheck: (key
   );
 }
 
-/** Overview nudge, shown for the first ten days after payday until the routine's finished. */
-export function PaydayCard() {
-  const { data } = useData<{ cycle: string; period: string; daysSince: number; stepsDone: number; stepsTotal: number; completedAt: string | null; show: boolean }>(() => api.get('/api/payday/status'), []);
-  if (!data?.show) return null;
-  return (
-    <button className="payday-card" onClick={() => navigate('/payday')}>
-      <span className="payday-card-icon"><Icon name="cash" size={20} /></span>
-      <span className="grow">
-        <strong>{data.daysSince === 0 ? "It's payday!" : `Payday was ${shortDate(data.cycle)}`}</strong>
-        <span className="small">Run your payday routine for {monthLabel(data.period)} · {data.stepsDone} of {data.stepsTotal} steps done</span>
-      </span>
-      <span className="btn btn-primary btn-sm">{data.stepsDone ? 'Carry on' : 'Start'}</span>
-    </button>
-  );
-}

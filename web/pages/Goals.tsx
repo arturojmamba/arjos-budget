@@ -44,7 +44,7 @@ export function Goals() {
 
   return (
     <div className="page">
-      <div className="stats">
+      <div className="stats stats-lead">
         <Stat label="In your goals" value={<Money value={t.saved} />} sub={t.target ? `of ${money(t.target, { compact: true })} in targets` : `${t.count} goal${t.count === 1 ? '' : 's'}`} />
         <Stat label={`Added in ${monthLabel(meta.currentMonth, true)}`} value={<Money value={t.thisMonth} />} tone={t.thisMonth > 0 ? 'saved' : t.thisMonth < 0 ? 'bad' : undefined}
           sub={t.monthlyTarget ? `${money(t.monthlyTarget, { compact: true })} a month planned` : 'Set monthly amounts to plan ahead'} />
@@ -446,26 +446,44 @@ function MoveModal({ g, list, onClose }: { g: Goal; list: GoalList; onClose: () 
   );
 }
 
-/** Compact goal tiles for the Overview page. */
-export function GoalStrip() {
+/** Overview's goals: rows with a ring each (`list`) beside the score, or tiles across the page. */
+export function GoalStrip({ list = false }: { list?: boolean }) {
   const { data } = useData<GoalList>(() => api.get('/api/goals'), []);
   if (!data) return null;
-  const goals = data.goals.filter((g) => !g.archived).slice(0, 4);
+  const goals = data.goals.filter((g) => !g.archived).slice(0, list ? 3 : 4);
   if (!goals.length) return null;
+  const note = (g: Goal) => g.thisMonth ? `${money(g.thisMonth, { sign: true, compact: true })} this month` : g.status === 'done' ? 'Reached' : 'Nothing added this month';
   return (
     <Card title="Goals" action={<button className="link-btn" onClick={() => navigate('/goals')}>All goals</button>}>
-      <div className="goal-strip">
-        {goals.map((g) => (
-          <button key={g.id} className="goal-tile" onClick={() => navigate('/goals')}>
-            <Ring value={g.progress ?? (g.saved > 0 ? 1 : 0)} colour={g.colour} size={52}><span className="goal-emoji sm"><CatGlyph icon={g.icon ?? '🎯'} size={18} /></span></Ring>
-            <span className="goal-tile-text">
-              <span className="strong ellipsis">{g.name}</span>
-              <span className="small"><Money value={g.saved} />{g.target ? <span className="muted"> of {money(g.target, { compact: true })}</span> : null}</span>
-              <span className={`small ${g.thisMonth > 0 ? 'amt-saved' : 'muted'}`}>{g.thisMonth ? `${money(g.thisMonth, { sign: true, compact: true })} this month` : g.status === 'done' ? 'Reached' : 'Nothing added this month'}</span>
-            </span>
-          </button>
-        ))}
-      </div>
+      {list ? (
+        <ul className="goal-rows">
+          {goals.map((g) => (
+            <li key={g.id}>
+              <button onClick={() => navigate('/goals')}>
+                <Ring value={g.progress ?? (g.saved > 0 ? 1 : 0)} colour={g.colour} size={40}><span className="goal-emoji sm"><CatGlyph icon={g.icon ?? '🎯'} size={15} /></span></Ring>
+                <span className="goal-tile-text">
+                  <span className="strong ellipsis" title={g.name}>{g.name}</span>
+                  <span className="small muted"><Money value={g.saved} />{g.target ? ` of ${money(g.target, { compact: true })}` : null}</span>
+                </span>
+                {g.status === 'done' ? <Badge tone="good">Reached</Badge> : <span className={`small nowrap ${g.thisMonth > 0 ? 'amt-saved' : 'muted'}`}>{note(g)}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="goal-strip">
+          {goals.map((g) => (
+            <button key={g.id} className="goal-tile" onClick={() => navigate('/goals')}>
+              <Ring value={g.progress ?? (g.saved > 0 ? 1 : 0)} colour={g.colour} size={52}><span className="goal-emoji sm"><CatGlyph icon={g.icon ?? '🎯'} size={18} /></span></Ring>
+              <span className="goal-tile-text">
+                <span className="strong ellipsis">{g.name}</span>
+                <span className="small"><Money value={g.saved} />{g.target ? <span className="muted"> of {money(g.target, { compact: true })}</span> : null}</span>
+                <span className={`small ${g.thisMonth > 0 ? 'amt-saved' : 'muted'}`}>{note(g)}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
     </Card>
   );
 }

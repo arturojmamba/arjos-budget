@@ -125,14 +125,14 @@ System sans for everything in the app; tabular numbers for every amount. The ser
 - **Title** (600, 15px): card titles.
 - **Body** (400, 14px): rows, descriptions.
 - **Label** (500, 12px): captions under figures, table headers, hints.
-- **Sizes** come from one scale: 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 26, 32. No half pixels.
+- **Sizes** come from one scale: 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 26, 32, and for a page's one lead figure 34 (phone), 40 and 48 (Overview's Free to spend). No half pixels.
 - **Weights** are 400, 500, 600 and 700 only; 700 is for headlines and figures. Bold inside a figure inherits its weight.
 - **Tracking follows size**: `--track-display` (-0.025em) at 26px and up, `--track-title` (-0.02em) at 20-24px, `--track-head` (-0.01em) at 15-18px, 0 for body and small text. Never write a letter-spacing value by hand.
 - **Money** shows pence in figures and rows. Captions, calendar cells and chart labels round to whole pounds.
 
 ### Named Rules
 
-- **Text that tells you something is never cut off with "…".** It wraps: up to two lines in stat tiles (`.stat-sub`), and a headline sentence (the Free to spend sentence in `.stat-hero`) wraps in full. "…" is only for names in dense lists (transactions, accounts, categories), and the full name must be in a `title` so it shows on hover.
+- **Text that tells you something is never cut off with "…".** It wraps: up to two lines in stat tiles (`.stat-sub`), and a headline sentence (the Free to spend sentence in `.hero-say`) wraps in full. "…" is only for names in dense lists (transactions, accounts, categories), and the full name must be in a `title` so it shows on hover.
   Why: a cut-off note hides exactly the detail you were looking for.
   <!-- 2026-11-14: "in the overview page where it says income, loan repayment - you cant fully see the text, please fix" -->
 
@@ -141,6 +141,19 @@ System sans for everything in the app; tabular numbers for every amount. The ser
 A source-list sidebar (Overview and Reports, then Everyday, Plan, Wealth and Manage, grouped by what you're doing and ordered by how often you use them; 13px labels, icons in the accent, the current page a grey fill), a large title (28px) in the top bar, content in a grid of borderless panels with an 18px gap. Rows inside a panel are separated by hairlines inset 20px from each edge; the first row has none.
 
 Spacing is on a 4px grid (4, 8, 12, 16, 20, 24, 32), with 2px for hairline gaps. The one exception is 18px: the gap between cards and the padding inside them.
+
+### Overview: the answer, then what needs you
+
+Overview answers "am I OK?" and "what do I need to do?" before anything else, and shows each number once. Top to bottom:
+
+1. **Free to spend** (`FreeHero`): the one large figure (48px), a sentence with the daily amount to payday, the pace rings, and Came in, Spent and Net worth as a quiet row of three under a hairline in the same card. In a past month, or with no plan, the four plain stat tiles show instead.
+2. **Needs you** (`NeedsYou`), beside it: everything that wants something from you now, one sentence and one button each, at most five. Transactions without a category this month, payday when it's due, bills overdue or due by tomorrow, the health checks (server/health.ts), and goals reached. The card isn't shown when there's nothing to do. Banners for these don't appear on Overview any more.
+3. **This month:** Spending by category beside Budgets, then Coming up beside the Coil score and Goals (stacked so the pair ends level).
+4. **What you have:** Money and debt.
+5. Links to the longer view: income against spending (Reports › Money in and out) and the latest transactions. The six-month chart, Biggest spends, "where this month's income goes" and recent transactions belong to Reports, Bills and Transactions, not here.
+
+On a phone the order is the same, single column; the category donut, the trio's captions and the longer-view links are left out, and Coming up stops at six.
+<!-- 2026-12-11: redesign from a refactoring-ui and ux-heuristics review: "Lead with one answer", "Put what needs you in one place", "Show each number once"; approved from a side-by-side preview ("Yes, build it") -->
 
 ### Named Rules
 
@@ -176,13 +189,14 @@ Panels 12px radius; inputs and insets 8px; dialogs 16px; buttons, badges, chips 
 - **Dialogs that add something go in steps when one screen would be too much** (Add bill, Add a debt, Pay in 3, New category, New goal): a step header ("Step 2 of 3 · When"), Next, Back, and optional extras last, which can be skipped. `useSteps`, `StepHeader` and `StepPane` do this. Short dialogs (Add transaction, Add account, New budget, rules) stay one screen. Editing is always one screen, with less-used fields under **More options** (`MoreOptions`), open when they already hold something; the icon picker always sits under its own section. No hand-made "show more" links in dialogs.
   Why: "make the popups consistent throughout the app meaning using steps when the popups are too overbearing".
   <!-- 2026-12-05 -->
-- **Coil score:** one number out of 100 for each Monday-to-Sunday week, like Health's sleep score: Spending 50, Steadiness 30, Surprises 20, in bands Very low 0–40, Low 41–60, OK 61–80, High 81–95, Very high 96+. The ring (`ScoreRing`) has a segment per part, sized by what it's worth and filled clockwise from the top, each in its own colour (`--score-spending`, `--score-steadiness`, `--score-surprises`); it is not a pace ring. Past weeks are points on a thin line with the axis on the right (`ScoreHistory`). Overview leads with last week's full score, since this week isn't over; the weekly report shows its own week, "so far" while it's running. The (i) opens the explainer (`ScoreAbout`). Worked out in server/score.ts.
+- **Coil score:** one number out of 100 for each Monday-to-Sunday week, like Health's sleep score: Spending 50, Steadiness 30, Surprises 20, in bands Very low 0–40, Low 41–60, OK 61–80, High 81–95, Very high 96+. The ring (`ScoreRing`) has a segment per part, sized by what it's worth and filled clockwise from the top, each in its own colour (`--score-spending`, `--score-steadiness`, `--score-surprises`); it is not a pace ring. Past weeks are points on a thin line with the axis on the right (`ScoreHistory`), in the weekly report. Overview shows last week's full score as a ring and its parts, without the history, since this week isn't over; the weekly report shows its own week, "so far" while it's running. The (i) opens the explainer (`ScoreAbout`). Worked out in server/score.ts.
   <!-- 2026-12-05 -->
 - **Notifications:** a bell in Overview's top bar. It's red while something is unread and plain otherwise; opening it reads everything, and what was new keeps a blue dot until it closes. The popover is anchored to the bell, newest first, 5 to a page. Notices stay until deleted (each one, or Delete all after a confirm). The inbox holds everything Coil works out to tell you, whether or not system notifications are on (server/inbox.ts).
   <!-- 2026-12-05 -->
 - **Pictures on a transaction** (receipts) sit under its notes, in "Notes, pictures and month": square thumbnails, Add picture (on a phone it offers the camera), up to 10. A photo is shrunk on the device to 2,000px on its longest side before it's sent, and kept in the database so backups carry it. A picture opens in a viewer as large as the window, with arrows between them; deleting asks first. A transaction with pictures shows a paperclip in the list (server/pictures.ts, Pictures.tsx).
   <!-- 2026-12-07: "let transactions able to hold pictures in their notes, for example receipts users might want to store" -->
 - **Figures** (stat tiles and other headline amounts) use SF Pro Rounded, as Apple's Health and Fitness do.
+- **A page's headline figures lead with one answer** (`.stats.stats-lead`): one card, the page's main figure first and large (40px; 34px on a phone), the others smaller (20px; 16px) beside it, split by hairlines. On a phone the lead takes the top row and the rest share the row below without their captions. Accounts leads with Net worth, Bills with Bills still to pay this month, Debts with Total owed, Goals with In your goals, Investing with Value, Budgets with what's left. Use it for any new page's headline figures; plain `.stats` tiles are for reports, where the figures are equals.
 - **Colour tags:** an account's colour is a 10px dot, never a bar.
 - **Calendar:** cells have no box; today is the date in an accent circle; the picked day is a grey fill.
 - **Text links** (`.link-btn`) are secondary text with a faint underline that darkens on hover. The accent is kept for the primary button, the selected item and focus, so it stays rare on a screen.
@@ -212,7 +226,7 @@ Panels 12px radius; inputs and insets 8px; dialogs 16px; buttons, badges, chips 
 - **The £ in the Coil mark is a bold sans (Inter Bold), never a serif.** The serif is only for the word "Coil".
   Why: the serif £ looked off inside the coil; a bold sans holds its shape at small sizes.
   <!-- 2026-11-13: "the £ sign looks weird" → "bold sans is the best" -->
-- **Pace rings** are Coil's signature: outer gold ring = time through the pay cycle, inner ring = share of spending money used, with the snake's head at its tip. Inner is green while behind time, amber when 10+ points ahead, red when over. Shown in the Overview hero tile and at the top of Payday. Don't use them for anything else.
+- **Pace rings** are Coil's signature: outer gold ring = time through the pay cycle, inner ring = share of spending money used, with the snake's head at its tip. Inner is green while behind time, amber when 10+ points ahead, red when over. Shown in Overview's Free to spend card and at the top of Payday. Don't use them for anything else.
 
 ## Motion (1.10)
 

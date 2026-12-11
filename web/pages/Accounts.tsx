@@ -31,10 +31,10 @@ export function Accounts() {
 
   return (
     <div className="page">
-      <div className="stats">
+      <div className="stats stats-lead">
+        <Stat label="Net worth" value={<Money value={assets + debts} />} sub="What you have, less what you owe" />
         <Stat label="What you have" value={<Money value={assets} />} />
         <Stat label="What you owe" value={<Money value={-debts} />} tone={debts < 0 ? 'bad' : undefined} />
-        <Stat label="Net worth" value={<Money value={assets + debts} />} />
       </div>
 
       <LateOnAccounts />

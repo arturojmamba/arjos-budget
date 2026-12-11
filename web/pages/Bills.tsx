@@ -45,10 +45,10 @@ export function Bills() {
 
   return (
     <div className="page">
-      <div className="stats">
+      <div className="stats stats-lead">
+        <Stat label="Bills still to pay this month" value={<Money value={plan.billsRemaining} />} sub={`${money(plan.billsPaid, { compact: true })} of ${money(plan.billsTotal, { compact: true })} bills paid so far`} />
         <Stat label="Committed this month" value={<Money value={plan.committed} />}
           sub={plan.committedShare != null ? `${pct(plan.committedShare)} of income · bills, savings${plan.debtTotal ? ', debts' : ''}` : 'Bills and savings due'} />
-        <Stat label="Bills still to pay" value={<Money value={plan.billsRemaining} />} sub={`${money(plan.billsPaid, { compact: true })} of ${money(plan.billsTotal, { compact: true })} bills paid`} />
         <Stat label="Regular costs per month" value={<Money value={plan.monthly.bills + plan.monthly.subscriptions} />}
           sub="Bills and subscriptions, yearly ones spread out" />
         <Stat label="Income this month" value={<Money value={plan.incomeExpected} />}

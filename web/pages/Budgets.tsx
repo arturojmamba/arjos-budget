@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { api, qs } from '../api.ts';
-import { money, monthLabel, parseAmount, penceToInput, pct } from '../format.ts';
+import { money, monthLabel, parseAmount, penceToInput, pct, amountsHidden } from '../format.ts';
 import { AccountSelect, Badge, Bubble, Card, Empty, Field, Modal, Money, Progress, Segmented, useApp, useConfirm, useData, usePageAdd, LoadError } from '../components/ui.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { navigate } from '../router.ts';
@@ -80,11 +80,10 @@ export function Budgets({ month }: { month: string }) {
           <Card>
             <div className="budget-summary">
               <div className="stack" style={{ gap: 8 }}>
-                <div className="budget-summary-nums">
-                  <div><span className="muted small">Budgeted for {monthLabel(month)}</span><Money value={summary.total} className="strong" /></div>
-                  <div><span className="muted small">Spent</span><Money value={summary.spent} className="strong" /></div>
-                  <div><span className="muted small">{summary.remaining >= 0 ? 'Left' : 'Over'}</span><Money value={Math.abs(summary.remaining)} className={`strong ${summary.remaining >= 0 ? 'tone-good' : 'tone-bad'}`} /></div>
-                  <div><span className="muted small">Used</span><span className="strong">{pct(summary.pct)}</span></div>
+                <div className="budget-lead">
+                  <span className="stat-label">{summary.remaining >= 0 ? `Left in your budgets for ${monthLabel(month)}` : `Over your budgets for ${monthLabel(month)}`}</span>
+                  <Money value={Math.abs(summary.remaining)} className={`budget-lead-value ${summary.remaining < 0 ? 'tone-bad' : ''}`} />
+                  <span className="budget-lead-sub"><Money value={summary.spent} /> spent of <Money value={summary.total} />{!amountsHidden() && <> · {pct(summary.pct)} used</>}</span>
                 </div>
                 <Progress value={summary.spent} max={summary.total} />
                 <div className="row gap small">
