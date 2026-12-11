@@ -86,6 +86,11 @@ export const RECURRING_TYPE_LABELS: Record<string, string> = {
 };
 
 /** "in 3 days", "today", "2 days ago" */
+/** "Thu 26 Nov": a day you can place in the week without a year. */
+export function dayShort(iso: string): string {
+  return new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
 export function relativeDay(iso: string, today: string): string {
   const d = Math.round((new Date(iso + 'T00:00:00').getTime() - new Date(today + 'T00:00:00').getTime()) / 86400000);
   if (d === 0) return 'Today';

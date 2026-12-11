@@ -6,6 +6,7 @@
  * when it appears — imported or entered by hand — and recorded in
  * recurring_payments. Due dates without a match are upcoming or overdue.
  */
+import { coverage } from './freshness.ts';
 import { interestCategoryId } from './monthfigures.ts';
 import { type DB, tx, getSetting, setSetting } from './db.ts';
 import { incomeMonth } from './paycycle.ts';
@@ -585,11 +586,27 @@ export interface Occurrence {
   categoryIcon: string | null;
   /** A regular payment towards a card or loan (a 'saving' item paying a debt account). */
   isDebt: boolean;
+  accountId: number;
+  /**
+   * The last date the account's imported statements cover (null when you don't import into it).
+   * A payment due after this can't have been seen yet: it's "not yet seen", never overdue.
+   */
+  seenTo: string | null;
 }
 
-function statusFor(due: string, today: string): OccurrenceStatus {
+/**
+ * Upcoming before its date; due for a few days after; then overdue. For an account you import into,
+ * overdue waits until a statement covers those few days: until then Coil can't know whether it went out.
+ */
+function statusFor(due: string, today: string, seenTo: string | null): OccurrenceStatus {
   if (due > today) return 'upcoming';
-  return daysBetween(due, today) <= GRACE_DAYS ? 'due' : 'overdue';
+  if (daysBetween(due, today) <= GRACE_DAYS) return 'due';
+  return seenTo != null && seenTo < addDays(due, GRACE_DAYS) ? 'due' : 'overdue';
+}
+
+/** True when a payment that isn't marked paid falls after the account's last statement: Coil can't have seen it yet. */
+export function notYetSeen(o: Pick<Occurrence, 'status' | 'dueDate' | 'seenTo'>): boolean {
+  return o.status !== 'paid' && o.status !== 'skipped' && o.seenTo != null && o.seenTo < o.dueDate;
 }
 
 /** Every due date in [from, to] across active items, with its status. */
@@ -600,8 +617,10 @@ export function occurrences(db: DB, from: string, to: string, today = todayIso()
      LEFT JOIN accounts ta ON ta.id = r.transfer_account_id
      WHERE r.active = 1`,
   ).all() as any[];
+  const seen = coverage(db);
   const out: Occurrence[] = [];
   for (const r of items) {
+    const seenTo = seen.get(r.account_id) ?? null;
     const pays = new Map((db.prepare('SELECT * FROM recurring_payments WHERE recurring_id = ? AND due_date BETWEEN ? AND ?').all(r.id, from, to) as any[]).map((p) => [p.due_date, p]));
     for (const due of dueDates(r, from, to)) {
       const p = pays.get(due);
@@ -612,7 +631,7 @@ export function occurrences(db: DB, from: string, to: string, today = todayIso()
         dueDate: due,
         period: incomePeriod(db, r, due),
         expected: expectedAmount(db, r.id, due) ?? r.amount,
-        status: p ? p.status : statusFor(due, today),
+        status: p ? p.status : statusFor(due, today, seenTo),
         paidAmount: p?.amount ?? null,
         paidDate: p?.paid_date ?? null,
         transactionId: p?.transaction_id ?? null,
@@ -620,6 +639,8 @@ export function occurrences(db: DB, from: string, to: string, today = todayIso()
         categoryColour: r.category_colour,
         categoryIcon: r.category_icon,
         isDebt: r.type === 'saving' && !!r.transfer_type && isLiability(r.transfer_type),
+        accountId: r.account_id,
+        seenTo,
       });
     }
   }

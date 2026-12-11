@@ -134,6 +134,39 @@ export interface Occurrence {
   recurringId: number; name: string; type: RecurringType; dueDate: string; period: string; expected: number; status: OccurrenceStatus;
   paidAmount: number | null; paidDate: string | null; transactionId: number | null; accountName: string;
   categoryColour: string | null; categoryIcon: string | null; isDebt: boolean;
+  accountId: number;
+  /** The last date the account's imported statements cover; null when you don't import into it. */
+  seenTo: string | null;
+}
+/** One line of a Free to spend sum (server/freetospend.ts). */
+export interface SumLine { name: string; amount: number; date: string | null; done: boolean }
+export interface FreeSum {
+  income: { items: SumLine[]; unplanned: number; total: number };
+  bills: { items: SumLine[]; total: number };
+  savings: { items: SumLine[]; total: number; saved: number; planned: number };
+  debts: { items: SumLine[]; total: number };
+  everyday: number;
+  free: number;
+}
+export interface MonthFree { month: string; first: string; last: string; days: number; free: number; perDay: number; sum: FreeSum }
+/** Free to spend as Overview leads with it: the calendar month today's spending comes out of. */
+export interface FreeToSpend extends MonthFree {
+  today: string; daysLeft: number; lastDay: boolean; time: number; used: number; hasPay: boolean; nextPayday: string | null;
+  /** Pay that has landed for next month, shown on its own from the 1st. */
+  next: (MonthFree & { payday: string }) | null;
+}
+/** How current each account is (server/freshness.ts). */
+export interface AccountFreshness {
+  id: number; name: string; type: string; source: 'import' | 'manual' | 'none';
+  importedOn: string | null; coversTo: string | null; lastEntry: string | null; balanceOnly: boolean; behind: number | null;
+}
+export interface Freshness { today: string; accounts: AccountFreshness[]; oldest: AccountFreshness | null; behind: AccountFreshness[] }
+/** Set up Coil: the first-run guide (server/setup.ts). */
+export interface SetupStatus {
+  show: boolean;
+  state: { step: 1 | 2 | 3 | 4; later: boolean; accountId: number | null; statement: 'imported' | 'manual' | null; pay: 'confirmed' | 'irregular' | null } | null;
+  account: { id: number; name: string; type: string } | null;
+  suggestion: { amount: number; name: string; date: string; schedule: 'fixed' | 'last_working_day'; day: number } | null;
 }
 /** The pay cycle containing today, from the server (see GLOSSARY.md). */
 export interface PayCycle { hasPay: boolean; start: string; end: string; previous: string; fundedMonth: string; daysIn: number; daysLeft: number; progress: number }

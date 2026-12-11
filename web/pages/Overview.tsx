@@ -1,8 +1,10 @@
-import { PaceRings, PaceKey, paceTone, useDrawOnce } from '../components/PaceRings.tsx';
-import { PARTS, ScoreAboutButton, ScoreRing, type ScoreData } from '../components/score.tsx';
-import React, { useEffect, useState } from 'react';
-import { api, qs, type Summary, type Plan, type Occurrence, type MonthSpending, type PayCycle } from '../api.ts';
-import { money, monthLabel, pct, dayMonth, relativeDay, shortDate, privateLabel } from '../format.ts';
+import { PARTS, ScoreAboutButton, ScoreRing, SurpriseNote, type ScoreData } from '../components/score.tsx';
+import React, { useEffect, useRef, useState } from 'react';
+import { api, qs, type Summary, type Plan, type Occurrence, type MonthSpending, type FreeToSpend, type Freshness, type SetupStatus } from '../api.ts';
+import { money, monthLabel, pct, dayMonth, dayShort, relativeDay, shortDate, privateLabel } from '../format.ts';
+import { FreeHero } from '../components/FreeToSpend.tsx';
+import { SetupGuide } from '../components/SetupGuide.tsx';
+import { NEEDS_DONE, notYetSeen } from '../needs.ts';
 import { Badge, Card, Empty, Money, Stat, useApp, useData, Bubble, Progress, usePaged, LoadError } from '../components/ui.tsx';
 import { Donut } from '../components/charts.tsx';
 import { GoalStrip, type GoalList } from './Goals.tsx';
@@ -17,7 +19,9 @@ export function Overview({ month }: { month: string }) {
   const { data: plan } = useData<Plan>(() => api.get(`/api/plan${qs({ month })}`), [month]);
   const { data: upcoming } = useData<Occurrence[]>(() => api.get('/api/upcoming?days=35'), []);
   const { data: budgets } = useData<BudgetList>(() => api.get(`/api/budgets${qs({ month })}`), [month]);
-  const { data: cycle } = useData<PayCycle>(() => api.get('/api/pay-cycle'), []);
+  const { data: free } = useData<FreeToSpend>(() => api.get('/api/free-to-spend'), []);
+  const { data: fresh } = useData<Freshness>(() => api.get('/api/freshness'), []);
+  const { data: setup } = useData<SetupStatus>(() => api.get('/api/setup'), []);
   if (error) return <LoadError title="Couldn't load your summary" error={error} />;
   if (!s || !plan) return <div className="loading" />;
   const isCurrent = month === meta.currentMonth;
@@ -80,23 +84,12 @@ export function Overview({ month }: { month: string }) {
 
   return (
     <div className="page">
-      {!hasData && (
-        <div className="welcome card card-pad">
-          <div>
-            <h2>Welcome. Let's get your money in one place</h2>
-            <p className="muted">Start by setting each account's current balance, then import a CSV export from your bank.</p>
-          </div>
-          <div className="row gap">
-            <button className="btn" onClick={() => navigate('/accounts')}><Icon name="wallet" size={16} /> Set balances</button>
-            <button className="btn btn-primary" onClick={() => navigate('/import')}><Icon name="upload" size={16} /> Import transactions</button>
-          </div>
-        </div>
-      )}
+      {setup?.show && <SetupGuide status={setup} />}
 
       {/* First the answer, then what needs you */}
       <div className="ov-top">
-        {heroOn && cycle ? (
-          <FreeHero s={s} plan={plan} cycle={cycle} trio={[
+        {heroOn && free ? (
+          <FreeHero f={free} fresh={fresh ?? null} ahead={s.pace.isCurrent && s.pace.lastMonthToDate > 0 ? s.pace.spentToDate - s.pace.lastMonthToDate : 0} trio={[
             { label: 'Came in', value: s.income, sub: incomeSub },
             { label: 'Spent', value: s.spending, sub: `${money(s.fixed, { compact: true })} on fixed costs` },
             { label: 'Net worth', value: s.netWorth, sub: netSub },
@@ -116,7 +109,7 @@ export function Overview({ month }: { month: string }) {
             <Stat label="Net worth" value={<Money value={s.netWorth} />} sub={netSub} />
           </div>
         )}
-        {hasData && isCurrent && <NeedsYou uncategorised={s.uncategorised} due={open} />}
+        {hasData && isCurrent && <NeedsYou uncategorised={s.uncategorised} due={open} fresh={fresh ?? null} />}
       </div>
 
       {/* This month: where it went and what's left, then what's coming */}
@@ -148,39 +141,73 @@ export function Overview({ month }: { month: string }) {
 }
 
 type Due = Occurrence;
-type Need = { key: string; icon: string; tone: 'warn' | 'info' | 'good' | 'accent'; what: React.ReactNode; why?: React.ReactNode; action: string; onAct: () => void };
+type Need = { key: string; icon: string; tone: 'warn' | 'info' | 'good' | 'accent'; what: React.ReactNode; why?: React.ReactNode; action: string; label?: string; onAct: () => void };
+
+const dm = (iso: string) => dayShort(iso).replace(/^\w+ /, '');
 
 /**
- * Everything that wants something from you right now, in one list with one button each:
- * transactions without a category, the health checks, payday, bills due by tomorrow and goals reached.
- * It isn't shown when there's nothing to do.
+ * Everything that wants something from you right now, in one list with one button each, most pressing
+ * first: payments due or not yet seen, statements to import, payday, then sorting and the health checks.
+ * Each payment opens that payment in Bills. It isn't shown when there's nothing to do.
  */
-function NeedsYou({ uncategorised, due }: { uncategorised: number; due: Due[] }) {
+function NeedsYou({ uncategorised, due, fresh }: { uncategorised: number; due: Due[]; fresh: Freshness | null }) {
   const { meta, refresh, toast } = useApp();
   const { data: health } = useData<{ id: string; level: string; title: string; detail: string; link: string; linkLabel: string }[]>(() => api.get('/api/health'), []);
   const { data: payday } = useData<{ period: string; daysSince: number; stepsDone: number; stepsTotal: number; show: boolean }>(() => api.get('/api/payday/status'), []);
   const { data: goals } = useData<GoalList>(() => api.get('/api/goals'), []);
+  const listRef = useRef<HTMLUListElement>(null);
+  const [justDone, setJustDone] = useState<string | null>(() => sessionStorage.getItem(NEEDS_DONE));
   const needs: Need[] = [];
-  if (uncategorised > 0) needs.push({ key: 'uncat', icon: 'tag', tone: 'warn', what: `${uncategorised} transaction${uncategorised === 1 ? '' : 's'} need${uncategorised === 1 ? 's' : ''} a category`, why: 'This month. Until then they show as Uncategorised in budgets and reports.', action: 'Sort', onAct: () => navigate(`/transactions${qs({ uncategorised: 1 })}`) });
-  if (payday?.show) needs.push({ key: 'payday', icon: 'cash', tone: 'accent', what: payday.daysSince === 0 ? "It's payday" : `Run payday for ${monthLabel(payday.period)}`, why: `${payday.stepsDone} of ${payday.stepsTotal} steps done`, action: payday.stepsDone ? 'Carry on' : 'Start', onAct: () => navigate('/payday') });
-  for (const o of due.filter((d) => d.type !== 'income' && (d.status === 'overdue' || d.dueDate <= addDays(meta.today, 1))).slice(0, 3)) {
-    needs.push({ key: `due-${o.recurringId}-${o.dueDate}`, icon: 'calendar', tone: o.status === 'overdue' ? 'warn' : 'info', what: <>{o.name}, <Money value={o.expected} />, {o.status === 'overdue' ? 'overdue' : relativeDay(o.dueDate, meta.today).toLowerCase()}</>, why: o.status === 'overdue' ? 'Mark it paid if it went out under another name.' : undefined, action: 'Bills', onAct: () => navigate('/bills') });
+
+  // 1. Payments: overdue, due, or due by tomorrow.
+  for (const o of due.filter((d) => d.type !== 'income' && (d.status === 'overdue' || d.status === 'due' || d.dueDate <= addDays(meta.today, 1))).slice(0, 3)) {
+    const unseen = notYetSeen(o) && o.dueDate <= meta.today;
+    const open = () => navigate(`/bills${qs({ day: o.dueDate, focus: o.recurringId, from: 'needs' })}`);
+    const amount = money(o.expected);
+    if (unseen) needs.push({ key: `due-${o.recurringId}-${o.dueDate}`, icon: 'alert', tone: 'warn', what: <>{o.name}, <Money value={o.expected} />, due {dayShort(o.dueDate)}</>,
+      why: <>Payment not yet seen: your {o.accountName} statement covers to {dm(o.seenTo!)}.</>, action: `Check ${amount} payment`, label: `Check the ${o.name} payment of ${amount}`, onAct: open });
+    else if (o.status === 'overdue') needs.push({ key: `due-${o.recurringId}-${o.dueDate}`, icon: 'alert', tone: 'warn', what: <>{o.name}, <Money value={o.expected} />, overdue since {dayShort(o.dueDate)}</>,
+      why: o.seenTo ? <>Not on your {o.accountName} statement, which covers to {dm(o.seenTo)}.</> : 'Mark it paid if it went out, or under another name.', action: `Check ${amount} payment`, label: `Check the ${o.name} payment of ${amount}`, onAct: open });
+    else needs.push({ key: `due-${o.recurringId}-${o.dueDate}`, icon: 'calendar', tone: 'info', what: <>{o.name}, <Money value={o.expected} />, due {relativeDay(o.dueDate, meta.today).toLowerCase()}</>,
+      why: <>From {o.accountName}.</>, action: 'Open', label: `Open the ${o.name} payment`, onAct: open });
   }
-  for (const h of (health ?? []).filter((x) => x.id !== 'uncategorised' && x.id !== 'overdue')) {
+  // 2. Statements a week or more behind.
+  for (const a of fresh?.behind ?? []) {
+    needs.push({ key: `fresh-${a.id}`, icon: 'upload', tone: 'info', what: `${a.name}: statement covers to ${dm(a.coversTo!)}`,
+      why: `Imported ${dm(a.importedOn!)}. Spending after ${dm(a.coversTo!)} isn't in your figures yet.`, action: 'Import', label: `Import a statement for ${a.name}`, onAct: () => navigate(`/import${qs({ accountId: a.id })}`) });
+  }
+  // 3. Payday, then sorting.
+  if (payday?.show) needs.push({ key: 'payday', icon: 'cash', tone: 'accent', what: payday.daysSince === 0 ? "It's payday" : `Run payday for ${monthLabel(payday.period)}`, why: `${payday.stepsDone} of ${payday.stepsTotal} steps done`, action: payday.stepsDone ? 'Carry on' : 'Start', onAct: () => navigate('/payday') });
+  if (uncategorised > 0) needs.push({ key: 'uncat', icon: 'tag', tone: 'warn', what: `${uncategorised} transaction${uncategorised === 1 ? '' : 's'} need${uncategorised === 1 ? 's' : ''} a category`, why: 'This month. Until then they show as Uncategorised in budgets and reports.', action: 'Sort', onAct: () => navigate(`/transactions${qs({ uncategorised: 1 })}`) });
+  const behindIds = new Set((fresh?.behind ?? []).map((a) => `stale-${a.id}`));
+  for (const h of (health ?? []).filter((x) => x.id !== 'uncategorised' && x.id !== 'overdue' && !behindIds.has(x.id))) {
     needs.push({ key: h.id, icon: h.id === 'checkin' ? 'wallet' : h.level === 'warn' ? 'alert' : 'info', tone: h.level === 'warn' ? 'warn' : 'info', what: h.title, why: firstSentence(h.detail), action: h.linkLabel, onAct: () => navigate(h.link) });
   }
   for (const g of (goals?.goals ?? []).filter((x) => !x.archived && x.status === 'done')) {
     needs.push({ key: `goal-${g.id}`, icon: 'check', tone: 'good', what: `${g.name} goal reached`, why: <><Money value={g.saved} /> saved{g.target ? ` of ${money(g.target, { compact: true })}` : ''}</>, action: 'Mark finished', onAct: async () => { await api.put(`/api/goals/${g.id}`, { archived: true }); toast(`${g.name} moved to finished goals`); refresh(); } });
   }
-  if (!health || !goals || needs.length === 0) return null;
+  const ready = !!health && !!goals;
+  // Back from marking a payment paid: say so, and put you on the next thing.
+  useEffect(() => {
+    if (!ready || !justDone) return;
+    sessionStorage.removeItem(NEEDS_DONE);
+    requestAnimationFrame(() => {
+      const next = listRef.current?.querySelector('.needs-what')?.textContent;
+      toast(next ? `${justDone}. Next: ${next}` : `${justDone}. Nothing else needs you.`);
+      listRef.current?.querySelector<HTMLButtonElement>('li .btn')?.focus();
+    });
+    const t = window.setTimeout(() => setJustDone(null), 2400);
+    return () => window.clearTimeout(t);
+  }, [ready]);
+  if (!ready || needs.length === 0) return null;
   return (
     <Card className="needs-card" pad={false} title="Needs you" action={<span className="needs-count" aria-label={`${needs.length} things`}>{needs.length}</span>}>
-      <ul className="needs-list">
-        {needs.slice(0, 5).map((n) => (
-          <li key={n.key}>
+      <ul className="needs-list" ref={listRef}>
+        {needs.slice(0, 5).map((n, i) => (
+          <li key={n.key} className={justDone && i === 0 ? 'needs-next' : ''}>
             <span className={`needs-icon tone-${n.tone}`} aria-hidden="true"><Icon name={n.icon} size={16} /></span>
             <span className="needs-text"><span className="needs-what" id={`need-${n.key}`}>{n.what}</span>{n.why && <span className="needs-why">{n.why}</span>}</span>
-            <button className="btn btn-sm" onClick={n.onAct} aria-describedby={`need-${n.key}`}>{n.action}</button>
+            <button className={`btn btn-sm ${i === 0 ? 'btn-primary' : ''}`} onClick={n.onAct} aria-label={n.label} aria-describedby={`need-${n.key}`}>{n.action}</button>
           </li>
         ))}
       </ul>
@@ -342,58 +369,6 @@ function SpendingByCategory({ s, month }: { s: Summary; month: string }) {
 }
 
 /**
- * The answer to "how am I doing this month?": what's free to spend, a verdict, and the daily amount
- * to payday. Over (red) when the plan costs more than this month's pay; "Spending faster" (amber)
- * when well ahead of last month at the same point; otherwise on track (green).
- */
-function FreeHero({ s, plan, cycle, trio }: { s: Summary; plan: Plan; cycle: PayCycle; trio: { label: string; value: number; sub: string }[] }) {
-  const p = s.pace;
-  const free = plan.freeToSpend;
-  const daysLeft = cycle.daysLeft;
-  const perDay = free > 0 ? Math.floor(free / daysLeft) : 0;
-  const ahead = p.isCurrent && p.lastMonthToDate > 0 ? p.spentToDate - p.lastMonthToDate : 0;
-  // The rings: time through the pay cycle (from the server) against the share of spending money used.
-  const time = cycle.progress;
-  const pot = plan.otherSpending + Math.max(0, free);
-  const used = free < 0 ? 1 : pot > 0 ? plan.otherSpending / pot : 0;
-  const tone = paceTone(time, used, free < 0);
-  const drawIn = useDrawOnce();
-  const verdict = tone === 'bad' ? 'Over' : tone === 'warn' ? 'Spending ahead of time' : 'On track';
-  const until = cycle.hasPay ? `until payday` : `left this month`;
-  return (
-    <section className="card hero-card" aria-label="This month at a glance">
-      <div className="hero-main">
-        <div className="hero-body">
-          <div className="hero-label">
-            <p className="stat-label">{free >= 0 ? (cycle.hasPay ? 'Free to spend until payday' : 'Free to spend this month') : 'Over this month'}</p>
-            <Badge tone={tone}>{verdict}</Badge>
-          </div>
-          <p className={`hero-value ${free < 0 ? 'tone-bad' : ''}`}><Money value={Math.abs(free)} /></p>
-          <p className="hero-say">
-            {free < 0
-              ? <>Bills, savings and spending come to more than this month's pay. Spend less or move a saving.</>
-              : <>That's <strong><Money value={perDay} /> a day</strong> for the {daysLeft} day{daysLeft === 1 ? '' : 's'} {until}{ahead !== 0 && Math.abs(ahead) >= 100 ? <>, and <Money value={Math.abs(ahead)} /> {ahead > 0 ? 'more' : 'less'} spent than by this point last month</> : null}.</>}
-          </p>
-        </div>
-        <div className="stat-hero-rings">
-          <PaceRings time={time} money={used} tone={tone} drawIn={drawIn} />
-          <PaceKey time={time} money={used} />
-        </div>
-      </div>
-      <dl className="hero-trio">
-        {trio.map((t) => (
-          <div key={t.label}>
-            <dt>{t.label}</dt>
-            <dd className="hero-trio-value"><Money value={t.value} /></dd>
-            <dd className="hero-trio-sub">{t.sub}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
-}
-
-/**
  * The Coil score on Overview: last week's ring (a full week, as a night is for sleep), how it moved
  * from the week before, and the weeks behind it. Opens the weekly summary.
  */
@@ -423,6 +398,7 @@ function ScoreCard() {
           {now && <p className="small muted">This week so far: <strong className="ov-score-now">{now.score}</strong> · {now.band}</p>}
         </div>
       </div>
+      <SurpriseNote score={s} />
     </Card>
   );
 }

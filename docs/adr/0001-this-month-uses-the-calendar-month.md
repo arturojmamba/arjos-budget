@@ -13,5 +13,5 @@ The This month card on Bills & income (income, bills, savings, debt repayments, 
 
 - Income still counts by period: pay that lands a few days early (e.g. on the 28th for next month) is "rolled" into the month it is for, as Your pay always has been (see GLOSSARY.md, Pay cycle).
 - Transfers made on payday count in the calendar month they happen, so savings made on the 28th count in that month, not the next one.
-- The pace rings on Overview still follow the pay cycle. They answer "how am I doing until payday?", a different question.
+- ~~The pace rings on Overview still follow the pay cycle.~~ Superseded by ADR 0003: Overview's Free to spend and its pace rings use the calendar month too.
 - Don't "fix" the card back to the pay cycle without moving Transactions, Budgets and Reports with it.

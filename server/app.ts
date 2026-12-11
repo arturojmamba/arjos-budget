@@ -1,3 +1,6 @@
+import { freeToSpend } from './freetospend.ts';
+import { freshness } from './freshness.ts';
+import { setupStatus, setupStep, payPreview } from './setup.ts';
 import { weekScores } from './score.ts';
 import { refuse } from './guard.ts';
 import { allowedHosts, setAllowedHosts } from './devices.ts';
@@ -542,6 +545,11 @@ route('POST', '/api/desktop/relaunch', () => { const host = needDesktop(); setTi
 route('GET', '/api/t212/status', ({ db }) => syncStatus(db, trading212Config()));
 route('POST', '/api/t212/sync', ({ db, body }) => { startSync(db, trading212Config(), {}, { force: body?.force === true }); return { ok: true }; });
 route('GET', '/api/pay-cycle', ({ db }) => payCycle(db));
+route('GET', '/api/free-to-spend', ({ db }) => freeToSpend(db));
+route('GET', '/api/freshness', ({ db }) => freshness(db));
+route('GET', '/api/setup', ({ db }) => setupStatus(db));
+route('PUT', '/api/setup', ({ db, body }) => setupStep(db, body));
+route('GET', '/api/setup/payday', ({ db, query }) => payPreview(db, query.get('schedule') === 'fixed' ? 'fixed' : 'last_working_day', Number(query.get('day') ?? 1)));
 route('GET', '/api/isa', ({ db }) => isaAllowanceSummary(db));
 route('GET', '/api/savings-interest', ({ db }) => savingsInterest(db));
 route('PUT', '/api/savings-interest', ({ db, body }) => { setTaxBand(db, String(body.band)); return savingsInterest(db); });

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { api, qs } from '../api.ts';
-import { money, monthLabel, parseAmount, penceToInput, pct, amountsHidden } from '../format.ts';
-import { AccountSelect, Badge, Bubble, Card, Empty, Field, Modal, Money, Progress, Segmented, useApp, useConfirm, useData, usePageAdd, LoadError } from '../components/ui.tsx';
+import { api, qs, type Freshness } from '../api.ts';
+import { money, monthLabel, parseAmount, penceToInput, pct, amountsHidden, dayShort } from '../format.ts';
+import { AccountSelect, Badge, Bubble, Card, Empty, Field, Modal, Money, Progress, Segmented, useApp, useConfirm, useData, usePageAdd, LoadError, useNarrow } from '../components/ui.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { navigate } from '../router.ts';
 
@@ -43,6 +43,10 @@ export function Budgets({ month }: { month: string }) {
   const [editing, setEditing] = useState<BudgetView | 'new' | 'new-goal' | { draft: { categoryId: number; name: string; percent: number | null } } | null>(null);
   usePageAdd('New budget', () => setEditing('new'));
   const [quickStart, setQuickStart] = useState(false);
+  // On a phone the budgets come first, the one closest to its limit at the top, and the pay plan waits behind a button.
+  const narrow = useNarrow();
+  const [planOpen, setPlanOpen] = useState(false);
+  const { data: fresh } = useData<Freshness>(() => (month === meta.currentMonth ? api.get('/api/freshness') : Promise.resolve(null as any)), [month]);
 
   if (error) return <LoadError title="Couldn't load budgets" error={error} />;
   if (!data) return <div className="loading" />;
@@ -83,7 +87,8 @@ export function Budgets({ month }: { month: string }) {
                 <div className="budget-lead">
                   <span className="stat-label">{summary.remaining >= 0 ? `Left in your budgets for ${monthLabel(month)}` : `Over your budgets for ${monthLabel(month)}`}</span>
                   <Money value={Math.abs(summary.remaining)} className={`budget-lead-value ${summary.remaining < 0 ? 'tone-bad' : ''}`} />
-                  <span className="budget-lead-sub"><Money value={summary.spent} /> spent of <Money value={summary.total} />{!amountsHidden() && <> · {pct(summary.pct)} used</>}</span>
+                  <span className="budget-lead-sub"><Money value={summary.spent} /> spent of <Money value={summary.total} />{!amountsHidden() && <> · {pct(summary.pct)} used</>}
+                    {fresh && fresh.behind.length > 0 && <> · {fresh.oldest!.name}'s statement covers to {dayShort(fresh.oldest!.coversTo!).replace(/^\w+ /, '')}</>}</span>
                 </div>
                 <Progress value={summary.spent} max={summary.total} />
                 <div className="row gap small">
@@ -103,11 +108,21 @@ export function Budgets({ month }: { month: string }) {
             </div>
           </Card>
 
-          <PayGuide month={month} onCreate={(d) => setEditing(d as any)} />
+          {!narrow && <PayGuide month={month} onCreate={(d) => setEditing(d as any)} />}
 
           <div className="budget-grid">
-            {budgets.map((b) => <BudgetCard key={b.id} b={b} month={month} onEdit={() => setEditing(b)} />)}
+            {(narrow ? [...budgets].sort((a, b) => b.pct - a.pct) : budgets).map((b) => <BudgetCard key={b.id} b={b} month={month} onEdit={() => setEditing(b)} />)}
           </div>
+
+          {narrow && (
+            <>
+              <button type="button" className="card disclosure-card" aria-expanded={planOpen} onClick={() => setPlanOpen(!planOpen)}>
+                <span className="grow"><strong>Edit budget plan</strong><span className="muted small">Take-home pay, the 50/30/20 split and recommendations</span></span>
+                <Icon name="chevron-right" size={16} />
+              </button>
+              {planOpen && <div className="reveal"><PayGuide month={month} onCreate={(d) => setEditing(d as any)} startOpen /></div>}
+            </>
+          )}
 
           <Compare budgets={budgets.filter((b) => b.period === 'monthly')} />
         </>

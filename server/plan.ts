@@ -133,7 +133,9 @@ export function plan(db: DB, month: string, today = todayIso()) {
   const committed = bills.planned + Math.max(savings.planned, saved) + debts.planned;
   return {
     month,
-    income: { planned: totalIncome, expected: incomeExpected, received: incomeReceived + unplannedIncome, extra: aboveUsual + Math.max(0, bonusUnplanned) },
+    income: { planned: totalIncome, expected: incomeExpected, received: incomeReceived + unplannedIncome, extra: aboveUsual + Math.max(0, bonusUnplanned),
+      // Each expected income (arrived or not), and what came in that wasn't expected.
+      items: income.map((o) => ({ name: o.name, amount: gross(o), date: o.dueDate, received: o.status === 'paid' })), unplanned: unplannedIncome },
     bills, savings: { ...savings, saved }, debts,
     // Interest and fees are part of everyday spending, given on their own line.
     spending: { everyday, interest },

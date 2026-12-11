@@ -53,8 +53,16 @@ One due date of a bill, subscription, saving, debt repayment or income in Bills 
 _Avoid_: Occurrence (fine in the code), instalment (that's a finance plan's own word)
 
 **Overdue**:
-A payment not paid or skipped 3 days after its due date. Direct debits can take a day or two to show.
+A payment not paid or skipped 3 days after its due date. Direct debits can take a day or two to show. For an account you import statements for, it's only overdue once a statement covers those 3 days; until then it's not seen yet.
 _Avoid_: Late, missed (a payment over a month overdue is taken as missed)
+
+**Not seen yet**:
+A payment from an imported account whose due date is after the latest statement's last day, so Coil can't tell whether it went out. Import a newer statement, or mark it paid.
+_Avoid_: Missing, pending
+
+**Covers to**:
+The last date on an imported statement (its latest row, even one skipped as a duplicate), not the day you imported it. Spending after it isn't in your figures yet.
+_Avoid_: Last import, synced to, up to date
 
 **Still to pay**:
 Payments not paid or skipped from today on, plus overdue ones from the last 31 days. Every screen that forecasts or lists what's due uses it. Income whose date has passed counts as arrived.
@@ -97,7 +105,7 @@ What you'd still pay in a lean month: fixed categories plus those marked Essenti
 _Avoid_: Everyday spending
 
 **Free to spend**:
-What's left of a month's income after what's committed and what's already been spent day to day.
+What's left of a calendar month's income after what's committed and what's already been spent day to day. Divided by the days left in the month (today included), it's the daily amount. When pay for next month has landed, next month's figure is shown beside it from its 1st.
 _Avoid_: Left over, disposable income, buffer
 
 **Buffer**:

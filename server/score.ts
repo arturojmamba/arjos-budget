@@ -6,6 +6,8 @@
  *   Steadiness (30)  Days that stayed under twice a usual day, as a share of the days counted.
  *   Surprises (20)   Starts at 20 and loses 5 for each thing that knocked the plan: a budget going
  *                    over that week, a one-off purchase of £250 or more, a bill still overdue, interest or fees.
+ *                    A purchase you confirmed in Can I afford it? and that matched its payment was planned,
+ *                    so it costs nothing (a simulation you never confirmed doesn't count).
  *
  * "Day-to-day" leaves out fixed categories (rent, bills) and one-offs, as the weekly summary does,
  * so a week isn't marked down for rent landing in it. A usual week is the median of the 8 full weeks
@@ -36,6 +38,8 @@ export function band(score: number): Band {
 }
 
 export interface Surprise { kind: 'budget' | 'one-off' | 'overdue' | 'interest'; label: string; date?: string; amount?: number }
+/** A one-off of £250 or more that wasn't a surprise: a purchase you confirmed in Can I afford it?, matched to its payment. */
+export interface Planned { label: string; date: string; amount: number; plan: string; boughtAt: string | null }
 
 export interface WeekScore {
   from: string; to: string; upTo: string; current: boolean; days: number;
@@ -44,6 +48,8 @@ export interface WeekScore {
   spending: { dayToDay: number; usual: number; usualWeeks: number };
   steadiness: { steadyDays: number; days: number; limit: number };
   surprises: Surprise[];
+  /** Big one-offs that cost nothing because you planned them. */
+  planned: Planned[];
 }
 
 /** Day-to-day spending: not fixed, not a one-off, not interest (that's a surprise of its own). */
@@ -62,7 +68,25 @@ function load(db: DB, firstWeek: string, lastWeek: string, today: string) {
   const rows = spendingRows(db, { from, to });
   const firstTx = (db.prepare("SELECT MIN(date) AS d FROM transactions WHERE kind = 'expense'").get() as { d: string | null }).d;
   const bills = occurrences(db, firstWeek, addDays(lastWeek, 6), today);
-  return { rows, firstTx, bills };
+  return { rows, firstTx, bills, planned: plannedPurchases(db) };
+}
+
+/**
+ * Transactions that paid for a purchase you confirmed in Can I afford it? ("I've bought it"): the payment
+ * matched to one of the entries that confirming created. A simulation you never confirmed isn't a plan.
+ */
+export function plannedPurchases(db: DB): Map<number, { plan: string; boughtAt: string | null }> {
+  const plans = db.prepare("SELECT name, bought_at, recurring_id, created_ids FROM purchase_plans WHERE status = 'bought'").all() as { name: string; bought_at: string | null; recurring_id: number | null; created_ids: string | null }[];
+  const out = new Map<number, { plan: string; boughtAt: string | null }>();
+  const paidBy = db.prepare('SELECT transaction_id AS id FROM recurring_payments WHERE recurring_id = ? AND transaction_id IS NOT NULL');
+  for (const p of plans) {
+    let created: { recurring?: number[]; transactions?: number[] } = {};
+    try { created = p.created_ids ? JSON.parse(p.created_ids) : {}; } catch { /* an old shape: use recurring_id alone */ }
+    const recurring = new Set([...(created.recurring ?? []), ...(p.recurring_id != null ? [p.recurring_id] : [])]);
+    for (const r of recurring) for (const { id } of paidBy.all(r) as { id: number }[]) out.set(id, { plan: p.name, boughtAt: p.bought_at });
+    for (const id of created.transactions ?? []) out.set(id, { plan: p.name, boughtAt: p.bought_at });
+  }
+  return out;
 }
 
 function scoreWeek(db: DB, data: ReturnType<typeof load>, from: string, today: string): WeekScore | null {
@@ -101,7 +125,12 @@ function scoreWeek(db: DB, data: ReturnType<typeof load>, from: string, today: s
 
   // Surprises.
   const surprises: Surprise[] = [];
-  for (const r of rows.filter((x) => !x.fixed && x.topRole !== 'interest' && x.amount >= ONE_OFF)) surprises.push({ kind: 'one-off', label: r.description, date: r.date, amount: r.amount });
+  const planned: Planned[] = [];
+  for (const r of rows.filter((x) => !x.fixed && x.topRole !== 'interest' && x.amount >= ONE_OFF)) {
+    const p = data.planned.get(r.id);
+    if (p) planned.push({ label: r.description, date: r.date, amount: r.amount, plan: p.plan, boughtAt: p.boughtAt });
+    else surprises.push({ kind: 'one-off', label: r.description, date: r.date, amount: r.amount });
+  }
   const interest = sum(rows.filter((r) => r.topRole === 'interest').map((r) => r.amount));
   if (interest > 0) surprises.push({ kind: 'interest', label: 'Interest or fees', amount: interest });
   for (const o of data.bills.filter((b) => b.type !== 'income' && b.status === 'overdue' && b.dueDate >= from && b.dueDate <= upTo)) {
@@ -125,6 +154,7 @@ function scoreWeek(db: DB, data: ReturnType<typeof load>, from: string, today: s
     spending: { dayToDay, usual, usualWeeks: before.length },
     steadiness: { steadyDays, days, limit },
     surprises,
+    planned,
   };
 }
 

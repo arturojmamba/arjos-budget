@@ -341,8 +341,6 @@ textarea { resize: vertical; }
 .fit-row { contain: size; min-height: 360px; display: flex; flex-direction: column; }
 .fit-row > .fit-fill { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 .fit-fill > .card-pager { margin-top: auto; }
-.welcome { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
-.welcome h2 { font-size: 18px; margin-bottom: 4px; }
 
 .banner { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 16px; border-radius: 10px; border: 1px solid transparent; font-weight: 500; cursor: pointer; text-align: left; }
 .banner span { flex: 1; }
@@ -2370,7 +2368,7 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 .hero-trio-value { font-family: var(--figure-font); font-size: 20px; font-weight: 700; letter-spacing: var(--track-title); font-variant-numeric: tabular-nums; white-space: nowrap; margin: 2px 0 !important; }
 .hero-trio-sub { font-size: 12px; color: var(--text-3); line-height: 1.4; }
 
-.needs-card { padding: 18px 0 8px; }
+.needs-card { padding: 18px 0 8px; container-type: inline-size; }
 .needs-card .card-head { padding: 0 20px; margin-bottom: 4px; }
 .needs-count { font-size: 12px; font-weight: 600; min-width: 22px; text-align: center; padding: 1px 8px; border-radius: 999px; background: var(--fill); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .needs-list { list-style: none; margin: 0; padding: 0; }
@@ -2386,6 +2384,112 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 .needs-why { font-size: 12px; color: var(--text-3); line-height: 1.4; margin-top: 2px; }
 .needs-list .btn { white-space: nowrap; }
 .needs-more { margin: 4px 20px 8px; }
+/* Where the card is narrow (beside the hero, or a phone), the button goes under the words so neither is squeezed. */
+@container (max-width: 480px) {
+  .needs-list li { grid-template-columns: 32px minmax(0, 1fr); align-items: start; }
+  .needs-list li .btn { grid-column: 2; justify-self: start; }
+  .needs-icon { margin-top: 2px; }
+}
+/* Back from marking a payment paid: the next thing is picked out for a moment. */
+.needs-list li.needs-next { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent-text); border-radius: 12px; margin: 0 8px; padding-left: 12px; padding-right: 12px; transition: background 600ms var(--ease-out), box-shadow 600ms var(--ease-out); }
+.needs-list li.needs-next::before, .needs-list li.needs-next + li::before { display: none; }
+
+/* Free to spend: the figure is a button that opens its sum. */
+button.hero-value { all: unset; box-sizing: border-box; display: inline-flex; align-items: baseline; gap: 10px; cursor: pointer; border-radius: 10px;
+  font-family: var(--figure-font); font-size: 48px; line-height: 1.05; font-weight: 700; letter-spacing: var(--track-display); margin: 8px 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+button.hero-value.tone-bad { color: var(--bad-text); }
+button.hero-value:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 4px; }
+button.hero-value:active { transform: scale(0.99); transition: transform 120ms var(--ease-out); }
+.hero-how { font-family: var(--font); font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--text-2); text-decoration: underline dotted; text-underline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) { button.hero-value:hover .hero-how { color: var(--text); text-decoration-style: solid; } }
+.hero-next { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); font-size: 14px; line-height: 1.45; max-width: 52ch; }
+.hero-fresh { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--text-2); cursor: pointer; border-radius: 6px; min-height: 28px; }
+.hero-fresh u { text-decoration-color: var(--text-3); text-underline-offset: 2px; }
+.hero-fresh:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .hero-fresh:hover { color: var(--text); } }
+.fresh-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--text-3); }
+.fresh-dot.fresh-ok { background: var(--good); }
+.fresh-dot.fresh-warn { background: var(--warn); }
+
+/* The sum behind Free to spend, and each account's freshness. */
+.sum-intro { margin: 0 0 8px; }
+.sum-list { list-style: none; margin: 0; padding: 0; }
+.sum-list li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 2px 10px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.sum-op { color: var(--text-3); font-weight: 600; text-align: center; }
+.sum-label { font-weight: 600; }
+.sum-amt { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sum-detail { grid-column: 2 / -1; font-size: 12px; color: var(--text-3); line-height: 1.45; }
+.sum-list li.sum-total { border-bottom: 0; border-top: 2px solid var(--text); margin-top: -1px; }
+.sum-list li.sum-total .sum-amt { font-family: var(--figure-font); font-size: 20px; font-weight: 700; }
+.sum-list li.sum-daily { background: var(--accent-soft); border: 0; border-radius: 8px; padding: 10px 12px 10px 0; margin-top: 4px; }
+.sum-next { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+.sum-next p { margin: 0; }
+.sum-next-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px !important; }
+.sum-next-head .money { font-weight: 600; }
+.fresh-list { list-style: none; margin: 0; padding: 0; }
+.fresh-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.fresh-list li:last-child { border-bottom: 0; }
+.fresh-name { font-weight: 600; min-width: 0; }
+.fresh-detail { grid-column: 1; font-size: 13px; color: var(--text-2); line-height: 1.4; }
+.fresh-detail strong { font-weight: 600; color: var(--text); }
+.fresh-act { grid-row: 1 / 3; grid-column: 2; }
+
+/* Coil score: why Surprises scored what it did. */
+.surprise-note { margin: 14px 0 0; padding: 12px 14px; border-radius: 8px; background: var(--surface-2); font-size: 13px; line-height: 1.45; }
+.surprise-note p { margin: 0; }
+.surprise-head { display: flex; justify-content: space-between; gap: 12px; }
+.surprise-head strong { font-weight: 600; }
+.surprise-note ul { margin: 6px 0; padding-left: 18px; }
+.surprise-note li + li { margin-top: 4px; }
+
+/* Bills: the payment opened from Needs you. */
+.due-list li.due-focus { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent-text); border-radius: 12px; }
+.pay-status { margin: 0 20px 12px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); font-size: 14px; line-height: 1.5; }
+.pay-status p { margin: 0; }
+.pay-status-head { font-weight: 600; margin-bottom: 2px !important; }
+.pay-status-body strong { font-weight: 600; }
+.pay-status-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+/* Set up Coil: one step, one main button. */
+.setup-card { padding: 20px 24px; margin-bottom: 18px; }
+.setup-card h2 { font-size: 18px; margin: 0 0 4px; letter-spacing: var(--track-head); }
+.setup-card h2:focus { outline: none; }
+.setup-kicker { margin: 0; }
+.setup-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 16px; padding: 0; }
+.setup-steps li { font-size: 13px; padding: 4px 12px; border-radius: 999px; background: var(--fill); color: var(--text-2); }
+.setup-steps li.done { background: var(--good-soft); color: var(--good-text); }
+.setup-steps li.current { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.setup-say { margin: 0 0 14px; max-width: 60ch; }
+.setup-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; max-width: 640px; }
+.setup-funds { margin: 4px 0 12px; padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); max-width: 640px; }
+.setup-funds strong { font-weight: 600; }
+.setup-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.setup-resume { display: flex; align-items: center; gap: 16px; padding: 16px 20px; margin-bottom: 18px; }
+.setup-resume h2 { font-size: 15px; margin: 0; }
+.setup-resume h2:focus { outline: none; }
+.setup-resume p { margin: 2px 0 0; }
+
+/* Payday on a phone: where you left off, and the split in one line. */
+.pd-resume { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+.pd-resume .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pd-resume strong { font-size: 16px; font-weight: 600; }
+.pd-glance { padding: 0; }
+.pd-glance-head { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 12px 16px; cursor: pointer; font-weight: 500; }
+.pd-glance-head svg { color: var(--text-3); transition: transform 220ms var(--ease-out); }
+.pd-glance-head[aria-expanded="true"] svg { transform: rotate(90deg); }
+.pd-glance-head:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; border-radius: 12px; }
+.pd-glance .glance-list { padding: 0 16px 14px; }
+
+/* A card that opens a section below it (Budgets' plan on a phone). */
+.disclosure-card { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 18px; padding: 14px 16px; cursor: pointer; background: var(--surface); border-radius: 12px; box-shadow: var(--shadow); }
+.disclosure-card .grow { display: flex; flex-direction: column; gap: 2px; }
+.disclosure-card strong { font-weight: 600; }
+.disclosure-card svg { color: var(--text-3); transition: transform 220ms var(--ease-out); }
+.disclosure-card[aria-expanded="true"] svg { transform: rotate(90deg); }
+.disclosure-card:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.disclosure-card + .reveal { margin-top: 18px; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 .goal-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .goal-rows button { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 6px 8px; margin: 0 -8px; width: calc(100% + 16px); border: 0; background: none; border-radius: 10px; font: inherit; color: inherit; text-align: left; cursor: pointer; }
@@ -2519,6 +2623,18 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
   .budget-lead-value { font-size: 34px; }
   .topbar .afford-btn { display: none; }
   .due-list.compact li:nth-child(n+7) { display: none; }
+  button.hero-value { font-size: 40px; }
+  .hero-next { font-size: 13px; }
+  .pay-status { margin: 0 16px 12px; }
+  .pay-status-acts .btn { width: 100%; justify-content: center; min-height: 44px; }
+  /* Payday: the next step first, At a glance as one line (rendered in the steps column), the side cards gone. */
+  .payday-side { display: none; }
+  .setup-card { padding: 16px; }
+  .setup-fields { grid-template-columns: minmax(0, 1fr); }
+  .setup-acts .btn { width: 100%; justify-content: center; min-height: 44px; }
+  .setup-resume { padding: 14px 16px; }
+  .fresh-list li { grid-template-columns: minmax(0, 1fr); }
+  .fresh-act { grid-row: auto; grid-column: 1; margin-top: 6px; }
 }
 
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {

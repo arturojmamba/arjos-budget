@@ -544,3 +544,15 @@ export function useGlassLight() {
     return () => document.removeEventListener('pointermove', move);
   }, []);
 }
+
+/** True while the window is phone-width (760px or narrower, where styles.css's phone section applies). */
+export function useNarrow(query = '(max-width: 760px)'): boolean {
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, [query]);
+  return narrow;
+}

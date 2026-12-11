@@ -16,6 +16,8 @@ export interface WeekScore {
   spending: { dayToDay: number; usual: number; usualWeeks: number };
   steadiness: { steadyDays: number; days: number; limit: number };
   surprises: Surprise[];
+  /** Big one-offs that cost nothing: purchases confirmed in Can I afford it? and matched to their payment. */
+  planned: { label: string; date: string; amount: number; plan: string; boughtAt: string | null }[];
 }
 export interface ScoreData {
   week: WeekScore | null;
@@ -81,9 +83,9 @@ export function ScoreParts({ score }: { score: WeekScore }) {
       <Money value={s.spending.dayToDay} /> day-to-day{so}, against a usual <Money value={s.spending.usual} />{s.current && s.days < 7 ? ` for ${s.days} day${s.days === 1 ? '' : 's'}` : ''}.
     </>,
     steadiness: <>{s.steadiness.steadyDays} of {s.steadiness.days} days{so} stayed under <Money value={s.steadiness.limit} />, twice a usual day.</>,
-    surprises: s.surprises.length === 0 ? <>Nothing knocked the plan{so}.</> : <>{s.surprises.map((x, i) => (
+    surprises: <>{s.surprises.length === 0 ? <>Nothing knocked the plan{so}.</> : <>{s.surprises.map((x, i) => (
       <React.Fragment key={i}>{i > 0 && (i === s.surprises.length - 1 ? ' and ' : ', ')}{surpriseText(x)}</React.Fragment>
-    ))}.</>,
+    ))}.</>}{(s.planned ?? []).map((p, i) => <React.Fragment key={`p${i}`}> {niceDesc(p.label)}, <Money value={p.amount} />, was planned in Can I afford it?: no points lost.</React.Fragment>)}</>,
   };
   return (
     <ul className="score-parts">
@@ -98,6 +100,37 @@ export function ScoreParts({ score }: { score: WeekScore }) {
       ))}
     </ul>
   );
+}
+
+/**
+ * Why Surprises scored what it did, a line per thing: what cost 5 points and what was planned and cost nothing.
+ * Shown on Overview under the parts when there's anything to say.
+ */
+export function SurpriseNote({ score }: { score: WeekScore }) {
+  const planned = score.planned ?? [];
+  const oneOffs = score.surprises.filter((x) => x.kind === 'one-off');
+  if (!planned.length && !score.surprises.length) return null;
+  const n = score.surprises.length;
+  const day = (iso?: string) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
+  return (
+    <div className="surprise-note">
+      <p className="surprise-head"><strong>Surprises: {n === 0 ? 'none' : n === 1 ? 'one' : n}{planned.length ? `, ${planned.length} planned` : ''}</strong> <span className="muted">−{n * 5}</span></p>
+      <ul>
+        {planned.map((p, i) => <li key={`p${i}`}>{niceDesc(p.label)}, <Money value={p.amount} /> on {day(p.date)}: <strong>planned</strong>. You confirmed {p.plan} in Can I afford it? and it matched its payment. No points lost.</li>)}
+        {score.surprises.map((x, i) => <li key={i}>{surpriseLine(x, day)} <span className="muted">−5</span></li>)}
+      </ul>
+      {oneOffs.length > 0 && <p className="small muted">A purchase you planned counts once you confirm it in Can I afford it? and its payment matches. A saved simulation doesn't.</p>}
+    </div>
+  );
+}
+
+function surpriseLine(x: Surprise, day: (iso?: string) => string): React.ReactNode {
+  switch (x.kind) {
+    case 'budget': return <>{x.label} went over budget.</>;
+    case 'one-off': return <>{niceDesc(x.label)}, <Money value={x.amount ?? 0} />{x.date ? ` on ${day(x.date)}` : ''}: a one-off of £250 or more.</>;
+    case 'overdue': return <>{x.label} is overdue.</>;
+    case 'interest': return <><Money value={x.amount ?? 0} /> of interest or fees.</>;
+  }
 }
 
 function surpriseText(x: Surprise): React.ReactNode {
@@ -183,7 +216,7 @@ export function ScoreAbout({ onClose }: { onClose: () => void }) {
         <ul className="score-parts">
           <li><i style={{ background: PARTS[0].colour }} aria-hidden="true" /><span className="grow"><strong>Spending, 50 points.</strong> <span className="muted">Your day-to-day spending against a usual week (the middle of your last 8). Full marks at or under usual; it falls as you go over, to nothing at 75% more. Rent, bills and other fixed costs are left out, and so are one-offs.</span></span></li>
           <li><i style={{ background: PARTS[1].colour }} aria-hidden="true" /><span className="grow"><strong>Steadiness, 30 points.</strong> <span className="muted">How many days stayed under twice a usual day. A week of even spending scores higher than the same amount in one splurge.</span></span></li>
-          <li><i style={{ background: PARTS[2].colour }} aria-hidden="true" /><span className="grow"><strong>Surprises, 20 points.</strong> <span className="muted">You lose 5 for each: a budget going over that week, a one-off purchase of £250 or more, a bill still overdue, and interest or fees.</span></span></li>
+          <li><i style={{ background: PARTS[2].colour }} aria-hidden="true" /><span className="grow"><strong>Surprises, 20 points.</strong> <span className="muted">You lose 5 for each: a budget going over that week, a one-off purchase of £250 or more, a bill still overdue, and interest or fees. A purchase you confirmed in Can I afford it? (“I've bought it”) costs nothing once its payment matches; a simulation you saved but never confirmed isn't a plan.</span></span></li>
         </ul>
         <p className="muted small">The score compares you with your own usual week, not with anyone else, so it needs two weeks of spending to start. It's worked out from your transactions, so it changes if you recategorise or import more. During the week it shows the score so far.</p>
       </div>

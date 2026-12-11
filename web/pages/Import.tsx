@@ -3,7 +3,7 @@ import { api } from '../api.ts';
 import { money, shortDate } from '../format.ts';
 import { AccountSelect, Badge, Card, CategorySelect, Empty, Field, Modal, Money, NewCategoryModal, Segmented, useApp, useConfirm, useData, usePaged, usePageAdd } from '../components/ui.tsx';
 import { Icon } from '../components/Icon.tsx';
-import { navigate } from '../router.ts';
+import { navigate, useRoute } from '../router.ts';
 import { keepChoices } from '../importChoices.ts';
 import { ImportResult, UndoImportMessage, type ImportLine, type ImportOutcome } from './ImportResult.tsx';
 
@@ -63,7 +63,9 @@ function fileKind(name: string, presetId: string | null): string {
 
 export function Import() {
   const { meta, accounts, refresh, toast } = useApp();
-  const [accountId, setAccountId] = useState<number | null>(null);
+  // Opened from "Import" beside an account (Overview's freshness, Needs you, Bills): that account is chosen.
+  const { params } = useRoute();
+  const [accountId, setAccountId] = useState<number | null>(() => { const id = Number(params.get('accountId')); return accounts.some((a) => a.id === id) ? id : null; });
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
   const [presetId, setPresetId] = useState<string>('');
   const [flip, setFlip] = useState(false);

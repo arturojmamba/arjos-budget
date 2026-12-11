@@ -7,6 +7,8 @@ import { Icon } from '../components/Icon.tsx';
 import { SERIES } from '../series.ts';
 import { dueView, inOut, longDay, stepDate } from '../billsCalendar.ts';
 import { RecurringForm, type RecurringDraft } from '../components/RecurringForm.tsx';
+import { goBack, navigate, useRoute } from '../router.ts';
+import { NEEDS_DONE, notYetSeen } from '../needs.ts';
 
 const TYPE_ICON: Record<string, string> = { bill: 'bolt', subscription: 'repeat', saving: 'piggy-bank', income: 'briefcase' };
 const TYPE_COLOUR: Record<string, string> = { bill: SERIES.bills.colour, subscription: SERIES.subscriptions.colour, saving: SERIES.savings.colour, income: SERIES.income.colour };
@@ -19,8 +21,13 @@ export function Bills() {
   const { data: items, error: itemsError } = useData<Recurring[]>(() => api.get('/api/recurring'), []);
   const { data: monthItems, error: monthError } = useData<Occurrence[]>(() => api.get(`/api/upcoming${qs({ month: meta.currentMonth })}`), []);
   // One month drives the calendar and the list; a picked day narrows the list to that day.
-  const [month, setMonth] = useState(meta.currentMonth);
-  const [day, setDay] = useState<string | null>(null);
+  // Opened from Needs you, it starts on that payment's day with the payment picked out (?day=&focus=).
+  const { params } = useRoute();
+  const askedDay = /^\d{4}-\d{2}-\d{2}$/.test(params.get('day') ?? '') ? params.get('day')! : null;
+  const focus = askedDay ? Number(params.get('focus')) || null : null;
+  const fromNeeds = params.get('from') === 'needs';
+  const [month, setMonth] = useState(askedDay ? askedDay.slice(0, 7) : meta.currentMonth);
+  const [day, setDay] = useState<string | null>(askedDay);
   const { data: otherMonth } = useData<Occurrence[]>(() => (month === meta.currentMonth ? Promise.resolve([]) : api.get(`/api/upcoming${qs({ month })}`)), [month]);
   const dueRef = useRef<HTMLDivElement>(null);
   const { data: plan, error: planError } = useData<Plan>(() => api.get(`/api/plan${qs({ month: meta.currentMonth })}`), []);
@@ -36,6 +43,7 @@ export function Bills() {
   );
   if (!items || !monthItems || !plan) return <div className="loading" />;
   const shownItems = month === meta.currentMonth ? monthItems : (otherMonth ?? []);
+  const focused = focus != null ? shownItems.find((o) => o.recurringId === focus && o.dueDate === askedDay) ?? null : null;
   const { mode, list: upcoming } = dueView(shownItems, { month, day, today: meta.today, current: meta.currentMonth });
   const leftOut = monthItems.filter((o) => o.type !== 'income' && o.dueDate >= meta.today && o.status !== 'paid' && o.status !== 'skipped').reduce((s, o) => s + o.expected, 0);
   const shownTotals = inOut(upcoming);
@@ -95,6 +103,7 @@ export function Bills() {
                 ? <span className="muted small">{money(leftOut)} still to go out, incl. savings and debts</span>
                 : <span className="muted small">{money(shownTotals.out)} out · <span className="amt-in">{money(shownTotals.in)}</span> in</span>}
           </span>}>
+          {focused && <PaymentStatus o={focused} today={meta.today} fromNeeds={fromNeeds} />}
           {day && upcoming.length > 0 && (
             <p className="due-day-sum small" aria-live="polite">
               {shownTotals.in > 0 && <span>In <Money value={shownTotals.in} sign className="amt-in" /></span>}
@@ -115,7 +124,7 @@ export function Bills() {
                 const dm = dayMonth(o.dueDate);
                 const done = o.status === 'paid' || o.status === 'skipped';
                 return (
-                  <li data-fit-row key={`${o.recurringId}-${o.dueDate}`} className={`due status-${o.status}`}>
+                  <li data-fit-row key={`${o.recurringId}-${o.dueDate}`} className={`due status-${o.status} ${o === focused ? 'due-focus' : ''}`}>
                     <span className="due-date"><strong>{dm.day}</strong><span>{dm.month}</span></span>
                     <Bubble colour={o.categoryColour ?? occColour(o)} icon={o.categoryIcon ?? occIcon(o)} size={34} />
                     <span className="grow">
@@ -270,9 +279,62 @@ function StatusBadge({ o }: { o: Occurrence }) {
     case 'paid': return <Badge tone="good"><Icon name="check" size={14} /> {o.type === 'income' ? 'Received' : 'Paid'}</Badge>;
     case 'skipped': return <Badge>Skipped</Badge>;
     case 'overdue': return <Badge tone="bad">Overdue</Badge>;
-    case 'due': return <Badge tone="warn">Due</Badge>;
+    case 'due': return notYetSeen(o) ? <Badge tone="info">Not seen yet</Badge> : <Badge tone="warn">Due</Badge>;
     default: return null; // "In 3 days" beside the name already says it's coming
   }
+}
+
+/**
+ * The payment you came to check (from Needs you): what Coil knows about it, and the one thing to do next.
+ * A payment after the account's last statement can't have been seen yet, so it isn't called overdue.
+ */
+function PaymentStatus({ o, today, fromNeeds }: { o: Occurrence; today: string; fromNeeds: boolean }) {
+  const { refresh, toast } = useApp();
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.querySelector<HTMLButtonElement>('.btn')?.focus(); }, []);
+  const done = o.status === 'paid' || o.status === 'skipped';
+  const amount = money(o.expected);
+  async function markPaid() {
+    setBusy(true);
+    try {
+      await api.post(`/api/recurring/${o.recurringId}/payment`, { dueDate: o.dueDate, status: 'paid' });
+      if (fromNeeds) { sessionStorage.setItem(NEEDS_DONE, `${o.name} marked paid`); refresh(); goBack(); return; }
+      toast(`${o.name} marked paid`);
+      refresh();
+    } catch (e: any) { toast(e.message, 'error'); }
+    finally { setBusy(false); }
+  }
+  const importBtn = (primary: boolean) => <button className={`btn ${primary ? 'btn-primary' : ''}`} onClick={() => navigate(`/import${qs({ accountId: o.accountId })}`)}>Import {o.accountName} statement</button>;
+  const markBtn = (primary: boolean) => <button className={`btn ${primary ? 'btn-primary' : ''}`} disabled={busy} onClick={markPaid}>It went out: mark paid</button>;
+  let head: string, body: React.ReactNode, acts: React.ReactNode;
+  if (done) {
+    head = o.status === 'skipped' ? 'Skipped' : 'Paid';
+    body = o.transactionId ? <>Linked to the {money(o.paidAmount ?? o.expected)} payment on {shortDate(o.paidDate!)}.</> : <>Marked paid. Coil links it to the payment when a statement with it comes in.</>;
+    acts = null;
+  } else if (notYetSeen(o) && o.dueDate <= today) {
+    const before = Math.max(1, Math.round((Date.parse(o.dueDate) - Date.parse(o.seenTo!)) / 86400000));
+    head = 'Payment not yet seen';
+    body = <>Your {o.accountName} statement covers to <strong>{longDay(o.seenTo!, today)}</strong>, {before === 1 ? 'the day before this was due' : `${before} days before this was due`}, so Coil can't tell yet whether it went out. It isn't overdue: that waits until a statement covers {shortDate(addDaysIso(o.dueDate, 3))}.</>;
+    acts = <>{importBtn(true)}{markBtn(false)}</>;
+  } else if (o.status === 'overdue') {
+    head = 'Not seen on your statements';
+    body = o.seenTo
+      ? <>Your {o.accountName} statement covers to {longDay(o.seenTo, today)} and no {amount} payment matched it. If it went out under another name, mark it paid.</>
+      : <>{o.accountName} is kept by hand, so Coil goes by the date. Mark it paid once it's gone out.</>;
+    acts = <>{markBtn(true)}{o.seenTo ? importBtn(false) : null}</>;
+  } else {
+    head = o.dueDate > today ? `Due ${relativeDay(o.dueDate, today).toLowerCase()}` : 'Due';
+    body = <>From {o.accountName}. {o.seenTo ? 'It ticks itself off when a statement with it comes in.' : 'Mark it paid once it has gone out.'}</>;
+    acts = o.dueDate <= today ? markBtn(true) : null;
+  }
+  return (
+    <div className="pay-status" ref={ref} aria-live="polite">
+      <p className="pay-status-head">{head}</p>
+      <p className="pay-status-body">{body}</p>
+      {acts && <div className="pay-status-acts">{acts}</div>}
+    </div>
+  );
 }
 
 /** The rest of the month: as many as fit beside the calendar, then arrows. */

@@ -317,7 +317,9 @@ export function commitImport(db: DB, input: CommitInput) {
       db.prepare('UPDATE accounts SET anchor_balance = ?, anchor_date = ? WHERE id = ?').run(balance, input.anchor.date, input.accountId);
     }
 
-    db.prepare('UPDATE import_batches SET created_count = ?, matched_count = ?, skipped_count = ? WHERE id = ?').run(created, matched, skipped, batchId);
+    // The statement covers to its last row, whatever was done with that row (a duplicate still says the bank had it).
+    const coversTo = input.rows.map((r) => r.date).filter(isIsoDate).sort().at(-1) ?? null;
+    db.prepare('UPDATE import_batches SET created_count = ?, matched_count = ?, skipped_count = ?, covers_to = ? WHERE id = ?').run(created, matched, skipped, coversTo, batchId);
     autoMatch(db); // bills these rows pay are ticked off
     // Anything dated on or before a balance you confirmed earlier: ask whether that balance already had it.
     const late = lateArrivals(db, input.accountId).length;

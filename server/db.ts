@@ -702,6 +702,12 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX transaction_pictures_txn ON transaction_pictures(transaction_id);
   `,
+  // v35: the last date a statement covers, as well as the day it was imported (server/freshness.ts).
+  // Imports from before this take the latest transaction they added.
+  `
+  ALTER TABLE import_batches ADD COLUMN covers_to TEXT;
+  UPDATE import_batches SET covers_to = (SELECT MAX(t.date) FROM transactions t WHERE t.import_batch_id = import_batches.id);
+  `,
 ];
 
 export function openDb(file: string): DB {

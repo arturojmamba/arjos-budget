@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api, qs, type Plan } from '../api.ts';
 import { PaceRings, PaceKey, paceTone } from '../components/PaceRings.tsx';
 import { money, monthLabel, parseAmount, pct, penceToInput, shortDate, niceName } from '../format.ts';
-import { Badge, Card, Money, Progress, useApp, useConfirm, useData } from '../components/ui.tsx';
+import { Badge, Card, Money, Progress, useApp, useConfirm, useData, useNarrow } from '../components/ui.tsx';
 import { Icon, CatGlyph } from '../components/Icon.tsx';
 import { navigate, setParams } from '../router.ts';
 import { SERIES } from '../series.ts';
@@ -44,6 +44,9 @@ export function Payday({ params }: { params: URLSearchParams }) {
   const { data: monthPlan } = useData<Plan | null>(() => (period ? api.get(`/api/plan${qs({ month: period })}`) : Promise.resolve(null)), [period]);
   const [open, setOpen] = useState<string | null>(null);
   const [confirm, confirmNode] = useConfirm();
+  // On a phone the next step comes first; At a glance is one line that opens.
+  const narrow = useNarrow();
+  const [glanceOpen, setGlanceOpen] = useState(false);
 
   const order = ['pay', 'close', 'plan', 'moves', 'budgets', 'own', 'finish'] as const;
   const isDone = (k: string) => {
@@ -106,6 +109,32 @@ export function Payday({ params }: { params: URLSearchParams }) {
 
       <div className="payday-grid">
       <div className="payday-steps">
+      {narrow && current && !data.completedAt && (
+        <div className="card pd-resume">
+          <span className="grow">
+            <span className="muted small">Next step · {doneCount} of {stepKeys.length} done</span>
+            <strong>{STEP_NAMES[current]}</strong>
+          </span>
+          <button className="btn btn-primary" onClick={() => {
+            setOpen(null);
+            requestAnimationFrame(() => { const head = document.getElementById(`pd-${current}`)?.closest('button'); head?.scrollIntoView({ block: 'start', behavior: 'smooth' }); head?.focus({ preventScroll: true }); });
+          }}>Carry on</button>
+        </div>
+      )}
+      {narrow && (
+        <section className="card pd-glance">
+          <button type="button" className="pd-glance-head" aria-expanded={glanceOpen} onClick={() => setGlanceOpen(!glanceOpen)}>
+            <span className="grow">At a glance: <Money value={p.pay} /> pay → {p.buffer >= 0 ? <><Money value={p.buffer} /> buffer</> : <><Money value={-p.buffer} /> short</>}</span>
+            <Icon name="chevron-right" size={16} />
+          </button>
+          {glanceOpen && (
+            <ul className="glance-list reveal">
+              {SPLIT.map((x) => <li key={x.key}><i className="key-box" style={{ background: x.colour }} /><span className="grow">{x.label}</span><span>{money(p[x.key].total)}</span></li>)}
+              <li className={p.buffer >= 0 ? 'tone-good' : 'tone-bad'}><i className="key-box split-buffer" /><span className="grow"><strong>{p.buffer >= 0 ? 'Buffer' : 'Short by'}</strong></span><strong>{money(Math.abs(p.buffer))}</strong></li>
+            </ul>
+          )}
+        </section>
+      )}
       <div className="payday-progress" role="img" aria-label={`${doneCount} of ${stepKeys.length} steps done`}>
         <div className="payday-pips">{stepKeys.map((k) => <span key={k} className={`pip ${isDone(k) ? 'on' : ''} ${shown === k ? 'cur' : ''}`} />)}</div>
         <span className="muted small">{data.completedAt ? `All done · finished ${shortDate(data.completedAt.slice(0, 10))}` : `${doneCount} of ${stepKeys.length} done`}</span>
