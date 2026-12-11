@@ -3,6 +3,18 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.40",
+    "date": "2026-12-11",
+    "changes": [
+      "Free to spend counts the calendar month: tap the amount to see the sum behind it, and once pay lands you see next month's figure from the 1st",
+      "Overview says how far your oldest statement goes, and a payment after that date shows as not seen yet instead of overdue",
+      "A short guide sets up a new Coil: your main account, a statement or adding by hand, then your pay and when your next payday is",
+      "Needs you lists payments first: each one opens that bill, and marking it paid brings you back to the next thing",
+      "A purchase you planned in Can I afford it? and confirmed as bought no longer counts as a surprise in your Coil score",
+      "On your phone, Budgets lists your budgets first and Payday starts with your next step"
+    ]
+  },
+  {
     "version": "1.21.39",
     "date": "2026-12-11",
     "changes": [
