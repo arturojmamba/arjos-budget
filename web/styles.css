@@ -485,6 +485,32 @@ textarea { resize: vertical; }
 .import-head { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
 .import-title { display: flex; align-items: center; gap: 8px; font-size: 16px; margin-bottom: 2px; }
 .import-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+/* After an import: what it did, where to check it, and Undo (1.22) */
+.import-result { padding: 20px 22px; }
+.import-result-head { display: flex; align-items: flex-start; gap: 14px; }
+.import-result-head h2 { font-size: 18px; font-weight: 600; letter-spacing: var(--track-head); margin: 0; }
+.import-result-head p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.import-result-ok { width: 36px; height: 36px; flex: none; border-radius: 999px; display: grid; place-items: center; background: var(--good-soft); color: var(--good-text); }
+.import-outcome { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 16px; border-top: 1px solid var(--border); }
+.import-outcome-col { padding: 14px 18px 4px 0; min-width: 0; }
+.import-outcome-col + .import-outcome-col { padding-left: 18px; border-left: 1px solid var(--border); }
+.import-outcome-n { font-family: var(--figure-font); font-size: 26px; font-weight: 700; letter-spacing: var(--track-display); line-height: 1; margin: 0; font-variant-numeric: tabular-nums; }
+.import-outcome-t { font-size: 13px; font-weight: 600; margin: 6px 0 0; }
+.import-outcome-col ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.import-outcome-col li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: baseline; gap: 10px; }
+.import-outcome-date { color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.import-outcome-col li.import-outcome-more { display: block; padding-left: 54px; }
+.import-outcome-what { min-width: 0; overflow-wrap: anywhere; }
+.import-outcome-col li .money { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.import-outcome-col > p.small { margin: 8px 0 0; }
+.import-result-also { list-style: none; margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid var(--border); display: grid; gap: 8px; color: var(--text-2); }
+.import-result-also li { display: flex; align-items: baseline; gap: 8px; }
+.import-result-also li svg { flex: none; position: relative; top: 2px; }
+.import-result-also strong { color: var(--text); font-weight: 600; }
+.import-result-also .tone-warn { color: var(--warn-text); }
+.import-result-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.confirm-body .confirm-list { color: var(--text-2); display: grid; gap: 8px; }
+.confirm-body strong { color: var(--text); font-weight: 600; }
 .mapping { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--surface-2); border-radius: 10px; margin-bottom: 16px; }
 .mapping .btn { align-self: flex-start; }
 .import-table { width: 100%; border-collapse: collapse; }
@@ -2425,6 +2451,13 @@ tbody tr[tabindex]:focus-visible td { background: var(--surface-2); }
 @keyframes sheet-up { from { transform: translateY(100%); } }
 @keyframes sheet-down { to { transform: translateY(100%); } }
 @media (max-width: 760px) {
+  .import-result { padding: 16px; display: flex; flex-direction: column; }
+  .import-result-head { order: -2; }
+  .import-result-actions { order: -1; margin: 14px 0 2px; }
+  .import-outcome { grid-template-columns: minmax(0, 1fr); }
+  .import-outcome-col, .import-outcome-col + .import-outcome-col { padding: 14px 0 4px; border-left: 0; }
+  .import-outcome-col + .import-outcome-col { border-top: 1px solid var(--border); }
+  .import-result-actions .btn { width: 100%; justify-content: center; white-space: normal; height: auto; min-height: 44px; }
   .hero-card { padding: 18px; }
   .hero-main { gap: 12px; align-items: flex-start; }
   .hero-value { font-size: 40px; }

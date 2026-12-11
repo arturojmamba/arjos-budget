@@ -263,6 +263,8 @@ Coil is also opened on an iPhone (Safari, through Tailscale, or saved to the Hom
 
 ## Interaction
 
+- **After an import, say what happened and where to check it.** The Import page shows a summary card (`ImportResult`): Created, Matched to existing entries and Left out, each with its rows, then the balance it set, rules it made and how many came in without a category. Its main button opens Transactions for that account by the statement's dates (the whole calendar month when the statement sits in one), not the month filter, which would hide a late salary that counts next month (`web/importCheck.ts`). Undo's wording says what `undoImportBatch` does: created entries are deleted, matched ones stay but are put back as they were, and the balance and rules stay (`UndoImportMessage`, used here and in Recent imports).
+  <!-- 2026-12-11: from the statement-import redesign review: "find the imported entries without having to set the filters myself", and Undo wording that matches the code -->
 - **Coil finds, the user confirms.** Wherever Coil can work something out from transactions (bills, subscriptions, salary, debts, goals, categories), it suggests it with one-click Add, Edit first, and a way to dismiss for good, rather than asking the user to type it in. A manual form is the fallback, not the start.
   Why: "Instead of me manually adding them, they should show up."
   <!-- 2026-11-14: "let expenses categorised as subscriptions or bills, basically anything recurring, including salary . have an option to add it in the bills and income page. Instead of me manually adding them, they should show up". Confirmed to apply everywhere. -->

@@ -5,6 +5,7 @@ import { AccountSelect, Badge, Card, CategorySelect, Empty, Field, Modal, Money,
 import { Icon } from '../components/Icon.tsx';
 import { navigate } from '../router.ts';
 import { keepChoices } from '../importChoices.ts';
+import { ImportResult, UndoImportMessage, type ImportLine, type ImportOutcome } from './ImportResult.tsx';
 
 type Kind = 'expense' | 'income' | 'transfer';
 type Action = 'create' | 'skip' | 'link' | 'merge_transfer' | 'move';
@@ -75,7 +76,7 @@ export function Import() {
   const [newCategoryFor, setNewCategoryFor] = useState<{ index: number; kind: 'expense' | 'income' } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ created: number; matched: number; skipped: number; rulesCreated: number; late?: number; accountName?: string; accountType?: string } | null>(null);
+  const [result, setResult] = useState<ImportOutcome | null>(null);
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   // While a statement is being checked, the page's own Import button is the next step.
@@ -165,21 +166,36 @@ export function Import() {
     if (problems.length) return setError(`Choose the other account for ${problems.length} transfer${problems.length === 1 ? '' : 's'}`);
     setBusy(true);
     setError(null);
+    const sent = rows.filter((r) => r.status !== 'error' && r.date && r.amount !== null && r.hash);
     try {
-      const res = await api.post<{ created: number; matched: number; skipped: number; rulesCreated: number; late?: number; accountName?: string; accountType?: string }>('/api/import/commit', {
+      const res = await api.post<{ batchId: number; created: number; matched: number; skipped: number; rulesCreated: number; late?: number; accountName?: string; accountType?: string }>('/api/import/commit', {
         accountId, filename: file?.name, presetId: preview.presetId,
         anchor: useAnchor ? preview.anchor : null,
-        rows: rows.filter((r) => r.status !== 'error' && r.date && r.amount !== null && r.hash).map((r) => ({
+        rows: sent.map((r) => ({
           index: r.index, date: r.date, description: r.description, bankDescription: r.bankDescription, amount: r.amount, hash: r.hash,
           action: r.action, kind: r.kind, categoryId: r.kind === 'transfer' ? null : r.categoryId, transferAccountId: r.kind === 'transfer' ? r.transferAccountId : null,
           matchTransactionId: r.match?.transactionId ?? null, matchPostingId: r.match?.postingId ?? null, remember: !!r.remember && !r.paysBack, status: r.status,
           owedId: r.paysBack && r.kind === 'expense' && r.action === 'create' ? r.paysBack.owedId : null,
         })),
       });
-      setResult(res);
+      const line = (r: Row, note?: string): ImportLine => ({ date: r.date!, description: r.description || r.bankDescription, amount: r.amount!, note });
+      const created = sent.filter((r) => r.action === 'create');
+      const matched = sent.filter((r) => r.action === 'link' || r.action === 'move' || r.action === 'merge_transfer');
+      const skipped = sent.filter((r) => r.action === 'skip');
+      const lines = created.length === res.created && matched.length === res.matched && skipped.length === res.skipped ? {
+        created: created.map((r) => line(r)),
+        matched: matched.map((r) => line(r, r.action === 'move' ? `moved from ${r.match?.accountName}` : r.action === 'merge_transfer' ? `paired with ${r.match?.accountName}` : r.match && r.match.description !== r.description ? `your entry "${r.match.description}"` : undefined)),
+        skipped: skipped.map((r) => line(r, r.status === 'duplicate' ? 'already imported' : 'skipped by you')),
+      } : null;
+      setResult({
+        batchId: res.batchId, accountId, accountName: res.accountName ?? account?.name ?? 'this account', accountType: res.accountType,
+        filename: file?.name ?? null, from: preview.dateRange?.from ?? null, to: preview.dateRange?.to ?? null,
+        created: res.created, matched: res.matched, skipped: res.skipped, rulesCreated: res.rulesCreated, late: res.late, lines,
+        anchor: useAnchor ? preview.anchor : null,
+        uncategorised: created.filter((r) => r.kind !== 'transfer' && !r.categoryId && !r.paysBack).length,
+      });
       setPreview(null);
       setFile(null);
-      toast(`Imported ${res.created} new, linked ${res.matched}`);
       refresh();
     } catch (e: any) {
       setError(e.message);
@@ -210,6 +226,7 @@ export function Import() {
 
   return (
     <div className="page">
+      {result && !preview && <ImportResult o={result} onUndone={() => setResult(null)} onDismiss={() => setResult(null)} />}
       {!preview && (
         <Card>
           <div className="import-start">
@@ -241,14 +258,6 @@ export function Import() {
             {file && !accountId && <p className="form-error">Choose which account this file is for.</p>}
             {busy && <div className="loading" />}
             {error && <p className="form-error">{error}</p>}
-            {result && (
-              <div className="banner banner-good">
-                <Icon name="check" size={16} />
-                <span>Imported {result.created} new transactions, linked {result.matched} to existing ones, skipped {result.skipped}.{result.rulesCreated ? ` Created ${result.rulesCreated} rules.` : ''}
-                  {result.late ? <> {result.late} {result.late === 1 ? 'is' : 'are'} dated before the balance you confirmed for {result.accountName}: <a href={result.accountType === 'credit_card' || result.accountType === 'loan' ? '#/debts' : '#/accounts'}>check whether {result.late === 1 ? 'it was' : 'they were'} included</a>.</> : null}</span>
-                <button className="link-btn" onClick={() => navigate('/transactions')}>View transactions</button>
-              </div>
-            )}
           </div>
         </Card>
       )}
@@ -481,7 +490,8 @@ function ImportHistory() {
   const { rows, pager } = usePaged(data ?? [], 8, String(data?.length ?? 0));
   if (!data || data.length === 0) return null;
   async function undo(b: ImportRecord) {
-    if (!(await confirm(`Undo this import? The ${b.created} transactions it created will be deleted. Rows it linked to existing transactions stay linked.`))) return;
+    if (!(await confirm(<UndoImportMessage created={b.created} matched={b.matched} accountName={b.accountName} />,
+      { label: 'Undo import', danger: true, title: `Undo this import of ${b.filename ?? 'the statement'}?` }))) return;
     await api.del(`/api/imports/${b.id}`);
     toast('Import undone');
     refresh();
@@ -495,7 +505,7 @@ function ImportHistory() {
             <Icon name="file" size={16} />
             <span className="grow">{b.filename ?? 'Import'} <span className="muted small">→ {b.accountName}</span></span>
             <span className="muted small">{b.created} new · {b.matched} linked · {b.skipped} skipped · {new Date(b.importedAt + 'Z').toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>
-            {b.created > 0 && <button className="btn btn-sm" onClick={() => undo(b)}><Icon name="undo" size={14} /> Undo</button>}
+            {(b.created > 0 || b.matched > 0) && <button className="btn btn-sm" onClick={() => undo(b)}><Icon name="undo" size={14} /> Undo</button>}
           </li>
         ))}
       </ul>

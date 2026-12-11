@@ -377,15 +377,15 @@ export function AccountSelect({ value, onChange, exclude, allowAll, allLabel = '
   );
 }
 
-export function useConfirm(): [(msg: string, opts?: { label?: string; danger?: boolean }) => Promise<boolean>, React.ReactNode] {
-  const [state, setState] = useState<{ msg: string; label: string; danger: boolean; resolve: (v: boolean) => void } | null>(null);
-  const ask = useCallback((msg: string, opts?: { label?: string; danger?: boolean }) =>
-    new Promise<boolean>((resolve) => setState({ msg, label: opts?.label ?? 'Delete', danger: opts?.danger ?? !opts?.label, resolve })), []);
+export function useConfirm(): [(msg: React.ReactNode, opts?: { label?: string; danger?: boolean; title?: string }) => Promise<boolean>, React.ReactNode] {
+  const [state, setState] = useState<{ msg: React.ReactNode; label: string; danger: boolean; title: string; resolve: (v: boolean) => void } | null>(null);
+  const ask = useCallback((msg: React.ReactNode, opts?: { label?: string; danger?: boolean; title?: string }) =>
+    new Promise<boolean>((resolve) => setState({ msg, label: opts?.label ?? 'Delete', danger: opts?.danger ?? !opts?.label, title: opts?.title ?? 'Are you sure?', resolve })), []);
   const close = (v: boolean) => { state?.resolve(v); setState(null); };
   const node = state ? (
-    <Modal title="Are you sure?" onClose={() => close(false)}
+    <Modal title={state.title} onClose={() => close(false)}
       footer={<><button className="btn" onClick={() => close(false)}>Cancel</button><button className={`btn ${state.danger ? 'btn-danger' : 'btn-primary'}`} onClick={() => close(true)}>{state.label}</button></>}>
-      <p className="muted">{state.msg}</p>
+      {typeof state.msg === 'string' ? <p className="muted">{state.msg}</p> : <div className="confirm-body">{state.msg}</div>}
     </Modal>
   ) : null;
   return [ask, node];
