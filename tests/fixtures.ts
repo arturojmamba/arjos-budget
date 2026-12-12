@@ -23,9 +23,9 @@ export function testDb() {
   return db;
 }
 
-/** For tests that rewind past version 36: undo v39 (matching), v38 (Trading 212 exports), v37 (documents) and v36 (captures). */
+/** For tests that rewind past version 36: undo v41 (covers), v40 (notifications), v39 (matching), v38 (Trading 212 exports), v37 (documents) and v36 (captures). */
 // v40's new columns go with the captures and match_decisions tables dropped below.
-export const UNDO_CAPTURES = `DROP TABLE notification_formats; DROP TABLE capture_failures; DROP TABLE match_decisions; DROP TABLE merchant_aliases; ALTER TABLE import_skipped DROP COLUMN later_until;
+export const UNDO_CAPTURES = `DROP TABLE budget_cover_parts; DROP TABLE budget_covers; DROP TABLE notification_formats; DROP TABLE capture_failures; DROP TABLE match_decisions; DROP TABLE merchant_aliases; ALTER TABLE import_skipped DROP COLUMN later_until;
   ALTER TABLE t212_positions DROP COLUMN from_csv; ALTER TABLE t212_cash DROP COLUMN csv_import_id; ALTER TABLE t212_dividends DROP COLUMN csv_import_id;
   ALTER TABLE t212_orders DROP COLUMN csv_import_id; DROP TABLE t212_csv_imports; DROP TABLE documents; DROP TABLE captures; DROP TABLE capture_cards; DROP TABLE capture_keys;`;
 

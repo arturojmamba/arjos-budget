@@ -840,6 +840,29 @@ export const MIGRATIONS: string[] = [
     UNIQUE (app, shape)
   );
   `,
+  // v41: covering overspending (server/covers.ts, docs/specs/covers.md). A cover moves budget money for one month
+  // only: from other monthly budgets, or from Unallocated (from_budget_id NULL), to a budget that went over. What the
+  // budget gains is always the sum of its parts, never stored, so the two sides can't drift apart. Undo marks it
+  // undone and keeps it as history. No money moves and budget_amounts is never touched. Only additions.
+  `
+  CREATE TABLE budget_covers (
+    id INTEGER PRIMARY KEY,
+    month TEXT NOT NULL CHECK (month GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]'),
+    budget_id INTEGER NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    undone_at TEXT,
+    undo_reason TEXT
+  );
+  CREATE INDEX budget_covers_month ON budget_covers(month);
+  CREATE TABLE budget_cover_parts (
+    id INTEGER PRIMARY KEY,
+    cover_id INTEGER NOT NULL REFERENCES budget_covers(id) ON DELETE CASCADE,
+    from_budget_id INTEGER REFERENCES budgets(id) ON DELETE CASCADE,
+    amount INTEGER NOT NULL CHECK (amount > 0)
+  );
+  CREATE INDEX budget_cover_parts_cover ON budget_cover_parts(cover_id);
+  CREATE INDEX budget_cover_parts_from ON budget_cover_parts(from_budget_id);
+  `,
 ];
 
 export function openDb(file: string): DB {

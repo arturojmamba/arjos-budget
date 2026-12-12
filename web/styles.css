@@ -552,6 +552,29 @@ textarea { resize: vertical; }
 .toast.leaving { opacity: 0; transform: translateY(16px); }
 :root.kbd-open .overlay:not(.leaving), :root.kbd-open .overlay:not(.leaving) .modal { animation: none; }
 .toast-error { background: var(--bad); color: #fff; }
+.toast-action { margin-left: 4px; padding: 4px 12px; border: 0; border-radius: 999px; background: color-mix(in srgb, currentColor 18%, transparent); color: inherit; font: inherit; font-weight: 600; cursor: pointer; transition: transform 120ms var(--ease-out); }
+.toast-action:active { transform: scale(0.97); }
+
+/* Cover overspending (web/components/Cover.tsx) */
+.budget-covered { margin-top: -4px; font-size: 12px; color: var(--text-3); text-align: right; }
+.budget-cover { margin-right: auto; }
+.cover-lead { margin: 0; line-height: 1.5; }
+.cover-sources { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cover-sources legend { margin-bottom: 4px; padding: 0; }
+.cover-source { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+.cover-source:first-of-type { border-top: 0; }
+.cover-source label { display: flex; flex-direction: column; gap: 2px; min-width: 0; cursor: pointer; }
+.cover-name { font-weight: 500; }
+.cover-unalloc { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--fill); color: var(--accent-text); }
+.cover-impact, .cover-history { background: var(--surface-2); border-radius: 8px; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.cover-impact ul, .cover-history ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.cover-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cover-row + .cover-row { border-top: 1px solid var(--border); }
+.cover-after { font-weight: 600; }
+.cover-total { font-weight: 500; }
+.cover-undone .grow { color: var(--text-3); }
+.cover-impact p, .cover-history p { margin: 0; }
+.cover-tally { min-width: 0; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1100px) {
@@ -2862,4 +2885,12 @@ button.hero-value:active { transform: scale(0.99); transition: transform 120ms v
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {
   .modal, .more-panel { animation: fade 200ms var(--ease-out); }
   .overlay.leaving .modal { animation: fade-out 180ms var(--ease-out) forwards; }
+}
+
+/* Cover overspending on a phone: fingers, not pointers. */
+@media (max-width: 760px) {
+  .toast-action { min-height: 32px; }
+  .budget-cover { min-height: 40px; }
+  .cover-source { gap: 8px; }
+  .cover-source .amount-field.compact input { width: 88px; }
 }

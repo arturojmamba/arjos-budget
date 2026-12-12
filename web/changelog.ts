@@ -3,6 +3,16 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.46",
+    "date": "2026-12-12",
+    "changes": [
+      "Cover overspending: a monthly budget that's gone over has a Cover button on Budgets, which moves money from other budgets (or from Unallocated, this month) to it for that month only",
+      "Coil suggests where it can come from, leaving what a budget is on pace to need and Essentials for last, and shows every budget, Unallocated and the month's total before and after you confirm",
+      "Cover part of it or all of it, undo it from the message straight away or later from the budget's own sheet, where every cover that month is listed",
+      "Nothing moves between your accounts, next month's limits stay as they are, and Free to spend doesn't change"
+    ]
+  },
+  {
     "version": "1.21.45",
     "date": "2026-12-12",
     "changes": [

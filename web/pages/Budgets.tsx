@@ -4,6 +4,7 @@ import { money, monthLabel, parseAmount, penceToInput, pct, amountsHidden, daySh
 import { AccountSelect, Badge, Bubble, Card, Empty, Field, Modal, Money, Progress, Segmented, useApp, useConfirm, useData, usePageAdd, LoadError, useNarrow } from '../components/ui.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { navigate } from '../router.ts';
+import { CoverSheet, CoverHistoryList } from '../components/Cover.tsx';
 
 type Period = 'weekly' | 'monthly' | 'annual';
 export interface BudgetView {
@@ -11,10 +12,12 @@ export interface BudgetView {
   kind: 'spending' | 'saving'; account: { id: number; name: string; colour: string } | null;
   categories: { id: number; name: string; colour: string }[];
   current: { key: string; start: string; end: string; label: string; short: string };
+  /** What covers moved in (+) or out (−) this month (docs/specs/covers.md). */
+  covered: number;
   limit: number; carried: number; available: number; spent: number; remaining: number; pct: number;
   status: 'ok' | 'warn' | 'over';
   pace: { elapsed: number; expected: number; projected: number; perDayLeft: number | null; daysLeft: number; onTrack: boolean } | null;
-  history: { key: string; label: string; short: string; limit: number; spent: number }[];
+  history: { key: string; label: string; short: string; limit: number; covered: number; spent: number }[];
 }
 export interface BudgetList {
   month: string;
@@ -43,6 +46,7 @@ export function Budgets({ month }: { month: string }) {
   const [editing, setEditing] = useState<BudgetView | 'new' | 'new-goal' | { draft: { categoryId: number; name: string; percent: number | null } } | null>(null);
   usePageAdd('New budget', () => setEditing('new'));
   const [quickStart, setQuickStart] = useState(false);
+  const [covering, setCovering] = useState<BudgetView | null>(null);
   // On a phone the budgets come first, the one closest to its limit at the top, and the pay plan waits behind a button.
   const narrow = useNarrow();
   const [planOpen, setPlanOpen] = useState(false);
@@ -111,7 +115,7 @@ export function Budgets({ month }: { month: string }) {
           {!narrow && <PayGuide month={month} onCreate={(d) => setEditing(d as any)} />}
 
           <div className="budget-grid">
-            {(narrow ? [...budgets].sort((a, b) => b.pct - a.pct) : budgets).map((b) => <BudgetCard key={b.id} b={b} month={month} onEdit={() => setEditing(b)} />)}
+            {(narrow ? [...budgets].sort((a, b) => b.pct - a.pct) : budgets).map((b) => <BudgetCard key={b.id} b={b} month={month} canCover={month <= meta.currentMonth} onEdit={() => setEditing(b)} onCover={() => setCovering(b)} />)}
           </div>
 
           {narrow && (
@@ -131,13 +135,16 @@ export function Budgets({ month }: { month: string }) {
 
       {editing && <BudgetForm budget={typeof editing === 'string' || 'draft' in editing ? null : editing} draft={(editing as any).draft} goal={editing === 'new-goal' || (typeof editing === 'object' && 'kind' in editing && editing.kind === 'saving')}
         takeHome={data.takeHome} others={budgets.filter((b) => typeof editing === 'string' || (editing as any).draft || b.id !== (editing as BudgetView).id)} onClose={() => setEditing(null)} />}
+      {covering && <CoverSheet budgetId={covering.id} month={month} onClose={() => setCovering(null)} onDone={() => setCovering(null)} />}
       {quickStart && suggestions && <QuickStart suggestions={suggestions} onClose={() => setQuickStart(false)} />}
     </div>
   );
 }
 
-function BudgetCard({ b, month, onEdit }: { b: BudgetView; month: string; onEdit: () => void }) {
+function BudgetCard({ b, month, canCover, onEdit, onCover }: { b: BudgetView; month: string; canCover: boolean; onEdit: () => void; onCover: () => void }) {
   const over = b.remaining < 0;
+  // Only a monthly spending budget that went over, in this month or an earlier one, can be covered.
+  const coverable = over && canCover && b.period === 'monthly' && b.kind === 'spending';
   // Amber when it's close to the limit, or when today's pace would take it over (time against money).
   const aheadOfTime = !!b.pace && !b.pace.onTrack && b.pace.projected > b.available;
   const tone = b.status === 'over' ? 'bad' : b.status === 'warn' || aheadOfTime ? 'warn' : 'good';
@@ -171,12 +178,16 @@ function BudgetCard({ b, month, onEdit }: { b: BudgetView; month: string; onEdit
         </span>
         <span className="muted small" title={b.carried > 0 ? `Includes ${money(b.carried)} left over from last time` : undefined}>{money(b.spent)} of {money(b.available)}{b.carried > 0 && <span className="carried-mark" aria-label={`includes ${money(b.carried)} left over from last time`}>*</span>}</span>
       </div>
+      {b.covered !== 0 && <div className="budget-covered">{b.covered > 0 ? `${money(b.covered)} covered this month` : `Gave ${money(-b.covered)} to cover`}</div>}
       <div className="progress" title={b.pace ? `By today you'd expect to have spent ${money(b.pace.expected)}` : undefined}>
         <span className={`progress-${tone}`} style={{ width: `${Math.min(100, b.pct * 100)}%` }} />
         {b.pace && <i className="pace-mark" style={{ left: `${Math.min(100, b.pace.elapsed * 100)}%` }} />}
       </div>
       <div className="budget-foot">
-        {foot ?? <span />}
+        {coverable
+          ? <button type="button" className="btn btn-sm budget-cover" onClick={(e) => { e.stopPropagation(); onCover(); }} onKeyDown={(e) => e.stopPropagation()}
+              aria-label={`Cover the ${money(-b.remaining)} ${b.name} is over`}>Cover {money(-b.remaining)}</button>
+          : foot ?? <span />}
         <button className="link-btn" onClick={(e) => { e.stopPropagation(); navigate(`/transactions${qs({ budgetId: b.id, ...linkQuery })}`); }}>Transactions</button>
       </div>
     </div>
@@ -206,7 +217,7 @@ function Compare({ budgets }: { budgets: BudgetView[] }) {
                 <tr key={b.id}>
                   <td><span className="row gap"><span className="dot" style={{ background: b.colour }} />{b.name}</span></td>
                   {b.history.map((h, i) => (
-                    <td key={h.key} className={`${h.spent > h.limit ? 'over' : ''} ${i === b.history.length - 1 ? 'cur' : ''}`} title={`Limit ${money(h.limit)}`}>{h.spent ? money(h.spent) : '—'}</td>
+                    <td key={h.key} className={`${h.spent > h.limit ? 'over' : ''} ${i === b.history.length - 1 ? 'cur' : ''}`} title={`Limit ${money(h.limit)}${h.covered ? `, ${h.covered > 0 ? 'covered' : 'gave'} ${money(Math.abs(h.covered))} that month` : ''}`}>{h.spent ? money(h.spent) : '—'}</td>
                   ))}
                   <td className="muted">{money(avg)}</td>
                   <td><LimitVerdict r={rec(b.id)} /></td>
@@ -222,7 +233,7 @@ function Compare({ budgets }: { budgets: BudgetView[] }) {
           </tbody>
         </table>
       </div>
-      <p className="muted small" style={{ padding: '10px 20px 16px' }}>The average leaves out the current month. ▲ and red mean over that month's limit. Limit says how today's limit compares with what you've spent, with a better limit where one would fit.</p>
+      <p className="muted small" style={{ padding: '10px 20px 16px' }}>The average leaves out the current month. ▲ and red mean over the limit you set that month, before any cover. Limit says how today's limit compares with what you've spent, with a better limit where one would fit.</p>
     </Card>
   );
 }
@@ -361,6 +372,7 @@ function BudgetForm({ budget, draft, goal = false, takeHome, others, onClose }: 
           <label className="check"><input type="checkbox" checked={applyAll} onChange={(e) => setApplyAll(e.target.checked)} />
             <span>Also use the new limit for past {period === 'weekly' ? 'weeks' : period === 'annual' ? 'years' : 'months'}<br /><span className="muted small">Otherwise it applies from now on and past results stay as they were.</span></span></label>
         )}
+        {budget && budget.kind === 'spending' && budget.period === 'monthly' && <CoverHistoryList budgetId={budget.id} month={budget.current.key} name={budget.name} />}
         {error && <p className="form-error">{error}</p>}
       </form>
       {confirmNode}

@@ -65,6 +65,7 @@ import { moneyFlow } from './moneyflow.ts';
 import { addPicture, deletePicture, pictureData } from './pictures.ts';
 import { receive, keyFromHeader, createKey, revokeKey, listKeys, listCaptures, captureView, completeCapture, dismissCapture, mapCard, unmapCard, listCards, statementReview, settleStatementRow, captureMatches, matchCapture, settleDuplicate, reviewLater, matchOf, unmatch, sourceStatus, setSource, tryNotice, sightingMatches, matchSighting, seenByOf } from './captures.ts';
 import { BANKS, listLayouts, forgetLayout, listFailures, deleteFailure } from './notifications.ts';
+import { coverOptions, previewCover, coverOverspend, undoCover, coverHistory } from './covers.ts';
 import { spendingExplorer, cutBack, habits, budgetRecord, cashFlow, compareDrivers, weekly } from './insights.ts';
 
 type Handler = (ctx: { db: DB; params: Record<string, string>; query: URLSearchParams; body: any; session?: string; setCookie: (c: string) => void }) => unknown;
@@ -466,6 +467,13 @@ route('POST', '/api/budgets', ({ db, body }) => ({ id: createBudget(db, body) })
 route('POST', '/api/budgets/order', ({ db, body }) => { reorderBudgets(db, (body.ids ?? []).map(Number)); return { ok: true }; });
 route('PUT', '/api/budgets/:id', ({ db, params, body }) => { updateBudget(db, id(params), body); return { ok: true }; });
 route('DELETE', '/api/budgets/:id', ({ db, params }) => { deleteBudget(db, id(params)); return { ok: true }; });
+// Cover overspending, one month at a time (server/covers.ts).
+const coverMonth = (query: URLSearchParams, body?: any) => String(body?.month ?? query.get('month') ?? monthOf(todayIso()));
+route('GET', '/api/budgets/:id/cover', ({ db, params, query }) => coverOptions(db, id(params), coverMonth(query)));
+route('POST', '/api/budgets/:id/cover/preview', ({ db, params, query, body }) => previewCover(db, id(params), coverMonth(query, body), body?.parts));
+route('POST', '/api/budgets/:id/cover', ({ db, params, query, body }) => coverOverspend(db, { budgetId: id(params), month: coverMonth(query, body), parts: body?.parts }));
+route('GET', '/api/budgets/:id/covers', ({ db, params, query }) => coverHistory(db, id(params), coverMonth(query)));
+route('POST', '/api/budgets/covers/:id/undo', ({ db, params }) => undoCover(db, id(params)));
 
 // ---------- Debts ----------
 route('GET', '/api/debts', ({ db }) => ({ ...listDebts(db), types: DEBT_TYPES }));

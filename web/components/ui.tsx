@@ -13,10 +13,13 @@ export interface AppData {
   /** Bumps after any change so pages reload their data. */
   version: number;
   refresh: () => void;
-  toast: (msg: string, kind?: 'ok' | 'error') => void;
+  toast: (msg: string, kind?: 'ok' | 'error', action?: ToastAction) => void;
   /** Balances hidden (privacy mode). */
   hidden: boolean;
 }
+
+/** A button on a toast (Undo): it runs once, and the toast goes. */
+export interface ToastAction { label: string; run: () => void }
 
 export const AppContext = createContext<AppData>(null as unknown as AppData);
 export const useApp = () => useContext(AppContext);

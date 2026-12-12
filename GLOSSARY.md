@@ -153,6 +153,10 @@ _Avoid_: Left over, disposable income, buffer
 What's left of your pay after the Payday plan gives every pound a job: committed money plus budgets.
 _Avoid_: Free to spend (that's after actual spending, not budgets), spare
 
+**Cover**:
+Moving budget money, for one month only, to a monthly budget that went over: from other monthly budgets with money left, or from Unallocated (this month). It changes the plan, not money: no money moves between accounts, the limits you set and later months stay as they were, and Free to spend doesn't change. A budget gives at most what it has left; a cover is at most what's over. It can be partial and undone (kept as history). Covering from another budget raises Unallocated by as much; covering from Unallocated leaves it as it is, since the overspend already lowered it. See docs/specs/covers.md.
+_Avoid_: Transfer, move (those move money between accounts), reallocate, Assign (that raises a limit from this month on)
+
 **Unallocated**:
 The cash in your current accounts that nothing is waiting for before your next pay: available cash, plus income still to come in before then, less what's due (card payments counted once), what's left in your budgets, planned saving and Keep at least. Assigning it to a budget changes the plan; only a recorded transfer moves it.
 _Avoid_: Free to spend (that's the month's income less spending), Buffer (that's the pay's leftover after the plan), spare cash

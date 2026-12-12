@@ -12,6 +12,9 @@
  * - Savings goals ("saving" budgets) are targets for money moved into one
  *   account (e.g. Trading 212 or the emergency fund). Progress is transfers in
  *   minus transfers out; market growth and interest don't count.
+ * - Covers (server/covers.ts) move budget money for one month only. A monthly spending budget's
+ *   `covered` is what covers gave it less what it gave; it's part of that month's money (and so of
+ *   rollover), but never of `limit`, which stays the limit you set.
  */
 import { BUDGETED_SQL, isBudgeted, isEssential, figures, categorySpending, spendingByCategory, spendingByMonthAndCategory, monthEnd } from './monthfigures.ts';
 import { type DB, tx } from './db.ts';
@@ -88,6 +91,23 @@ function spendingByPeriod(db: DB, type: BudgetPeriod, cats: number[], from: stri
   return categorySpending(db, cats, { from: `${monthOf(from)}-01`, to: monthEnd(monthOf(to)) }, type === 'monthly' ? 'month' : 'year');
 }
 
+/**
+ * What covers moved into (+) or out of (−) a budget, per month, leaving out undone ones (docs/specs/covers.md).
+ * What a budget gained is always the sum of the parts that paid for it, so both sides always agree.
+ */
+export function coversByMonth(db: DB, budgetId: number): Map<string, number> {
+  const rows = db.prepare(
+    `SELECT c.month AS m, SUM(p.amount) AS n FROM budget_covers c JOIN budget_cover_parts p ON p.cover_id = c.id
+       WHERE c.undone_at IS NULL AND c.budget_id = ? GROUP BY c.month
+     UNION ALL
+     SELECT c.month AS m, -SUM(p.amount) AS n FROM budget_covers c JOIN budget_cover_parts p ON p.cover_id = c.id
+       WHERE c.undone_at IS NULL AND p.from_budget_id = ? GROUP BY c.month`,
+  ).all(budgetId, budgetId) as { m: string; n: number }[];
+  const out = new Map<string, number>();
+  for (const r of rows) out.set(r.m, (out.get(r.m) ?? 0) + r.n);
+  return out;
+}
+
 /** The limit that applied in a period: latest change on or before its end (or the first limit, for earlier periods). */
 function limitFor(amounts: { effective_date: string; amount: number }[], p: Period): number {
   let found: number | null = null;
@@ -104,13 +124,18 @@ export interface BudgetView {
   percent: number | null;
   categories: { id: number; name: string; colour: string }[];
   current: Period;
+  /** What covers moved in (+) or out (−) this month; 0 for weekly, yearly and saving budgets. Part of `available`. */
+  covered: number;
   limit: number; carried: number; available: number; spent: number; remaining: number; pct: number;
   status: 'ok' | 'warn' | 'over';
   pace: { elapsed: number; expected: number; projected: number; perDayLeft: number | null; daysLeft: number; onTrack: boolean } | null;
-  history: { key: string; label: string; short: string; limit: number; spent: number }[];
+  history: { key: string; label: string; short: string; limit: number; covered: number; spent: number }[];
 }
 
-export function budgetView(db: DB, b: BudgetRow, refDate: string, today = todayIso()): BudgetView {
+/** `covers: false` leaves covers out, for questions about what happened rather than the plan (the Coil score). */
+export interface ViewOptions { covers?: boolean }
+
+export function budgetView(db: DB, b: BudgetRow, refDate: string, today = todayIso(), opts: ViewOptions = {}): BudgetView {
   const type = b.period;
   const current = periodFor(type, refDate);
   const cats = categoryIds(db, b.id);
@@ -123,18 +148,22 @@ export function budgetView(db: DB, b: BudgetRow, refDate: string, today = todayI
   const from = first.start < hist[0].start ? first.start : hist[0].start;
   const saving = b.kind === 'saving' && b.account_id != null;
   const spent = saving ? savedByPeriod(db, type, b.account_id!, from, current.end) : spendingByPeriod(db, type, cats, from, current.end);
+  // Covers only ever apply to monthly spending budgets, one month at a time.
+  const covers = type === 'monthly' && !saving && opts.covers !== false ? coversByMonth(db, b.id) : new Map<string, number>();
+  const coveredIn = (p: Period) => covers.get(p.key) ?? 0;
 
   // Rollover: carry unused money forward from the period the budget started.
   let carried = 0;
   if (b.rollover && !saving && first.start < current.start) {
     let guard = 0;
     for (let p = first; p.start < current.start && guard < 600; p = nextPeriod(type, p), guard++) {
-      carried = Math.max(0, limitFor(amounts, p) + carried - (spent.get(p.key) ?? 0));
+      carried = Math.max(0, limitFor(amounts, p) + coveredIn(p) + carried - (spent.get(p.key) ?? 0));
     }
   }
 
   const limit = limitFor(amounts, current);
-  const available = limit + carried;
+  const covered = coveredIn(current);
+  const available = limit + covered + carried;
   const s = spent.get(current.key) ?? 0;
   const pct = available > 0 ? s / available : s > 0 ? Infinity : 0;
 
@@ -170,20 +199,20 @@ export function budgetView(db: DB, b: BudgetRow, refDate: string, today = todayI
     id: b.id, name: b.name, period: type, rollover: !!b.rollover && !saving, colour: b.colour, icon: b.icon, archived: !!b.archived, percent: b.percent ?? null,
     kind: saving ? 'saving' : 'spending', account: account ? { id: account.id, name: account.name, colour: account.colour } : null,
     categories: names.map((n) => ({ id: n.id, name: n.name, colour: n.colour })),
-    current, limit, carried, available, spent: s, remaining: available - s, pct: Number.isFinite(pct) ? pct : 9.99,
+    current, limit, covered, carried, available, spent: s, remaining: available - s, pct: Number.isFinite(pct) ? pct : 9.99,
     status,
     pace,
-    history: hist.map((p) => ({ key: p.key, label: p.label, short: p.short, limit: limitFor(amounts, p), spent: spent.get(p.key) ?? 0 })),
+    history: hist.map((p) => ({ key: p.key, label: p.label, short: p.short, limit: limitFor(amounts, p), covered: coveredIn(p), spent: spent.get(p.key) ?? 0 })),
   };
 }
 
 /** All budgets as they stood in a month (weekly/annual budgets use the period containing the reference day). */
-export function listBudgets(db: DB, month: string, today = todayIso()) {
+export function listBudgets(db: DB, month: string, today = todayIso(), opts: ViewOptions = {}) {
   syncPercentBudgets(db, today);
   const end = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
   const refDate = monthOf(today) === month ? today : end < today ? end : `${month}-01`;
   const rows = db.prepare('SELECT * FROM budgets WHERE archived = 0 ORDER BY sort_order, id').all() as unknown as BudgetRow[];
-  const all = rows.map((b) => budgetView(db, b, refDate, today));
+  const all = rows.map((b) => budgetView(db, b, refDate, today, opts));
   const budgets = all.filter((b) => b.kind === 'spending');
   const goals = all.filter((b) => b.kind === 'saving');
 
@@ -327,6 +356,14 @@ export function updateBudget(db: DB, id: number, i: BudgetInput, today = todayIs
   const b = db.prepare('SELECT * FROM budgets WHERE id = ?').get(id) as BudgetRow | undefined;
   if (!b) throw new ValidationError('Budget not found');
   tx(db, () => {
+    // Covers are for monthly spending budgets only: one that becomes weekly, yearly or a savings goal gives
+    // back what it was given and gets back what it gave (both sides), kept in the history as undone.
+    if (b.period === 'monthly' && b.kind !== 'saving' && (i.period !== 'monthly' || i.kind === 'saving')) {
+      db.prepare(
+        `UPDATE budget_covers SET undone_at = datetime('now'), undo_reason = 'period' WHERE undone_at IS NULL
+           AND (budget_id = ? OR id IN (SELECT cover_id FROM budget_cover_parts WHERE from_budget_id = ?))`,
+      ).run(id, id);
+    }
     let start = b.start_date;
     if (i.period !== b.period) {
       // A different period is effectively a new budget.

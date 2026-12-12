@@ -1,8 +1,8 @@
 # Coil roadmap: eight features inspired by Arc
 
-Status as of 2026-12-12: **Sprints 1 and 2 complete, approved and released (1.21.42 and 1.21.43). Sprint 4 (Retroactive categorisation rules) is next, then Sprint 3.** No sprint has been started after Sprint 2. The latest release is 1.21.45 (Overview fixes outside the roadmap, listed under Sprint 2's "State of the work").
+Status as of 2026-12-12: **Sprints 1, 2 and 3 complete, approved and released (1.21.42, 1.21.43 and 1.21.46). Sprint 4 (Retroactive categorisation rules) is next and has not been started.** The latest release is 1.21.46 (Sprint 3). 1.21.44 and 1.21.45 were Overview fixes outside the roadmap, listed under Sprint 2's "State of the work".
 
-**Starting a new conversation?** Read this file top to bottom, then the finished sprints' specs (`docs/specs/matching.md`, `docs/specs/notifications.md`, and `docs/specs/captures.md` for the Apple Pay capture they build on), then DESIGN.md and GLOSSARY.md. Begin the next sprint by planning it (see "How every sprint is run") and waiting for approval.
+**Starting a new conversation?** Read this file top to bottom, then the finished sprints' specs (Sprint 1 `docs/specs/matching.md`, Sprint 2 `docs/specs/notifications.md`, Sprint 3 `docs/specs/covers.md`, and `docs/specs/captures.md` for the Apple Pay capture Sprints 1 and 2 build on), then DESIGN.md and GLOSSARY.md. Begin the next sprint by planning it (see "How every sprint is run") and waiting for approval.
 
 This file is the source of truth for the roadmap, for how each sprint is run, and for what each finished sprint left behind. It's written so a new conversation can carry on without the one that wrote it. Each finished sprint also has its own spec in `docs/specs/`.
 
@@ -12,14 +12,14 @@ Inspiration: Arc (https://arc.moi/docs/). Research the relevant Arc pages before
 |---|---|---|---|---|---|
 | 1st | 1 | Intelligent transaction matching | 1 Intelligent automation | **Done** (released in 1.21.42) | [specs/matching.md](specs/matching.md) |
 | 2nd | 2 | Bank notification capture | 1 Intelligent automation | **Done** (released in 1.21.43) | [specs/notifications.md](specs/notifications.md) |
-| 3rd | 4 | Retroactive categorisation rules | 2 Smarter money management | **Next** | — |
-| 4th | 3 | Cover overspending | 2 Smarter money management | Not started | — |
+| 3rd | 3 | Cover overspending | 2 Smarter money management | **Done** (released in 1.21.46) | [specs/covers.md](specs/covers.md) |
+| 4th | 4 | Retroactive categorisation rules | 2 Smarter money management | **Next** | — |
 | 5th | 5 | Subscription merging | 2 Smarter money management | Not started | — |
 | 6th | 6 | Automatic currency conversion | 3 Travel and currencies | Not started | — |
 | 7th | 7 | Trip mode | 3 Travel and currencies | Not started | — |
 | 8th | 8 | Itemised receipt scanning | 4 Intelligent receipts | Not started | — |
 
-**Confirmed order (2026-12-12): 1 → 2 → 4 → 3 → 5 → 6 → 7 → 8.** Sprints keep their numbers. The owner confirmed that Sprint 4 (Retroactive categorisation rules) comes before Sprint 3 (Cover overspending): Sprint 4 records where each category came from, which Sprints 2, 5 and 8 build on, while Sprint 3 stands on its own. So after Sprint 2, do Sprint 4, then Sprint 3.
+**Confirmed order (changed 2026-12-12): 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8.** Sprints keep their numbers. Earlier that day the owner had put Sprint 4 before Sprint 3; they then asked for Sprint 3 first and approved the plan that said so. Sprint 3 stands on its own, so nothing in Sprint 4 depended on the earlier order.
 
 ---
 
@@ -48,6 +48,11 @@ For significant visual changes, show a responsive preview with representative da
 7. Explain how the owner can test it.
 8. List limitations.
 9. **Stop and wait for explicit approval before the next sprint.** Don't implement future sprints early, but design with their needs in mind.
+
+**Releasing** (only when the owner says so; "push" means git push plus a new release):
+1. Bump the version in `package.json` and add it at the top of `web/changelog.ts` (`tests/changelog.test.ts` checks they match).
+2. Commit as `1.21.x: <what changed, in words>`, with the docs in the same commit.
+3. Tag `v1.21.x` and push `main` and the tag. The tag starts `.github/workflows/desktop.yml`, which builds the Mac and Windows installers and publishes the GitHub release with `latest.json`, which the desktop app's updater reads.
 
 **Skills.** Read a skill's SKILL.md before applying it, and choose per sprint rather than loading them all.
 - Product and UX: jobs-to-be-done, ux-heuristics, design-everyday-things, improve-app.
@@ -275,18 +280,114 @@ For significant visual changes, show a responsive preview with representative da
 
 ---
 
+## Sprint 3: Cover overspending (done)
+
+**Objective.** Let the user cover a monthly budget's overspend, for that month only, from other budgets or from Unallocated.
+
+**Research.** Arc's Cover overspending (arc.moi/docs/budgets/rollover-and-overspending and assign-money): a sheet from a red category, To Budget as the default source, any category with money left as another, Undo in a toast, Cover all as one Undo, and a Moves history. Arc's docs describe no before-and-after preview, so Coil adds one.
+
+### What was built
+
+- **`server/covers.ts`**:
+  - `coverOptions`: the sources, with what each has left, what it looks likely to spare (pace and bills still to pay), whether it's an Essential, and a suggestion.
+  - `previewCover`: saves the cover and rolls it back, so the preview is exactly what saving does.
+  - `coverOverspend`, `undoCover`, `coverHistory`.
+- **`budgetView`** adds `covered` (signed) to `available` and to rollover, month by month. `limit` stays the limit you set. `listBudgets(…, { covers: false })` leaves covers out; the Coil score uses it.
+- **Rules:**
+  - one month only, and `budget_amounts` is never touched;
+  - no ledger writes;
+  - monthly spending budgets only, in this month or an earlier one;
+  - a source gives at most what it has left;
+  - a cover is at most what's over, checked when it's saved;
+  - Unallocated can cover only the part of the overspend spare cash absorbed, and only this month;
+  - undo keeps the cover as history.
+- **UI:**
+  - a **Cover £x** button in an overspent card's footer;
+  - `CoverSheet` (web/components/Cover.tsx): the sources with Coil's suggestion filled in, then the before and after;
+  - a toast with **Undo** (toasts can now carry one action);
+  - "£x covered this month" or "Gave £x to cover" on cards;
+  - **Covers in <month>** with Undo in the budget's own sheet;
+  - Month by month's tooltip gives the cover;
+  - Unallocated's budget lines say when a cover changed them.
+
+### Architectural decisions
+
+- What a budget gains is the sum of the parts that paid for it, never stored, so both sides can't drift apart, even when a budget is deleted.
+- Covers live beside limits, not in them, so they can't disturb % budgets, later months or Payday's plan.
+- What happened stays true: the Coil score, Insights' track record and Month by month judge the limit you set. Budgets' cards, notifications, Afford's `budgetLeft` and Unallocated follow what each budget has now.
+
+### Database changes (migration v41, additions only)
+
+- `budget_covers (id, month, budget_id, created_at, undone_at, undo_reason)`;
+- `budget_cover_parts (id, cover_id, from_budget_id (NULL = Unallocated), amount)`.
+- `UNDO_CAPTURES` in `tests/fixtures.ts` drops both.
+
+### API
+
+New:
+- `GET /api/budgets/:id/cover`;
+- `POST /api/budgets/:id/cover/preview`;
+- `POST /api/budgets/:id/cover`;
+- `GET /api/budgets/:id/covers`;
+- `POST /api/budgets/covers/:id/undo`.
+
+`/api/budgets` adds `covered`. No existing endpoint changed; `POST /api/capture` is untouched.
+
+### Tests
+
+- `tests/covers.test.ts` (18 tests) covers:
+  - the £18 example;
+  - several sources and partial covers;
+  - every guard (too much, self, overspent source, weekly, future month, stale figures, refunds);
+  - undo and history;
+  - Unallocated (only this month, only what cash absorbed, no double count);
+  - Free to spend unchanged;
+  - the preview matching what's saved;
+  - the suggestion (Unallocated first, pace, bills, Essentials last);
+  - rollover;
+  - % budgets;
+  - deleting and changing budgets;
+  - the Coil score and track record;
+  - Payday's plan, Afford and notifications.
+- No existing test changed. The full suite passes (506: the 488 before it, plus 18). `npm run build` passes. `npm run typecheck` reports only the two errors that predate Sprint 1.
+- In the browser, on a demo database in a scratch folder (not `data/finance.db`):
+  - Budgets and the sheet at 1280, 800 and 393×852, in dark and light mode;
+  - covering, the toast's Undo, and the history in the budget's sheet;
+  - the keyboard: Enter on Cover opens only the sheet;
+  - Hide balances;
+  - no console errors.
+
+### Known limitations
+
+- Monthly budgets only (no weekly or yearly), and Unallocated only for the current month.
+- The suggestion's pace is a straight line through the month.
+- Covers show for the month on screen; there's no all-time list.
+
+### State of the work
+
+- Approved by the owner on 2026-12-12 and released as 1.21.46 (tag `v1.21.46`, on `main`). The tag starts `.github/workflows/desktop.yml`, which builds and publishes the Mac and Windows installers.
+- No owner follow-ups are open for Sprint 3. The Sprint 2 follow-ups (real redacted bank alerts, the Starling alert, alerts not showing in Transactions) are still open; see Sprint 2's "State of the work".
+- Trying it on a demo database: build one in a scratch folder with `scripts/demo.ts <scratch>/demo.db`, overspend a monthly budget (add an expense in its category), and run the server with `FINANCE_DB` pointing at it (`.claude/launch.json` holds an example, `coil-sprint3`, whose scratch path is temporary). A browser still in the in-memory demo (the `coil_demo` cookie) shows that instead: leave the demo first.
+
+---
+
 ## Considerations for future sprints
 
 - **Every sprint:** run payments through `compare()` in `server/matching.ts`, never a new amount-and-date query. Record any new kind of match in `match_decisions`, adding columns for new sources. Keep "unsure means it waits and doesn't count" wherever another sighting already counts.
-- **Next up is Sprint 4, not Sprint 3** (the confirmed order is 1 → 2 → 4 → 3 → 5 → 6 → 7 → 8).
-- **Every sprint since Sprint 2:** a payment can now be seen by up to three sources (Apple Pay, a bank alert, a statement). Code that reads `captures` must ignore second sightings (`same_as IS NOT NULL`) wherever it means "the capture that counts this payment"; `captureCandidates`, `captureOfPosting`, `captureStates` and `latestDecision` show how. The next migration is v41; add its undo to `tests/fixtures.ts`.
+- **Next up is Sprint 4** (the order is 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8). Plan it first and wait for approval.
+- **Every sprint:** the next migration is v42, and each new table needs its drop in `UNDO_CAPTURES` (`tests/fixtures.ts`). Shared UI added so far: `Compare` (side by side, Captures.tsx), the toast's one action (Undo), and `CoverSheet`'s before-and-after (DESIGN.md › Interaction).
+- **Every sprint since Sprint 2:** a payment can now be seen by up to three sources (Apple Pay, a bank alert, a statement). Code that reads `captures` must ignore second sightings (`same_as IS NOT NULL`) wherever it means "the capture that counts this payment"; `captureCandidates`, `captureOfPosting`, `captureStates` and `latestDecision` show how. The next migration is v42 (v41 is Sprint 3's covers); add its undo to `tests/fixtures.ts`.
 - **After Sprint 2:**
   - Captures carry `kind`; Sprint 4's categorisation sources should treat a capture's category the same as a statement row's (one `suggest()` path).
   - Sprint 6: a foreign bank alert already waits with need `pounds` and keeps the original amount in `raw.amount`.
   - Sprint 8: a receipt should match against captures too (`sightingsFor` shows how), and a payment's second sighting must never get a separate receipt match.
-- **Sprint 3 (cover overspending):**
-  - Budgets have `rollover` and `budget_amounts`, but no adjustments for a single month. That needs a new table, and must not touch percentage-based or recurring limits.
-  - Check its effect on Free to spend, Unallocated (`server/unallocated.ts`) and Payday.
+- **After Sprint 3** (covers, `server/covers.ts`):
+  - A budget's `available` includes covers; its `limit` doesn't. Use `limit` for "what did you plan?" and `available` for "what does it have now?". Anything that judges what happened (scores, track records) should pass `{ covers: false }` or use `limit`.
+  - Sprint 7 (trips): a trip's category budgets are a different thing from monthly budgets; don't reuse covers for them without a plan.
+  - Toasts can carry one action (`toast(msg, 'ok', { label: 'Undo', run })`). Sprint 4's "undo a historical update as one operation" and Sprint 5's undo a merge can use it.
+  - Sprint 4: recategorising past transactions changes budgets' spending in past months. A cover stays as saved; if a source then has less left than it gave, it simply shows as over. That's honest, but Sprint 4's preview should mention budgets it pushes over.
+  - Sprint 5: a merged subscription changes nothing for covers (bills sit in fixed categories, outside budgets), but Afford's and the cover suggestion's "bills still to pay inside a budget" both read Plan's `coveredBy`; keep that working.
+  - Sprint 6: a foreign purchase's estimated GBP amount counts in budgets now; when it's confirmed at a different amount, a cover made against the estimate stays (it may leave a few pence over or under).
 - **Sprint 4 (rules):**
   - The categorisation order is rule, then history, then transfer hint, then built-in merchant recognition (`smart.ts`), then pay-back. It lives in `server/importers/classify.ts` and `categorise.ts`, and captures use `suggest()` plus `smartCategory`.
   - Where a category came from **isn't stored** yet. "Why this category?" needs that recorded first, and must say nothing it can't support.
@@ -335,7 +436,7 @@ For significant visual changes, show a responsive preview with representative da
   - ambiguous multiple candidates;
   - import undo and reversing a reconciliation.
 
-#### Sprint 2: Bank notification capture
+#### Sprint 2: Bank notification capture (done; see above)
 - **Objective:** extend the Apple Pay Shortcut setup to capture transactions made outside Apple Pay, through an optional iPhone Shortcut automation on eligible banking-app notifications.
 - **Before starting:** research Arc's bank notification automation, and check current iOS Shortcuts capabilities against Apple's documentation.
 - **Where the bank gives enough detail, support:**
@@ -369,7 +470,7 @@ For significant visual changes, show a responsive preview with representative da
 
 ### Phase 2: Smarter money management
 
-#### Sprint 3: Cover overspending
+#### Sprint 3: Cover overspending (done; see above)
 - **Objective:** let the user temporarily redistribute a month's budget when a category is overspent.
 - **Behaviour:**
   - Offer a contextual "Cover overspending" action on an overspent category.

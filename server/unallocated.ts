@@ -107,7 +107,10 @@ export function unallocated(db: DB, today = todayIso()): Unallocated {
       const amount = Math.round(Math.max(0, b.remaining) * share);
       if (amount <= 0) continue;
       const had = budgets.find((x) => x.budgetId === b.id);
-      if (had) had.amount += amount; else budgets.push({ budgetId: b.id, name: b.name, amount });
+      // Covers change what a budget holds back this month (docs/specs/covers.md). Words only: amounts go through money().
+      const note = m === month && b.covered > 0 ? 'Includes money covered from elsewhere this month'
+        : m === month && b.covered < 0 ? 'Less what it gave to cover another budget this month' : undefined;
+      if (had) had.amount += amount; else budgets.push({ budgetId: b.id, name: b.name, amount, ...(note ? { note } : {}) });
     }
     if (!spendBudgets.length) spendBudgets = list;
   }

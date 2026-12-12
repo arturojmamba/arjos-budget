@@ -137,9 +137,10 @@ function scoreWeek(db: DB, data: ReturnType<typeof load>, from: string, today: s
     surprises.push({ kind: 'overdue', label: o.name, date: o.dueDate, amount: o.expected });
   }
   // Budgets as they stood at the end of the week (or today), that this week's spending went into.
+  // Covers are left out: covering an overspend changes the plan, not the fact that the week went over.
   const thursday = addDays(from, 3);
   const ref = current ? today : monthOf(to) === monthOf(thursday) ? to : monthEnd(monthOf(thursday));
-  for (const b of listBudgets(db, monthOf(ref), ref).budgets.filter((x) => x.kind === 'spending' && !x.archived && x.status === 'over')) {
+  for (const b of listBudgets(db, monthOf(ref), ref, { covers: false }).budgets.filter((x) => x.kind === 'spending' && !x.archived && x.status === 'over')) {
     const ids = new Set(budgetCategoryIds(db, b.id));
     const week = sum(rows.filter((r) => (r.catId != null && ids.has(r.catId)) || (r.topId != null && ids.has(r.topId))).map((r) => r.amount));
     // Only the week it went over in: a budget already over before this week isn't a new surprise.

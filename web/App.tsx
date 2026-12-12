@@ -2,7 +2,7 @@ import { UpdateBanner } from './components/Updates.tsx';
 import { InboxButton } from './components/Inbox.tsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Account, type Appearance, type Category, type Meta, type Profile, APP_NAME } from './api.ts';
-import { AppContext, Modal, useCurrentPageAdd, useGlassLight } from './components/ui.tsx';
+import { AppContext, Modal, useCurrentPageAdd, useGlassLight, type ToastAction } from './components/ui.tsx';
 import { Icon } from './components/Icon.tsx';
 import { TransactionForm } from './components/TransactionForm.tsx';
 import { useRoute, navigate, setParams, goBack } from './router.ts';
@@ -82,7 +82,7 @@ export function App() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [version, setVersion] = useState(0);
-  const [toasts, setToasts] = useState<{ id: number; msg: string; kind: 'ok' | 'error'; leaving?: boolean }[]>([]);
+  const [toasts, setToasts] = useState<{ id: number; msg: string; kind: 'ok' | 'error'; leaving?: boolean; action?: ToastAction }[]>([]);
   const [fatal, setFatal] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const pageAdd = useCurrentPageAdd();
@@ -113,12 +113,13 @@ export function App() {
   }, [version]);
 
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
-  const toast = useCallback((msg: string, kind: 'ok' | 'error' = 'ok') => {
+  const toast = useCallback((msg: string, kind: 'ok' | 'error' = 'ok', action?: ToastAction) => {
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, msg, kind }]);
-    // Slide out the way it came in, then go.
-    setTimeout(() => setToasts((t) => t.map((x) => (x.id === id ? { ...x, leaving: true } : x))), 3000);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);
+    setToasts((t) => [...t, { id, msg, kind, action }]);
+    // Slide out the way it came in, then go. One with an action (Undo) stays long enough to reach it.
+    const stay = action ? 8000 : 3000;
+    setTimeout(() => setToasts((t) => t.map((x) => (x.id === id ? { ...x, leaving: true } : x))), stay);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), stay + 200);
   }, []);
 
   // The top bar turns into a material once the page scrolls under it.
@@ -303,7 +304,8 @@ export function App() {
         </Modal>
       )}
       <div className="toasts" aria-live="polite">
-        {toasts.map((t) => <div key={t.id} className={`toast toast-${t.kind} ${t.leaving ? 'leaving' : ''}`}>{t.kind === 'ok' ? <Icon name="check" size={16} /> : <Icon name="alert" size={16} />}{t.msg}</div>)}
+        {toasts.map((t) => <div key={t.id} className={`toast toast-${t.kind} ${t.leaving ? 'leaving' : ''}`}>{t.kind === 'ok' ? <Icon name="check" size={16} /> : <Icon name="alert" size={16} />}{t.msg}
+          {t.action && <button type="button" className="toast-action" onClick={() => { setToasts((all) => all.filter((x) => x.id !== t.id)); t.action!.run(); }}>{t.action.label}</button>}</div>)}
       </div>
     </AppContext.Provider>
   );
