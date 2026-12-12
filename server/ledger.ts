@@ -428,15 +428,22 @@ export function movePosting(db: DB, postingId: number, accountId: number, finger
   });
 }
 
-/** Mark a posting as a bank row seen on a statement, so importing that statement again skips it. */
-export function attachImport(db: DB, postingId: number, importHash: string, bankDescription: string | null, trail?: ImportTrail) {
+/**
+ * Mark a posting as a bank row seen on a statement, so importing that statement again skips it. With `amount`,
+ * the posting takes the statement's amount too (an Apple Pay capture whose card charged a tip); Undo puts it back.
+ */
+export function attachImport(db: DB, postingId: number, importHash: string, bankDescription: string | null, trail?: ImportTrail, amount?: number) {
   tx(db, () => {
-    const p = db.prepare('SELECT id, transaction_id, import_hash, bank_description FROM postings WHERE id = ?').get(postingId) as
-      { id: number; transaction_id: number; import_hash: string | null; bank_description: string | null } | undefined;
+    const p = db.prepare('SELECT id, transaction_id, import_hash, bank_description, amount FROM postings WHERE id = ?').get(postingId) as
+      { id: number; transaction_id: number; import_hash: string | null; bank_description: string | null; amount: number } | undefined;
     if (!p) throw new ValidationError('Transaction not found');
     if (p.import_hash && p.import_hash !== importHash) throw new ValidationError('That transaction was already imported from a statement');
-    record(db, trail, 'attach', p.transaction_id, p.id, { import_hash: p.import_hash, bank_description: p.bank_description });
+    record(db, trail, 'attach', p.transaction_id, p.id, { import_hash: p.import_hash, bank_description: p.bank_description, ...(amount !== undefined ? { amount: p.amount } : {}) });
     db.prepare('UPDATE postings SET import_hash = ?, bank_description = ? WHERE id = ?').run(importHash, bankDescription, postingId);
+    if (amount !== undefined && amount !== p.amount) {
+      db.prepare('UPDATE postings SET amount = ? WHERE id = ?').run(assertPence(amount), postingId);
+      touch(db, p.transaction_id);
+    }
   });
 }
 
@@ -447,7 +454,11 @@ export function undoImportBatch(db: DB, batchId: number) {
       { id: number; kind: 'attach' | 'move' | 'make_transfer'; transaction_id: number; posting_id: number; before: string }[];
     for (const c of changes) {
       const b = JSON.parse(c.before);
-      if (c.kind === 'attach') db.prepare('UPDATE postings SET import_hash = ?, bank_description = ? WHERE id = ?').run(b.import_hash, b.bank_description, c.posting_id);
+      if (c.kind === 'attach') {
+        db.prepare('UPDATE postings SET import_hash = ?, bank_description = ? WHERE id = ?').run(b.import_hash, b.bank_description, c.posting_id);
+        // A capture's amount follows the statement when it's attached (a tip): put it back too.
+        if (Number.isSafeInteger(b.amount)) db.prepare('UPDATE postings SET amount = ? WHERE id = ?').run(b.amount, c.posting_id);
+      }
       else if (c.kind === 'move') db.prepare('UPDATE postings SET account_id = ?, import_hash = ?, bank_description = ? WHERE id = ?').run(b.account_id, b.import_hash, b.bank_description, c.posting_id);
       else {
         db.prepare('DELETE FROM postings WHERE id = ?').run(c.posting_id);

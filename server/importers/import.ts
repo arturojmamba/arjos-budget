@@ -8,6 +8,7 @@ import { PRESETS, applyMapping, detectPreset, findHeaderRow, guessMapping, type 
 import { lateArrivals } from '../debts.ts';
 import { linkPayback } from '../owed.ts';
 import { autoMatch } from '../recurring.ts';
+import { attachToCapture, captureCandidates, isCapturePosting } from '../captures.ts';
 import { classifyStatement, stillMatches, type LooseMatch, type MatchType, type RowSuggestion, type StatementRow } from './classify.ts';
 
 export type RowStatus = 'new' | 'duplicate' | 'possible_duplicate' | 'transfer_match' | 'error';
@@ -26,7 +27,9 @@ export interface PreviewRow {
   /** Existing transaction this row duplicates / should link to / pairs with. */
   match?: { transactionId: number; postingId: number; date: string; description: string; accountName: string;
     /** 'move': a payment from your bank filed to another card; this row says it was this one. */
-    fromAccountName?: string };
+    fromAccountName?: string;
+    /** An Apple Pay capture this row confirms, or might (review: why it needs checking). */
+    capture?: { captureId: number; review?: 'tip' | 'several'; tip?: number; others?: number } };
   action: RowAction;
   kind: Kind;
   categoryId: number | null;
@@ -43,6 +46,9 @@ const MATCHED_AS: Record<MatchType, { status: RowStatus; action: RowAction; kind
   hand_entered: { status: 'possible_duplicate', action: 'link', kind: 'expense', source: 'match' },
   wrong_card: { status: 'possible_duplicate', action: 'move', kind: 'transfer', source: 'match' },
   transfer_side: { status: 'transfer_match', action: 'merge_transfer', kind: 'transfer', source: 'match' },
+  capture: { status: 'possible_duplicate', action: 'link', kind: 'expense', source: 'match' },
+  // Set aside for you to check against your captures after the import (Import › Apple Pay to check).
+  capture_review: { status: 'possible_duplicate', action: 'skip', kind: 'expense', source: 'match' },
 };
 
 export interface PreviewResult {
@@ -120,7 +126,8 @@ export function previewImport(db: DB, input: PreviewInput): PreviewResult {
     const hash = hashes.get(r.index)!;
     const { match: m, suggestion: s } = decisions[i++];
     if (m) {
-      const match = { transactionId: m.transactionId, postingId: m.postingId, date: m.date, description: m.description, accountName: m.accountName, ...(m.fromAccountName ? { fromAccountName: m.fromAccountName } : {}) };
+      const match = { transactionId: m.transactionId, postingId: m.postingId, date: m.date, description: m.description, accountName: m.accountName,
+        ...(m.fromAccountName ? { fromAccountName: m.fromAccountName } : {}), ...(m.capture ? { capture: m.capture } : {}) };
       const as = MATCHED_AS[m.type];
       rows.push({ ...base, hash, status: as.status, action: as.action, kind: m.kind ?? as.kind, categoryId: null, transferAccountId: null, suggestionSource: as.source, match });
     } else {
@@ -240,6 +247,16 @@ export function commitImport(db: DB, input: CommitInput) {
       }
       // Safety net: never import the same bank row twice, whatever the UI sent.
       if (hashTaken.get(input.accountId, row.hash)) { skipped++; continue; }
+
+      // A capture the card charged more for (a tip): you chose to link it, so its amount becomes the statement's.
+      if (row.action === 'link' && row.matchPostingId != null && isCapturePosting(db, row.matchPostingId)) {
+        const still = [...captureCandidates(db, input.accountId, row, 'exact'), ...captureCandidates(db, input.accountId, row, 'tip')]
+          .some((c) => c.postingId === row.matchPostingId);
+        if (!still) throw new ValidationError(`Row ${row.index + 1}: the matching Apple Pay capture changed — preview again`);
+        attachToCapture(db, row.matchPostingId, { hash: row.hash, bankDescription: row.bankDescription, amount: row.amount, batchId });
+        matched++;
+        continue;
+      }
 
       // The match the preview offered must still be one it would offer now.
       const loose = LOOSE_FOR_ACTION[row.action as keyof typeof LOOSE_FOR_ACTION];

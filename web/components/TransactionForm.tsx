@@ -280,6 +280,14 @@ function TransactionFormInner({ transaction, onClose, defaults, onOpen }: {
             <span>{mode === 'expense' ? 'This is a refund, money back that reduces spending' : 'This is a reversal, money taken back'}</span>
           </label>
         )}
+        {transaction?.capture?.state === 'awaiting' && (
+          <p className="hint-box capture-note"><Icon name="phone" size={16} />
+            <span><strong>Apple Pay · awaiting statement.</strong> It counts now. When you import this card's statement, Coil attaches the bank's line to it and keeps your category, notes and pictures.</span></p>
+        )}
+        {transaction?.capture?.state === 'confirmed' && (
+          <p className="hint-box capture-note"><Icon name="check" size={16} />
+            <span><strong>Apple Pay · statement confirmed</strong>{transaction.postings[0]?.bankDescription ? <> as “{transaction.postings[0].bankDescription}”</> : null}.</span></p>
+        )}
         <MoreOptions label={locked ? 'Notes and pictures' : 'Notes, pictures and month'} open={showMore}>
             <Field label="Notes"><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
             {/* Not a Field: a <label> would send every click inside it to the first picture. */}

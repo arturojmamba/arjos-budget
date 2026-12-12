@@ -30,6 +30,21 @@ export interface Transaction {
   refunds?: RefundOf[];
   /** Pictures kept with it, such as a receipt: /api/pictures/:id. */
   pictures?: Picture[];
+  /** Sent from your iPhone as an Apple Pay capture (server/captures.ts). */
+  capture?: { captureId: number; state: CaptureState } | null;
+}
+export type CaptureState = 'test' | 'review' | 'awaiting' | 'confirmed' | 'dismissed' | 'deleted';
+export type CaptureNeed = 'amount' | 'pounds' | 'card' | 'merchant';
+export interface Capture {
+  id: number; receivedAt: string; sentCount: number; amount: number | null; currency: string | null; originalAmount: string | null;
+  merchant: string | null; card: string | null; date: string | null; refund: boolean;
+  accountId: number | null; accountName: string | null; transactionId: number | null; state: CaptureState; needs: CaptureNeed[];
+  description: string | null; categoryName: string | null; bankDescription: string | null; pictures: number; postedAmount: number | null;
+}
+export interface StatementToCheck {
+  skippedId: number; accountId: number; accountName: string; date: string; amount: number; description: string; bankDescription: string;
+  reason: 'one' | 'several' | 'tip';
+  candidates: { captureId: number; transactionId: number; date: string; amount: number; description: string; tip: number }[];
 }
 export interface Picture { id: number; name: string; width: number | null; height: number | null; size: number; createdAt: string }
 export interface Owed {

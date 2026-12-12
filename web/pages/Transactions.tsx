@@ -63,6 +63,12 @@ export function Transactions({ params }: { params: URLSearchParams }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Transaction | 'new' | null>(null);
+  // ?open=<id>: opened from elsewhere (a capture in Settings) straight onto one transaction.
+  const openId = params.get('open');
+  useEffect(() => {
+    if (!openId) return;
+    api.get<Transaction>(`/api/transactions/${Number(openId)}`).then(setEditing).catch(() => {});
+  }, [openId]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [bulkCat, setBulkCat] = useState<number | null>(null);
   // Where the side summary doesn't fit (narrow windows, phones), the breakdown waits behind a toggle.
@@ -418,6 +424,8 @@ export function TxnRow({ t, accountId, onClick, selectable, selected, onSelect, 
               : t.kind === 'transfer' ? <>Transfer<span className="sep">·</span></> : null}
             {subtitle}
             {t.period !== t.date.slice(0, 7) && <Badge tone="info">Counts in {monthLabel(t.period, true)}</Badge>}
+            {t.capture?.state === 'awaiting' && <Badge tone="info">Awaiting statement</Badge>}
+            {t.capture?.state === 'confirmed' && <span className="txn-confirmed"><Icon name="check" size={14} /> Statement confirmed</span>}
           </span>
         </span>
         <span className={`txn-amt ${saving === 'in' && !accountId ? 'amt-saved' : amountClass(amount, t.kind)}`}>

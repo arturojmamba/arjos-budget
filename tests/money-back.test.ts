@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { testDb } from './fixtures.ts';
+import { testDb, UNDO_CAPTURES } from './fixtures.ts';
 import { openDb } from '../server/db.ts';
 import { createTransaction, simpleToPostings } from '../server/ledger.ts';
 import { setOwed, linkPayback } from '../server/owed.ts';
@@ -71,7 +71,7 @@ test('upgrading moves pay-backs and refunds into one table, unchanged', () => {
   const shoes = add('expense', '2026-09', -2000, cat);
   const refund = add('expense', '2026-09', 1500, cat);
   // As version 29 left them.
-  db.exec(`ALTER TABLE import_batches DROP COLUMN covers_to; DROP TABLE transaction_pictures; DROP TABLE inbox; ALTER TABLE transactions DROP COLUMN category_skipped; DROP TABLE money_back;
+  db.exec(`${UNDO_CAPTURES} ALTER TABLE import_batches DROP COLUMN covers_to; DROP TABLE transaction_pictures; DROP TABLE inbox; ALTER TABLE transactions DROP COLUMN category_skipped; DROP TABLE money_back;
     CREATE TABLE owed_payments (id INTEGER PRIMARY KEY, owed_id INTEGER NOT NULL REFERENCES owed(id) ON DELETE CASCADE,
       transaction_id INTEGER NOT NULL UNIQUE REFERENCES transactions(id) ON DELETE CASCADE, amount INTEGER NOT NULL CHECK (amount > 0),
       was_kind TEXT NOT NULL, was_category_id INTEGER, was_period TEXT NOT NULL);

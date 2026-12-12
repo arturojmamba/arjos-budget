@@ -12,6 +12,7 @@ import { isLiability, type Kind } from '../ledger.ts';
 import { loadRules, suggest, type Suggestion as RuleOrHistory } from './categorise.ts';
 import { smartCategory } from './smart.ts';
 import { guessPayback } from '../owed.ts';
+import { captureCandidates, type CaptureCandidate } from '../captures.ts';
 
 /** A transaction's total on one account: a split purchase is one bank row however many categories it's in. */
 export const TOTAL_ON_ACCOUNT = '(SELECT SUM(p2.amount) FROM postings p2 WHERE p2.transaction_id = t.id AND p2.account_id = p.account_id)';
@@ -39,7 +40,11 @@ export type MatchType =
   /** A card payment your bank statement recorded, filed to a different card. */
   | 'wrong_card'
   /** The other side of a transfer recorded on another account. */
-  | 'transfer_side';
+  | 'transfer_side'
+  /** An Apple Pay capture awaiting this statement: the same amount, the nearest one. */
+  | 'capture'
+  /** Might be a capture, but Coil can't tell which or the amount differs (a tip): for you to check. */
+  | 'capture_review';
 
 export interface Match {
   type: MatchType;
@@ -53,6 +58,8 @@ export interface Match {
   kind?: Kind;
   /** 'wrong_card': the account that paid it. */
   fromAccountName?: string;
+  /** 'capture' and 'capture_review': the capture, why it needs checking, and how much more the card charged. */
+  capture?: { captureId: number; review?: 'tip' | 'several'; tip?: number; others?: number };
 }
 
 interface Account { id: number; name: string; type: string }
@@ -160,11 +167,39 @@ function findMatches(db: DB, account: Account, rows: StatementRow[], suggestedKi
   };
   const candidates = (type: LooseMatch, r: StatementRow) => loose[type].all(...looseParams(type, accountId, r), r.date) as any[];
 
-  return rows.map((r): Match | null => {
-    const at = (x: any, type: MatchType, accountName = account.name): Match =>
-      ({ type, transactionId: x.id, postingId: x.posting_id, date: x.date, description: x.description, accountName });
-    const exact = sameFingerprint.get(accountId, r.hash);
-    if (exact) return at(exact, 'already');
+  const at = (x: any, type: MatchType, accountName = account.name): Match =>
+    ({ type, transactionId: x.id, postingId: x.posting_id, date: x.date, description: x.description, accountName });
+  const result: (Match | null | undefined)[] = rows.map(() => undefined);
+  const fingerprinted = rows.map((r) => sameFingerprint.get(accountId, r.hash) as any);
+  rows.forEach((r, i) => { if (fingerprinted[i]) result[i] = at(fingerprinted[i], 'already'); });
+  const fromCapture = (c: CaptureCandidate, capture: Match['capture']): Match => ({
+    type: capture!.review ? 'capture_review' : 'capture', transactionId: c.transactionId, postingId: c.postingId, date: c.date, description: c.description,
+    accountName: account.name, kind: 'expense', capture });
+
+  // Apple Pay captures first, nearest date first across the whole statement, so the closest row gets each one.
+  // Two captures equally near on different days: Coil can't tell which, so it asks.
+  const pairs: { i: number; c: CaptureCandidate; d: number }[] = [];
+  const byRow = new Map<number, CaptureCandidate[]>();
+  rows.forEach((r, i) => {
+    if (result[i]) return;
+    const cs = captureCandidates(db, accountId, r, 'exact');
+    byRow.set(i, cs);
+    for (const c of cs) pairs.push({ i, c, d: Math.abs(daysBetween(r.date, c.date)) });
+  });
+  pairs.sort((a, b) => a.d - b.d || a.i - b.i);
+  for (const { i, c, d } of pairs) {
+    if (result[i] !== undefined || taken.has(c.postingId)) continue;
+    const tied = byRow.get(i)!.filter((x) => !taken.has(x.postingId) && Math.abs(daysBetween(rows[i].date, x.date)) === d);
+    if (tied.length > 1 && new Set(tied.map((x) => x.date)).size > 1) {
+      result[i] = fromCapture(c, { captureId: c.captureId, review: 'several', others: tied.length - 1 });
+      continue;
+    }
+    taken.add(c.postingId);
+    result[i] = fromCapture(c, { captureId: c.captureId });
+  }
+
+  return rows.map((r, i): Match | null => {
+    if (result[i] !== undefined) return result[i]!;
 
     // Not one this file has an exact match for: a loose match never takes an entry another row matches exactly.
     const earlier = free(sameDayAndAmount.all(accountId, r.amount, r.date) as any[], (x) => !fileHashes.has(x.import_hash));
@@ -172,6 +207,10 @@ function findMatches(db: DB, account: Account, rows: StatementRow[], suggestedKi
 
     const manual = free(candidates('hand_entered', r));
     if (manual) return { ...at(manual, 'hand_entered'), kind: manual.kind };
+
+    // The card charged more than Wallet showed: a tip, perhaps. Never taken for granted.
+    const tipped = captureCandidates(db, accountId, r, 'tip').find((c) => !taken.has(c.postingId));
+    if (tipped) return fromCapture(tipped, { captureId: tipped.captureId, review: 'tip', tip: tipped.amount - r.amount });
 
     // Both Amex cards look the same on a bank statement, so a payment can be filed to the wrong one.
     if (couldBeOnWrongCard(account, r)) {

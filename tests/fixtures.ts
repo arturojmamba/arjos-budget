@@ -23,11 +23,14 @@ export function testDb() {
   return db;
 }
 
+/** For tests that rewind past version 36: undo v36 (captures). */
+export const UNDO_CAPTURES = `DROP TABLE captures; DROP TABLE capture_cards; DROP TABLE capture_keys;`;
+
 /**
  * For tests that rewind a database to before version 29: undo v31 (category_skipped), v30 (money_back
  * replaced owed_payments and refund_links) and v29 (refund_links), leaving owed_payments as version 21 made it.
  */
-export const UNDO_MONEY_BACK = `ALTER TABLE import_batches DROP COLUMN covers_to; DROP TABLE transaction_pictures; DROP TABLE inbox; ALTER TABLE transactions DROP COLUMN category_skipped;
+export const UNDO_MONEY_BACK = `${UNDO_CAPTURES} ALTER TABLE import_batches DROP COLUMN covers_to; DROP TABLE transaction_pictures; DROP TABLE inbox; ALTER TABLE transactions DROP COLUMN category_skipped;
   DROP TABLE money_back;
   CREATE TABLE owed_payments (
     id INTEGER PRIMARY KEY,

@@ -708,6 +708,41 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE import_batches ADD COLUMN covers_to TEXT;
   UPDATE import_batches SET covers_to = (SELECT MAX(t.date) FROM transactions t WHERE t.import_batch_id = import_batches.id);
   `,
+  // v36: Apple Pay captures sent by a Shortcut on your iPhone (server/captures.ts), the cards they name and
+  // which account each is, and the send-only keys a Shortcut uses (only a hash of each is kept).
+  `
+  CREATE TABLE captures (
+    id INTEGER PRIMARY KEY,
+    client_id TEXT NOT NULL UNIQUE,
+    received_at TEXT NOT NULL DEFAULT (datetime('now')),
+    sent_count INTEGER NOT NULL DEFAULT 1,
+    key_id INTEGER,
+    raw TEXT NOT NULL,
+    amount INTEGER,
+    currency TEXT,
+    merchant TEXT,
+    card TEXT,
+    date TEXT,
+    refund INTEGER NOT NULL DEFAULT 0,
+    account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+    transaction_id INTEGER REFERENCES transactions(id) ON DELETE SET NULL,
+    status TEXT NOT NULL CHECK (status IN ('test','review','posted','dismissed')),
+    needs TEXT NOT NULL DEFAULT '[]'
+  );
+  CREATE INDEX captures_txn ON captures(transaction_id);
+  CREATE TABLE capture_cards (
+    card TEXT PRIMARY KEY COLLATE NOCASE,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE
+  );
+  CREATE TABLE capture_keys (
+    id INTEGER PRIMARY KEY,
+    label TEXT NOT NULL,
+    hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    last_used_at TEXT,
+    revoked_at TEXT
+  );
+  `,
 ];
 
 export function openDb(file: string): DB {

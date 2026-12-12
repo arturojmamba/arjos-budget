@@ -2588,6 +2588,62 @@ button.hero-value:active { transform: scale(0.99); transition: transform 120ms v
 }
 @keyframes sheet-up { from { transform: translateY(100%); } }
 @keyframes sheet-down { to { transform: translateY(100%); } }
+
+/* Apple Pay captures (Captures.tsx): the setup steps, cards, what needs checking and recent captures. */
+.setup-flow { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; }
+.setup-flow > li { padding: 14px 0 16px 36px; position: relative; border-top: 1px solid var(--border); }
+.setup-flow > li:first-child { border-top: 0; }
+.setup-flow h3 { font-size: 15px; font-weight: 600; letter-spacing: var(--track-head); margin: 0 0 6px -36px; display: flex; align-items: center; gap: 12px; }
+.setup-flow h3 > svg { width: 24px; height: 24px; padding: 4px; border-radius: 50%; background: var(--good-soft); color: var(--good-text); flex: none; }
+.setup-num { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12px; font-weight: 600; background: var(--fill); color: var(--text-2); flex: none; font-variant-numeric: tabular-nums; }
+.setup-flow > li.now .setup-num { background: var(--accent); color: var(--accent-ink); }
+.setup-flow > li:not(.now):not(.done) { color: var(--text-3); }
+.setup-flow p { margin: 0 0 10px; line-height: 1.5; max-width: 68ch; }
+.setup-flow code, .shortcut-steps code { font-size: 12px; padding: 1px 5px; border-radius: 6px; background: var(--fill); word-break: break-all; }
+.capture-key { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 0 12px; padding: 12px; border-radius: var(--radius-sm); background: var(--accent-soft); }
+.capture-key code { font-size: 13px; background: var(--surface); padding: 4px 8px; user-select: all; }
+.capture-key p { flex-basis: 100%; margin: 0; }
+.key-row { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
+.shortcut-steps ol { margin: 4px 0 12px; padding-left: 20px; line-height: 1.55; max-width: 72ch; }
+.shortcut-steps li + li { margin-top: 4px; }
+.test-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 28px; }
+.pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--info); animation: pulse 1.6s var(--ease-out) infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+.cards-map { list-style: none; margin: 8px 0 12px; padding: 0; }
+.cards-map li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.cards-map li:first-child { border-top: 0; }
+.cards-map select { max-width: 220px; }
+.cards-add { align-items: flex-end; }
+.cards-add .field { flex: 1 1 180px; margin: 0; }
+.capture-review { padding: 18px 0 8px; }
+.capture-review .card-head { padding: 0 20px; }
+.capture-review + .card, .card + .capture-review { margin-top: 18px; }
+.review-list { list-style: none; margin: 0; padding: 0; }
+.review-item { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding: 14px 20px; border-top: 1px solid var(--border); transition: opacity 200ms var(--ease-out), transform 220ms var(--spring); }
+.review-item:first-child { border-top: 0; }
+.review-item.leaving { opacity: 0; transform: translateX(12px); }
+.review-body { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.review-what, .review-why { margin: 0; line-height: 1.45; }
+.review-why { font-size: 13px; color: var(--text-2); }
+.review-what .num, .review-choices .num, .capture-row .num { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+.review-fields { display: flex; flex-wrap: wrap; gap: 10px; }
+.mini-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 500; color: var(--text-3); min-width: 140px; }
+.mini-field input, .mini-field select { font-size: 14px; }
+.mini-field.needs input, .mini-field.needs select { border-color: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
+.review-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.review-choices { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.review-choices li { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-2); font-size: 14px; }
+.capture-list { list-style: none; margin: 0 -8px; padding: 0; }
+.capture-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 8px; border-radius: 10px; cursor: pointer; }
+.capture-row:disabled { cursor: default; }
+.capture-row:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .capture-row:not(:disabled):hover { background: var(--fill); } }
+.capture-row:not(:disabled):active { background: var(--fill-2); }
+.txn-confirmed { display: inline-flex; align-items: center; gap: 2px; color: var(--good-text); font-size: 12px; }
+.capture-note { margin: 0 0 12px; }
+@media (prefers-reduced-motion: reduce) { .review-item.leaving { transform: none; } .pulse-dot { animation: none; } }
+
+
 @media (max-width: 760px) {
   .import-result { padding: 16px; display: flex; flex-direction: column; }
   .import-result-head { order: -2; }
@@ -2635,6 +2691,16 @@ button.hero-value:active { transform: scale(0.99); transition: transform 120ms v
   .setup-resume { padding: 14px 16px; }
   .fresh-list li { grid-template-columns: minmax(0, 1fr); }
   .fresh-act { grid-row: auto; grid-column: 1; margin-top: 6px; }
+  .review-item { padding: 14px 16px; }
+  .capture-review .card-head { padding: 0 16px; }
+  .review-fields .mini-field { flex: 1 1 100%; }
+  .review-choices li { flex-wrap: wrap; }
+  .review-choices .btn, .review-acts .btn { min-height: 40px; }
+  .cards-map li { flex-wrap: wrap; }
+  .cards-pick { flex: 1 1 100%; }
+  .cards-map select { max-width: none; width: 100%; }
+  .setup-flow > li { padding-left: 0; }
+  .setup-flow h3 { margin-left: 0; }
 }
 
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {

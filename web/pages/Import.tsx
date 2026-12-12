@@ -3,6 +3,7 @@ import { api } from '../api.ts';
 import { money, shortDate } from '../format.ts';
 import { AccountSelect, Badge, Card, CategorySelect, Empty, Field, Modal, Money, NewCategoryModal, Segmented, useApp, useConfirm, useData, usePaged, usePageAdd } from '../components/ui.tsx';
 import { Icon } from '../components/Icon.tsx';
+import { CaptureReview } from '../components/Captures.tsx';
 import { navigate, useRoute } from '../router.ts';
 import { keepChoices } from '../importChoices.ts';
 import { ImportResult, UndoImportMessage, type ImportLine, type ImportOutcome } from './ImportResult.tsx';
@@ -13,7 +14,9 @@ interface Mapping { date: string; dateFormat?: 'DMY' | 'YMD' | 'MDY'; descriptio
 interface Row {
   index: number; date: string | null; description: string; bankDescription: string; amount: number | null; balance: number | null; hash: string | null;
   status: 'new' | 'duplicate' | 'possible_duplicate' | 'transfer_match' | 'error'; error?: string;
-  match?: { transactionId: number; postingId: number; date: string; description: string; accountName: string; fromAccountName?: string };
+  match?: { transactionId: number; postingId: number; date: string; description: string; accountName: string; fromAccountName?: string;
+    /** An Apple Pay capture this row confirms, or might (review: why it needs checking). */
+    capture?: { captureId: number; review?: 'tip' | 'several'; tip?: number; others?: number } };
   action: Action; kind: Kind; categoryId: number | null; transferAccountId: number | null; suggestionSource: string; smartMatch?: string; remember?: boolean;
   paysBack?: { owedId: number; name: string; forDescription: string; forDate: string };
   /** Category copied from the row with this index (same place). Changing that row again updates this one too. */
@@ -229,6 +232,7 @@ export function Import() {
   return (
     <div className="page">
       {result && !preview && <ImportResult o={result} onUndone={() => setResult(null)} onDismiss={() => setResult(null)} />}
+      {!preview && <CaptureReview key={result ? 'after' : 'before'} />}
       {!preview && (
         <Card>
           <div className="import-start">
@@ -382,7 +386,19 @@ function ImportRow({ r, accountId, onChange, onNewCategory, source }: { r: Row; 
             <span className="muted small"><Icon name="link" size={14} /> {r.match.fromAccountName} paid this on {shortDate(r.match.date)}, but it's filed to {r.match.accountName}</span>
           </div>
         )}
-        {r.status === 'possible_duplicate' && !r.match?.fromAccountName && (
+        {r.status === 'possible_duplicate' && r.match?.capture && (
+          <div className="match">
+            <select value={r.action} onChange={(e) => onChange(r.index, { action: e.target.value as Action })} aria-label="What this row is">
+              {r.match.capture.review
+                ? <><option value="skip">Check it after importing</option><option value="link">Same purchase{r.match.capture.tip ? ', with the tip' : ''}</option><option value="create">A different purchase</option></>
+                : <><option value="link">Confirms Apple Pay</option><option value="create">A different purchase</option><option value="skip">Skip</option></>}
+            </select>
+            <span className="muted small"><Icon name="phone" size={14} /> Apple Pay: "{r.match.description}" on {shortDate(r.match.date)}
+              {r.match.capture.review === 'tip' && <>, <strong>{money(r.match.capture.tip ?? 0)}</strong> less than the statement</>}
+              {r.match.capture.review === 'several' && <>, or {r.match.capture.others} other{r.match.capture.others === 1 ? '' : 's'} as near</>}</span>
+          </div>
+        )}
+        {r.status === 'possible_duplicate' && !r.match?.fromAccountName && !r.match?.capture && (
           <div className="match">
             <select value={r.action} onChange={(e) => onChange(r.index, { action: e.target.value as Action })}>
               <option value="link">Link to existing</option><option value="create">Import as new</option><option value="skip">Skip</option>

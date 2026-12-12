@@ -5,19 +5,21 @@ import { Badge, Card, Field, Segmented, useApp, useConfirm, useData, usePaged, u
 import { navigate, setParams, useRoute } from '../router.ts';
 import { Icon } from '../components/Icon.tsx';
 import { T212Card } from '../components/T212.tsx';
+import { ApplePaySetup } from '../components/Captures.tsx';
 import { AboutCard } from '../components/Updates.tsx';
 import { Guide } from './Guide.tsx';
 import { RELEASES } from '../changelog.ts';
 import { BrandMark } from '../components/BrandMark.tsx';
 import { money, shortDate } from '../format.ts';
 
-type TabKey = 'profile' | 'appearance' | 'display' | 'lock' | 'devices' | 'notifications' | 'budgeting' | 'trading212' | 'data' | 'about' | 'whatsnew' | 'guide';
+type TabKey = 'profile' | 'appearance' | 'display' | 'lock' | 'devices' | 'applepay' | 'notifications' | 'budgeting' | 'trading212' | 'data' | 'about' | 'whatsnew' | 'guide';
 const TABS: { key: TabKey; label: string; icon: string; hint: string }[] = [
   { key: 'profile', label: 'Profile', icon: 'heart', hint: 'Your name and picture' },
   { key: 'appearance', label: 'Appearance', icon: 'sparkles', hint: 'Light or dark, and the accent colour' },
   { key: 'display', label: 'Numbers & privacy', icon: 'eye', hint: 'Pence, start page and hiding amounts' },
   { key: 'lock', label: 'Passcode', icon: 'lock', hint: 'Ask for a passcode when the app opens' },
   { key: 'devices', label: 'Other devices', icon: 'phone', hint: 'Open Coil from your phone through Tailscale' },
+  { key: 'applepay', label: 'iPhone purchases', icon: 'wallet', hint: 'Apple Pay purchases sent from your iPhone as you pay' },
   { key: 'notifications', label: 'Notifications', icon: 'bell', hint: 'Bills, payday, your week and budgets' },
   { key: 'budgeting', label: 'Budgeting', icon: 'calendar', hint: 'How months and paydays line up' },
   { key: 'trading212', label: 'Trading 212', icon: 'trending-up', hint: 'Sync status and permissions' },
@@ -58,6 +60,7 @@ export function Settings() {
         {tab === 'display' && <DisplayCard />}
         {tab === 'lock' && <PasscodeCard />}
         {tab === 'devices' && <DevicesCard />}
+        {tab === 'applepay' && <ApplePaySetup />}
         {tab === 'notifications' && <NotificationsCard />}
         {tab === 'budgeting' && <BudgetingCard />}
         {tab === 'trading212' && <T212Card />}

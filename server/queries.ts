@@ -1,4 +1,5 @@
 import { picturesFor, type PictureView } from './pictures.ts';
+import { captureStates, type CaptureState } from './captures.ts';
 import type { DB } from './db.ts';
 import { owedFor, type OwedView } from './owed.ts';
 import { moneyBackFor, refundsOf, type MoneyBackFor, type RefundOf } from './moneyback.ts';
@@ -193,6 +194,8 @@ export interface TransactionView {
   refunds: RefundOf[];
   /** Pictures kept with it, such as a receipt (bytes from /api/pictures/:id). */
   pictures: PictureView[];
+  /** Sent from your iPhone as an Apple Pay capture: awaiting its statement, or confirmed by one. */
+  capture: { captureId: number; state: CaptureState } | null;
   postings: {
     id: number;
     accountId: number;
@@ -336,6 +339,7 @@ function hydrate(db: DB, txns: any[]): TransactionView[] {
   const back = moneyBackFor(db, ids);
   const refunds = refundsOf(db, ids);
   const pictures = picturesFor(db, ids);
+  const captures = captureStates(db, ids);
   return txns.map((t) => ({
     id: t.id,
     date: t.date,
@@ -344,6 +348,7 @@ function hydrate(db: DB, txns: any[]): TransactionView[] {
     moneyBack: back.get(t.id) ?? null,
     refunds: refunds.get(t.id) ?? [],
     pictures: pictures.get(t.id) ?? [],
+    capture: captures.get(t.id) ?? null,
     description: t.description,
     merchant: t.merchant,
     kind: t.kind,

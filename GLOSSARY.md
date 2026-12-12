@@ -68,6 +68,20 @@ _Avoid_: Last import, synced to, up to date
 Payments not paid or skipped from today on, plus overdue ones from the last 31 days. Every screen that forecasts or lists what's due uses it. Income whose date has passed counts as arrived.
 _Avoid_: Upcoming (that's only the ones not yet due), outstanding
 
+## Apple Pay from your iPhone
+
+**Capture**:
+One Apple Pay purchase your iPhone sent to Coil as you paid (merchant, amount, card and time, from the Wallet transaction automation). A capture that has everything Coil needs becomes an ordinary purchase straight away, so budgets count it. One that's missing something waits in **Apple Pay to check** and asks only for what's missing.
+_Avoid_: Sync, feed (nothing is pulled from the bank)
+
+**Awaiting statement**:
+A captured purchase no imported statement has confirmed yet. Importing the card's statement links the statement row to it (same amount, within 4 days after it, 1 before), and it becomes **Statement confirmed**: one purchase, keeping its category, notes and pictures. A tip, or two captures that could both be the row, goes to Apple Pay to check instead of guessing.
+_Avoid_: Pending (that's the bank's word for an authorisation), unverified
+
+**Capture key**:
+The key a Shortcut sends with each capture. It can add captures and nothing else, works while Coil is locked, and can be revoked in Settings › iPhone purchases. Coil keeps only its fingerprint.
+_Avoid_: Token, password, API key
+
 ## Cards and debts
 
 **Statement** (of a card):
