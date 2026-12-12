@@ -3,6 +3,18 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.41",
+    "date": "2026-12-12",
+    "changes": [
+      "Apple Pay purchases from your iPhone: a Shortcut sends each one as you pay, it counts straight away, and importing the card's statement confirms it (Settings › iPhone purchases sets it up)",
+      "Import reads PDF statements, screenshots of your banking app and receipt photos on this Mac, and keeps the original with the transaction or import",
+      "Import takes Trading 212's CSV export as well as the sync, without doubling anything, and each export can be undone from Investing",
+      "New Unallocated page: the cash nothing is waiting for before your next pay, worked out line by line, with a safe way to try moving money into a goal, investment or budget",
+      "Try Coil with demo data from Settings › Data: a made-up household, kept apart from your own data and backups",
+      "The Overview's top row is back to the size it was"
+    ]
+  },
+  {
     "version": "1.21.40",
     "date": "2026-12-11",
     "changes": [
