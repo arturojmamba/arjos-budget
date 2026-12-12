@@ -9,7 +9,7 @@ What the person has put into an investment account themselves: deposits and tran
 _Avoid_: Paid in (reserved for ISA allowance use within a tax year), contributed, deposited, invested
 
 **Contributions**:
-The record of money moving into and out of an investment account by the person's own hand, from which Money put in is worked out. Trading 212's cash history is the source whenever the account is linked to Trading 212 and has any; otherwise the matched bank transfers are.
+The record of money moving into and out of an investment account by the person's own hand, from which Money put in is worked out. Trading 212's cash history is the source whenever the account is linked to Trading 212 or has an imported Trading 212 export, and has any; otherwise the matched bank transfers are. A row brought by both the sync and an export counts once.
 _Avoid_: Deposits, flows, cash history
 
 **Paid in**:

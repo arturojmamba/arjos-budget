@@ -32,7 +32,8 @@ export function contributions(db: DB, accountId: number): Contributions {
     { sync_provider: string | null; anchor_balance: number; anchor_date: string } | undefined;
   if (!acc) throw new Error(`No account ${accountId}`);
 
-  const t212 = acc.sync_provider === 'trading212'
+  // Trading 212's own record, from the sync or an imported CSV export.
+  const t212 = acc.sync_provider === 'trading212' || db.prepare('SELECT 1 FROM t212_csv_imports WHERE account_id = ?').get(accountId)
     ? (db.prepare("SELECT reference, type, amount, date_time FROM t212_cash WHERE account_id = ? AND type IN ('DEPOSIT','WITHDRAW','TRANSFER')")
       .all(accountId) as { reference: string; type: string; amount: number; date_time: string | null }[])
     : [];

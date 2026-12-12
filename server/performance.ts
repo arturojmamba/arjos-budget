@@ -67,8 +67,10 @@ export function startFrom(flows: Flow[]): Flow[] {
 }
 
 export function performance(db: DB, today = todayIso()) {
-  const accountId = syncedAccounts(db)[0];
-  if (!accountId) return { available: false as const, reason: 'Turn on Trading 212 sync for your ISA to see performance.' };
+  // The synced account, or one with an imported Trading 212 export (its value from Update value).
+  const accountId = syncedAccounts(db)[0]
+    ?? (db.prepare('SELECT i.account_id AS id FROM t212_csv_imports i JOIN accounts a ON a.id = i.account_id WHERE a.archived = 0 ORDER BY i.id DESC').get() as { id: number } | undefined)?.id;
+  if (!accountId) return { available: false as const, reason: 'Turn on Trading 212 sync for your ISA, or import its CSV export, to see performance.' };
   const acc = db.prepare('SELECT name FROM accounts WHERE id = ?').get(accountId) as { name: string };
   const flows: Flow[] = contributions(db, accountId).flows().map((f) => ({ date: f.date, amount: f.amount }));
   const flowsUsed = startFrom(flows);

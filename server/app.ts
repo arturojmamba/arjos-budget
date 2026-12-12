@@ -40,6 +40,7 @@ import { listBudgets, createBudget, updateBudget, deleteBudget, reorderBudgets, 
 import { listDebts, debtPlan, saveDebtPlan, saveDebt, createDebt, deleteDebtDetails, linkCandidates, linkToDebt, reviewRepayments, debtTimeline, archiveDebt, addRepaymentToBills, DEBT_TYPES, allLateArrivals, recordOutsideRepayment, updateOutsideRepayment } from './debts.ts';
 import { setValuation, deleteValuation, investmentHistory, trading212Config, syncedAccounts } from './investments.ts';
 import { resetTrading212, startSync, syncStatus, syncTrading212Full } from './t212.ts';
+import { previewT212Csv, commitT212Csv, listT212CsvImports, undoT212Csv } from './t212csv.ts';
 import { saveShares } from './shares.ts';
 import { setOwed, linkPayback, forgiveOwed, outstandingOwed, paymentsInFor } from './owed.ts';
 import { refundCandidates, linkRefunds } from './refunds.ts';
@@ -578,6 +579,11 @@ route('POST', '/api/notifications/test', () => {
 route('POST', '/api/desktop/relaunch', () => { const host = needDesktop(); setTimeout(() => host.relaunch(), 150); return { ok: true }; });
 route('GET', '/api/t212/status', ({ db }) => syncStatus(db, trading212Config()));
 route('POST', '/api/t212/sync', ({ db, body }) => { startSync(db, trading212Config(), {}, { force: body?.force === true }); return { ok: true }; });
+// Trading 212's CSV export, alongside the sync (server/t212csv.ts).
+route('POST', '/api/t212/csv/preview', ({ db, body }) => previewT212Csv(db, Number(body?.accountId), String(body?.csv ?? '')));
+route('POST', '/api/t212/csv/commit', ({ db, body }) => commitT212Csv(db, Number(body?.accountId), String(body?.csv ?? ''), typeof body?.filename === 'string' ? body.filename : null));
+route('GET', '/api/t212/csv/imports', ({ db, query }) => listT212CsvImports(db, Number(query.get('accountId'))));
+route('DELETE', '/api/t212/csv/imports/:id', ({ db, params }) => { undoT212Csv(db, id(params)); return { ok: true }; });
 route('GET', '/api/pay-cycle', ({ db }) => payCycle(db));
 route('GET', '/api/free-to-spend', ({ db }) => freeToSpend(db));
 route('GET', '/api/freshness', ({ db }) => freshness(db));

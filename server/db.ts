@@ -760,6 +760,21 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX documents_import ON documents(import_id);
   CREATE INDEX documents_txn ON documents(transaction_id);
   `,
+  // v38: Trading 212 history from a CSV export (server/t212csv.ts) as well as the API. Each row says where it
+  // came from; a CSV row the API also has is dropped when the API brings it, and Undo removes one import.
+  `
+  CREATE TABLE t212_csv_imports (
+    id INTEGER PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    filename TEXT,
+    added INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  ALTER TABLE t212_orders ADD COLUMN csv_import_id INTEGER REFERENCES t212_csv_imports(id) ON DELETE CASCADE;
+  ALTER TABLE t212_dividends ADD COLUMN csv_import_id INTEGER REFERENCES t212_csv_imports(id) ON DELETE CASCADE;
+  ALTER TABLE t212_cash ADD COLUMN csv_import_id INTEGER REFERENCES t212_csv_imports(id) ON DELETE CASCADE;
+  ALTER TABLE t212_positions ADD COLUMN from_csv INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export function openDb(file: string): DB {

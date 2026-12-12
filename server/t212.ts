@@ -17,6 +17,7 @@ import { type DB, tx, getSetting, setSetting } from './db.ts';
 import { ValidationError, parseMoney } from './money.ts';
 import { addDays, todayIso } from './dates.ts';
 import { type T212Config, parseSummary, setValuation, syncedAccounts } from './investments.ts';
+import { dropCsvTwin } from './t212csv.ts';
 
 export interface T212Response { ok: boolean; status: number; json(): Promise<any>; headers?: { get(name: string): string | null } }
 export type T212Fetch = (url: string, init: { method: 'GET'; headers: Record<string, string>; signal?: AbortSignal }) => Promise<T212Response>;
@@ -306,6 +307,7 @@ async function syncHistory(
       for (const raw of items(body)) {
         const row = parse(raw);
         if (!row) continue;
+        dropCsvTwin(db, table as 't212_orders' | 't212_dividends' | 't212_cash', row, accountId);
         if (upsert(db, table, idCol, { ...row, account_id: accountId })) newOnPage++;
       }
     });

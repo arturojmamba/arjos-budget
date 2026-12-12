@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { T212CsvImports } from '../components/T212Csv.tsx';
 import { api } from '../api.ts';
 import { amountsHidden, money, parseAmount, penceToInput, pct, shortDate, timeAgo } from '../format.ts';
 import { Card, Empty, Field, Modal, Money, Segmented, Stat, useApp, useConfirm, useData, usePaged, usePageAdd, clickableRow } from '../components/ui.tsx';
@@ -74,6 +75,7 @@ export function Investing() {
     <div className="page investing">
       {inv.accounts.length > 1 && <AllInvestments inv={inv} selected={a.id} />}
       {a.synced ? <TradingAccount key={a.id} accountId={a.id} onSynced={reload} /> : <ManualAccount key={a.id} a={a} onChange={reload} />}
+      <T212CsvImports key={`csv-${a.id}`} accountId={a.id} />
     </div>
   );
 }

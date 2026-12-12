@@ -5,6 +5,7 @@ import { AccountSelect, Badge, Card, CategorySelect, Empty, Field, Modal, Money,
 import { Icon } from '../components/Icon.tsx';
 import { CaptureReview } from '../components/Captures.tsx';
 import { isDocument, readFile, ReceiptPreview, StatementReadNote, type ReadFile } from '../components/Reader.tsx';
+import { T212CsvPreview } from '../components/T212Csv.tsx';
 import { navigate, useRoute } from '../router.ts';
 import { keepChoices } from '../importChoices.ts';
 import { ImportResult, UndoImportMessage, type ImportLine, type ImportOutcome } from './ImportResult.tsx';
@@ -87,6 +88,8 @@ export function Import() {
   // A PDF, screenshot or receipt photo Coil read: a receipt opens on its own, a statement becomes rows.
   const [doc, setDoc] = useState<ReadFile | null>(null);
   const [reading, setReading] = useState<string | null>(null);
+  // Trading 212's own export: its own preview, into the investment account.
+  const [t212, setT212] = useState<{ name: string; text: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   // While a statement is being checked, the page's own Import button is the next step.
   usePageAdd(preview ? null : 'Choose a statement', () => inputRef.current?.click(), { icon: 'upload' });
@@ -145,6 +148,8 @@ export function Import() {
       }
       setError(null);
       const next = { name: f.name, text: decodeFile(buf) };
+      if (isT212Export(next.text)) { setT212(next); setPreview(null); setFile(null); setResult(null); return; }
+      setT212(null);
       setFile(next);
       setResult(null);
       // Guess the account from the filename if none chosen yet.
@@ -256,10 +261,11 @@ export function Import() {
   return (
     <div className="page">
       {result && !preview && <ImportResult o={result} onUndone={() => setResult(null)} onDismiss={() => setResult(null)} />}
+      {t212 && <T212CsvPreview file={t212} onCancel={() => setT212(null)} onDone={(msg) => { setT212(null); toast(msg); }} />}
       {!preview && !reading && doc?.result.kind === 'receipt' && <ReceiptPreview file={doc} onDone={() => setDoc(null)} onCancel={() => setDoc(null)} />}
       {reading && <Card><p className="reading" role="status"><span className="pulse-dot" aria-hidden="true" /> Reading {reading} on this Mac…</p></Card>}
       {!preview && <CaptureReview key={result ? 'after' : 'before'} />}
-      {!preview && !reading && doc?.result.kind !== 'receipt' && (
+      {!preview && !reading && !t212 && doc?.result.kind !== 'receipt' && (
         <Card>
           <div className="import-start">
             <div className="grid-2">
@@ -284,7 +290,7 @@ export function Import() {
             >
               <Icon name="upload" size={28} />
               <p><strong>Drop a statement or receipt here</strong> or click to choose a file</p>
-              <p className="muted small">CSV, OFX, QFX or QIF from your bank. Or a PDF statement, a screenshot of your banking app or a receipt photo: Coil reads them on this Mac.</p>
+              <p className="muted small">CSV, OFX, QFX or QIF from your bank, or Trading 212’s CSV export. Or a PDF statement, a screenshot of your banking app or a receipt photo: Coil reads them on this Mac.</p>
               <input ref={inputRef} type="file" accept=".csv,.xls,.ofx,.qfx,.qif,.pdf,.png,.jpg,.jpeg,.heic,.webp,text/csv,application/vnd.ms-excel,application/x-ofx,application/qif,application/pdf,image/*" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
             </div>
             {file && !accountId && <p className="form-error">Choose which account this file is for.</p>}
@@ -635,6 +641,12 @@ function RestoreModal({ row, onClose }: { row: SkippedRow; onClose: () => void }
  * Most banks export UTF-8, but some (Santander) still use Windows-1252, where £ is a
  * single byte that UTF-8 can't read. Try UTF-8 strictly and fall back.
  */
+/** Trading 212's History › Export (server/t212csv.ts isT212Csv). */
+function isT212Export(text: string): boolean {
+  const head = text.slice(0, 600).toLowerCase();
+  return head.includes('action') && head.includes('time') && (head.includes('no. of shares') || head.includes('isin')) && head.includes('total');
+}
+
 /** A real Excel workbook: .xlsx is a zip (PK), old .xls is an OLE file (D0 CF 11 E0). */
 function isSpreadsheet(buf: ArrayBuffer): boolean {
   const b = new Uint8Array(buf.slice(0, 4));
