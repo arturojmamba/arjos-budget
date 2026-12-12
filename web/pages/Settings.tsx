@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { DemoCard } from '../components/Demo.tsx';
 import { api, APP_NAME, type Appearance } from '../api.ts';
 import { applyAppearance, Avatar } from '../App.tsx';
 import { Badge, Card, Field, Segmented, useApp, useConfirm, useData, usePaged, usePageAdd } from '../components/ui.tsx';
@@ -23,7 +24,7 @@ const TABS: { key: TabKey; label: string; icon: string; hint: string }[] = [
   { key: 'notifications', label: 'Notifications', icon: 'bell', hint: 'Bills, payday, your week and budgets' },
   { key: 'budgeting', label: 'Budgeting', icon: 'calendar', hint: 'How months and paydays line up' },
   { key: 'trading212', label: 'Trading 212', icon: 'trending-up', hint: 'Sync status and permissions' },
-  { key: 'data', label: 'Data', icon: 'archive', hint: 'Health checks, backups and export' },
+  { key: 'data', label: 'Data', icon: 'archive', hint: 'Health checks, backups, export and demo data' },
   { key: 'about', label: 'About & updates', icon: 'info', hint: 'Version and updates' },
   { key: 'whatsnew', label: "What's new", icon: 'file', hint: 'Every version, what changed and when' },
   { key: 'guide', label: 'Guide', icon: 'book', hint: 'How to set Coil up and use every page' },
@@ -64,7 +65,7 @@ export function Settings() {
         {tab === 'notifications' && <NotificationsCard />}
         {tab === 'budgeting' && <BudgetingCard />}
         {tab === 'trading212' && <T212Card />}
-        {tab === 'data' && <><HealthPanel /><DataCard /></>}
+        {tab === 'data' && <><HealthPanel /><DataCard /><DemoCard /></>}
         {tab === 'about' && <AboutCard />}
         {tab === 'whatsnew' && <WhatsNew />}
         {tab === 'guide' && <Guide />}

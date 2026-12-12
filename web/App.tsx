@@ -19,6 +19,7 @@ import { Settings } from './pages/Settings.tsx';
 import { Investing } from './pages/Investing.tsx';
 import { Payday } from './pages/Payday.tsx';
 import { Unallocated } from './pages/Unallocated.tsx';
+import { DemoBanner, LeaveDemoButton } from './components/Demo.tsx';
 import { Bills } from './pages/Bills.tsx';
 import { Goals } from './pages/Goals.tsx';
 import { Reports } from './pages/Reports.tsx';
@@ -222,6 +223,7 @@ export function App() {
 
         <main className="main">
           <UpdateBanner />
+          <DemoBanner />
           <header ref={topbarRef} className="topbar">
             <div className="topbar-title">
               {backTo && (
@@ -239,6 +241,7 @@ export function App() {
               </div>
             )}
             <div className="topbar-actions">
+              <LeaveDemoButton />
               <button className={`icon-btn privacy-btn lit ${hidden ? 'on' : ''}`} onClick={toggleHidden} aria-pressed={hidden}
                 aria-label={hidden ? 'Show balances' : 'Hide balances'} title={`${hidden ? 'Show' : 'Hide'} balances (H)`}>
                 <Icon name={hidden ? 'eye-off' : 'eye'} size={18} />

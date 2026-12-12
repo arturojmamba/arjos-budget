@@ -4,6 +4,7 @@
  * Resume card in its place, and the step is kept on the server so it resumes anywhere.
  */
 import React, { useEffect, useRef, useState } from 'react';
+import { startDemo } from './Demo.tsx';
 import { api, qs, type SetupStatus } from '../api.ts';
 import { dayShort, monthLabel, parseAmount, penceToInput } from '../format.ts';
 import { Field, useApp } from './ui.tsx';
@@ -63,6 +64,7 @@ export function SetupGuide({ status }: { status: SetupStatus }) {
       {st.step === 3 && status.account && <PayStep headRef={headRef} status={status} busy={busy} onSave={(b, payday) => act({ action: 'pay', ...b }, payday ? `Pay confirmed. Your next payday is ${dayShort(payday)}.` : 'Pay confirmed.')}
         onIrregular={() => act({ action: 'irregular' }, 'Done. Free to spend counts what arrives each month.')} onLater={() => act({ action: 'later' })} />}
       {error && <p className="form-error" role="alert">{error}</p>}
+      {st.step === 1 && <p className="small muted setup-demo">Just looking? <button className="link-btn" onClick={() => startDemo().catch((e) => toast(e.message, 'error'))}>Try with demo data</button> first. Your own stays empty and untouched.</p>}
     </section>
   );
 }

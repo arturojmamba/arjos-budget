@@ -1,5 +1,6 @@
 import { freeToSpend } from './freetospend.ts';
 import { unallocated, setKeepAtLeast, assignToBudget, recordMove } from './unallocated.ts';
+import { buildDemo } from './demo.ts';
 import { freshness } from './freshness.ts';
 import { setupStatus, setupStep, payPreview } from './setup.ts';
 import { weekScores } from './score.ts';
@@ -11,7 +12,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DB } from './db.ts';
-import { getSetting, setSetting, backup } from './db.ts';
+import { getSetting, setSetting, backup, openDb } from './db.ts';
 import { ValidationError } from './money.ts';
 import { Lock, LOCK_COOKIE, IDLE_CHOICES, readCookie, sessionCookie, clearCookie } from './lock.ts';
 import { createTransaction, updateTransaction, deleteTransaction, simpleToPostings, mergeIntoTransfer, skipCategory, ACCOUNT_TYPES } from './ledger.ts';
@@ -128,6 +129,19 @@ let desktop: DesktopHost | null = null;
 let lock: Lock | null = null;
 /** The only calls that answer while the app is locked. */
 const OPEN_WHILE_LOCKED = new Set(['GET /api/lock/status', 'POST /api/lock/unlock', 'POST /api/lock/touchid']);
+
+/**
+ * "Try with demo data": a browser that has started the demo gets the fictional household (server/demo.ts),
+ * built in memory, so nothing about it reaches your file, your backups or Trading 212. The lock, appearance and
+ * the desktop app stay your own; anything that would reach outside Coil, or that only makes sense for your own
+ * data, is refused until you leave.
+ */
+const DEMO_COOKIE = 'coil_demo';
+const ALWAYS_YOURS = /^\/api\/(lock|appearance|demo|desktop)(\/|$)/;
+const NOT_IN_DEMO = [
+  /^\/api\/backup(\/|$)/, /^\/api\/t212\/(key|sync|reset)$/, /^\/api\/accounts\/\d+\/sync$/,
+  /^\/api\/notifications(\/|$)/, /^\/api\/devices$/, /^\/api\/captures\/keys(\/|$)/,
+];
 route('GET', '/api/lock/status', ({ db, session }) => {
   const p = getProfile(db);
   return {
@@ -716,6 +730,7 @@ export function createApp(db: DB, opts: {
   route('DELETE', '/api/backup/restore', () => { if (opts.dbFile) fs.rmSync(`${opts.dbFile}.restore`, { force: true }); return { ok: true }; });
   route('GET', '/api/backup/restore', () => ({ pending: !!opts.dbFile && fs.existsSync(`${opts.dbFile}.restore`) }));
 
+  let demoDb: DB | null = null;
   return http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const refused = refuse(req, opts.host, new Set(allowedHosts(db)));
@@ -732,13 +747,36 @@ export function createApp(db: DB, opts: {
       if (url.pathname.startsWith('/api/')) {
         const session = readCookie(req.headers.cookie, LOCK_COOKIE);
         if (lock && !OPEN_WHILE_LOCKED.has(`${req.method} ${url.pathname}`) && !lock.isUnlocked(session)) return send(res, 401, { error: 'Locked', locked: true });
+        // Demo data: started and left here, per browser.
+        if (url.pathname === '/api/demo/start' && req.method === 'POST') {
+          req.resume();
+          const fresh = openDb(':memory:');
+          await buildDemo(fresh);
+          try { demoDb?.close(); } catch { /* already closed */ }
+          demoDb = fresh;
+          res.setHeader('Set-Cookie', `${DEMO_COOKIE}=1; Path=/; HttpOnly; SameSite=Strict`);
+          return send(res, 200, { on: true });
+        }
+        if (url.pathname === '/api/demo/exit' && req.method === 'POST') {
+          req.resume();
+          res.setHeader('Set-Cookie', `${DEMO_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`);
+          return send(res, 200, { on: false });
+        }
+        const inDemo = readCookie(req.headers.cookie, DEMO_COOKIE) === '1';
+        if (url.pathname === '/api/demo') return send(res, 200, { on: inDemo });
+        if (inDemo && (req.method !== 'GET' || url.pathname.startsWith('/api/backup')) && NOT_IN_DEMO.some((r) => r.test(url.pathname))) {
+          req.resume();
+          return send(res, 400, { error: "That isn't available with demo data. Leave the demo to use it with your own." });
+        }
+        if (inDemo && !demoDb) { demoDb = openDb(':memory:'); await buildDemo(demoDb); }
+        const useDb = inDemo && !ALWAYS_YOURS.test(url.pathname) ? demoDb! : db;
         const r = routes.find((r) => r.method === req.method && r.pattern.test(url.pathname));
         if (!r) return send(res, 404, { error: 'Not found' });
         const match = url.pathname.match(r.pattern)!;
         const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(match[i + 1])]));
         const body = req.method === 'GET' || req.method === 'DELETE' ? {} : await readJson(req);
         const cookies: string[] = [];
-        const result: any = await r.handler({ db, params, query: url.searchParams, body, session, setCookie: (c) => cookies.push(c) });
+        const result: any = await r.handler({ db: useDb, params, query: url.searchParams, body, session, setCookie: (c) => cookies.push(c) });
         if (cookies.length) res.setHeader('Set-Cookie', cookies);
         if (result && typeof result === 'object' && '__raw' in result) {
           // A picture shows in the page; anything else downloads. A picture never changes, so it can be kept.

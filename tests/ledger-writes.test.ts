@@ -14,7 +14,7 @@ const STILL_TO_MOVE: Record<string, number> = {
 
 const WRITE = /\b(INSERT(?: OR \w+)? INTO|UPDATE(?: OR \w+)?|DELETE FROM)\s+(transactions|postings)\b/g;
 /** Allowed to write: the ledger itself, and migrations/seeding of a new database. */
-const OWNERS = new Set(['server/ledger.ts', 'server/db.ts', 'server/seed.ts']);
+const OWNERS = new Set(['server/ledger.ts', 'server/db.ts', 'server/seed.ts', 'server/demo.ts']);
 
 function serverFiles(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
