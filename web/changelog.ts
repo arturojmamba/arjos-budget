@@ -3,6 +3,17 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.42",
+    "date": "2026-12-12",
+    "changes": [
+      "Apple Pay purchases are only matched to a statement row when the names agree too: two different purchases at the same price, on the same card and day, stay two",
+      "When Coil can't tell, it asks: Apple Pay to check shows your purchase and the statement row side by side, says why, and offers Same purchase, Different purchases or Review later. It remembers what you said about the names",
+      "A purchase from your iPhone that arrives after its statement row is matched the same careful way, and one sent twice under a new id waits for you instead of counting twice",
+      "Not the same purchase: open a confirmed purchase to see why it was matched, and split it back into two, keeping your category, notes and pictures",
+      "Undoing an import no longer removes a purchase from your iPhone that arrived after it"
+    ]
+  },
+  {
     "version": "1.21.41",
     "date": "2026-12-12",
     "changes": [

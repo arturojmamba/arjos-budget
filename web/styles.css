@@ -2641,6 +2641,19 @@ button.hero-value:active { transform: scale(0.99); transition: transform 120ms v
 .capture-row:not(:disabled):active { background: var(--fill-2); }
 .txn-confirmed { display: inline-flex; align-items: center; gap: 2px; color: var(--good-text); font-size: 12px; }
 .capture-note { margin: 0 0 12px; }
+/* Is this the same purchase? Two sightings side by side, why, and the answer (docs/specs/matching.md). */
+.compare-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.compare { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.compare-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.compare-side { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.compare-side + .compare-side { padding-left: 12px; border-left: 1px solid var(--border); }
+.compare-from { font-size: 12px; font-weight: 500; color: var(--text-3); }
+.compare-name { font-weight: 600; overflow-wrap: anywhere; }
+.compare-amount { font-weight: 600; font-variant-numeric: tabular-nums; }
+.compare .review-why { margin: 0; }
+.match .match-why { flex-basis: 100%; }
+.txn-match { display: flex; flex-direction: column; gap: 4px; }
+.txn-match ul { margin: 2px 0 0; padding-left: 18px; }
 @media (prefers-reduced-motion: reduce) { .review-item.leaving { transform: none; } .pulse-dot { animation: none; } }
 
 
@@ -2800,7 +2813,8 @@ button.hero-value:active { transform: scale(0.99); transition: transform 120ms v
   .capture-review .card-head { padding: 0 16px; }
   .review-fields .mini-field { flex: 1 1 100%; }
   .review-choices li { flex-wrap: wrap; }
-  .review-choices .btn, .review-acts .btn { min-height: 40px; }
+  .review-choices .btn, .review-acts .btn, .compare-choice .btn { min-height: 40px; }
+  .compare-choice .btn { align-self: stretch; justify-content: center; }
   .cards-map li { flex-wrap: wrap; }
   .cards-pick { flex: 1 1 100%; }
   .cards-map select { max-width: none; width: 100%; }

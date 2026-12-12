@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { api, qs, type Transaction } from '../api.ts';
+import { api, qs, type MatchInfo, type Transaction } from '../api.ts';
 import { money, parseAmount, penceToInput, monthLabel, addMonths, looksLikeTransfer } from '../format.ts';
 import { AccountSelect, CategorySelect, Field, Modal, MoreOptions, Segmented, useApp, useConfirm } from './ui.tsx';
 import { Icon } from './Icon.tsx';
@@ -285,8 +285,7 @@ function TransactionFormInner({ transaction, onClose, defaults, onOpen }: {
             <span><strong>Apple Pay · awaiting statement.</strong> It counts now. When you import this card's statement, Coil attaches the bank's line to it and keeps your category, notes and pictures.</span></p>
         )}
         {transaction?.capture?.state === 'confirmed' && (
-          <p className="hint-box capture-note"><Icon name="check" size={16} />
-            <span><strong>Apple Pay · statement confirmed</strong>{transaction.postings[0]?.bankDescription ? <> as “{transaction.postings[0].bankDescription}”</> : null}.</span></p>
+          <MatchNote transaction={transaction} onUnmatched={(said) => { toast(said); refresh(); onClose(); }} confirm={confirm} />
         )}
         <MoreOptions label={locked ? 'Notes and pictures' : 'Notes, pictures and month'} open={showMore}>
             <Field label="Notes"><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
@@ -422,4 +421,40 @@ function localStorageGet(k: string): string | null {
 }
 function localStorageSet(k: string, v: string) {
   try { localStorage.setItem(k, v); } catch { /* ignore */ }
+}
+
+/**
+ * A purchase from your iPhone that a statement row confirmed: who matched them and why, and
+ * "Not the same purchase", which splits them back into two (docs/specs/matching.md).
+ */
+function MatchNote({ transaction, onUnmatched, confirm }: {
+  transaction: Transaction; onUnmatched: (said: string) => void;
+  confirm: (msg: React.ReactNode, opts?: { label?: string; danger?: boolean; title?: string }) => Promise<boolean>;
+}) {
+  const { toast } = useApp();
+  const [info, setInfo] = useState<MatchInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.get<{ match: MatchInfo | null }>(`/api/transactions/${transaction.id}/match`).then((r) => setInfo(r.match)).catch(() => setInfo(null)); }, [transaction.id]);
+  const bank = transaction.postings.find((p) => p.bankDescription)?.bankDescription;
+  async function split() {
+    const ok = await confirm(
+      'Your purchase from the iPhone keeps its category, notes and pictures and waits for its own statement row. The statement row becomes a purchase of its own. Both then count, until a statement confirms yours.',
+      { title: 'Not the same purchase?', label: 'Split into two' });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await api.post(`/api/transactions/${transaction.id}/unmatch`, {});
+      onUnmatched('Split into two purchases. Yours is awaiting its statement again');
+    } catch (err: any) { toast(err.message, 'error'); setBusy(false); }
+  }
+  return (
+    <div className="hint-box capture-note"><Icon name="check" size={16} />
+      <div className="txn-match">
+        <span><strong>Apple Pay · statement confirmed</strong>{bank ? <> as “{bank}”</> : null}.
+          {info && <> {info.decidedBy === 'you' ? 'You said they’re the same purchase.' : 'Coil matched them.'}</>}</span>
+        {info && info.reasons.length > 0 && <ul>{info.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
+        {info && <span><button type="button" className="link-btn" disabled={busy} onClick={split}>{busy ? 'Splitting…' : 'Not the same purchase'}</button></span>}
+      </div>
+    </div>
+  );
 }

@@ -8,7 +8,8 @@ import { PRESETS, applyMapping, detectPreset, findHeaderRow, guessMapping, type 
 import { lateArrivals } from '../debts.ts';
 import { linkPayback } from '../owed.ts';
 import { autoMatch } from '../recurring.ts';
-import { attachToCapture, captureCandidates, isCapturePosting } from '../captures.ts';
+import { attachToCapture, isCapturePosting, rowCandidates, resettleOrphans, resettleWaiting } from '../captures.ts';
+import { rememberNames } from '../matching.ts';
 import { classifyStatement, stillMatches, type LooseMatch, type MatchType, type RowSuggestion, type StatementRow } from './classify.ts';
 
 export type RowStatus = 'new' | 'duplicate' | 'possible_duplicate' | 'transfer_match' | 'error';
@@ -29,7 +30,7 @@ export interface PreviewRow {
     /** 'move': a payment from your bank filed to another card; this row says it was this one. */
     fromAccountName?: string;
     /** An Apple Pay capture this row confirms, or might (review: why it needs checking). */
-    capture?: { captureId: number; review?: 'tip' | 'several'; tip?: number; others?: number } };
+    capture?: { captureId: number; review?: 'tip' | 'several' | 'name'; tip?: number; others?: number; why?: string } };
   action: RowAction;
   kind: Kind;
   categoryId: number | null;
@@ -248,12 +249,15 @@ export function commitImport(db: DB, input: CommitInput) {
       // Safety net: never import the same bank row twice, whatever the UI sent.
       if (hashTaken.get(input.accountId, row.hash)) { skipped++; continue; }
 
-      // A capture the card charged more for (a tip): you chose to link it, so its amount becomes the statement's.
+      // An Apple Pay capture: the matcher must still say it could be this row. Coil linked it if it was sure;
+      // otherwise you chose to (a tip, a name it didn't know), so it remembers the names and the amount becomes the statement's.
       if (row.action === 'link' && row.matchPostingId != null && isCapturePosting(db, row.matchPostingId)) {
-        const still = [...captureCandidates(db, input.accountId, row, 'exact'), ...captureCandidates(db, input.accountId, row, 'tip')]
-          .some((c) => c.postingId === row.matchPostingId);
-        if (!still) throw new ValidationError(`Row ${row.index + 1}: the matching Apple Pay capture changed — preview again`);
-        attachToCapture(db, row.matchPostingId, { hash: row.hash, bankDescription: row.bankDescription, amount: row.amount, batchId });
+        const hit = rowCandidates(db, input.accountId, row).find((x) => x.c.postingId === row.matchPostingId);
+        if (!hit) throw new ValidationError(`Row ${row.index + 1}: the matching Apple Pay capture changed — preview again`);
+        const sure = hit.cmp.verdict === 'same' && !hit.cmp.tip;
+        if (hit.cmp.names === 'unknown') rememberNames(db, hit.c.merchant, row.bankDescription || row.description, true);
+        attachToCapture(db, row.matchPostingId, { hash: row.hash, bankDescription: row.bankDescription, amount: row.amount, date: row.date, batchId },
+          { decidedBy: sure ? 'coil' : 'you', reasons: hit.cmp.reasons });
         matched++;
         continue;
       }
@@ -337,6 +341,7 @@ export function commitImport(db: DB, input: CommitInput) {
     // The statement covers to its last row, whatever was done with that row (a duplicate still says the bank had it).
     const coversTo = input.rows.map((r) => r.date).filter(isIsoDate).sort().at(-1) ?? null;
     db.prepare('UPDATE import_batches SET created_count = ?, matched_count = ?, skipped_count = ?, covers_to = ? WHERE id = ?').run(created, matched, skipped, coversTo, batchId);
+    resettleWaiting(db, input.accountId); // a capture that was asking may have its own row now
     autoMatch(db); // bills these rows pay are ticked off
     // Anything dated on or before a balance you confirmed earlier: ask whether that balance already had it.
     const late = lateArrivals(db, input.accountId).length;
@@ -349,9 +354,16 @@ export function undoImport(db: DB, batchId: number) {
   tx(db, () => {
     const batch = db.prepare('SELECT * FROM import_batches WHERE id = ?').get(batchId) as any;
     if (!batch) throw new ValidationError('Import not found');
+    // Apple Pay captures that arrived after this statement and became one of its rows: they'd lose their purchase.
+    const orphans = (db.prepare(
+      "SELECT c.id FROM captures c JOIN transactions t ON t.id = c.transaction_id WHERE c.status = 'posted' AND t.import_batch_id = ?",
+    ).all(batchId) as { id: number }[]).map((c) => c.id);
     // Puts back fingerprints, moves and transfers it made, then deletes what it created.
     undoImportBatch(db, batchId);
+    db.prepare('DELETE FROM match_decisions WHERE batch_id = ?').run(batchId);
     db.prepare('DELETE FROM import_batches WHERE id = ?').run(batchId);
+    // …so each gets its own purchase back, as if the statement had never come.
+    resettleOrphans(db, orphans);
   });
 }
 

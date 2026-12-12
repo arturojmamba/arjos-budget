@@ -178,8 +178,10 @@ function CardsCard({ cards, onChange }: { cards: Setup['cards']; onChange: () =>
 }
 
 /**
- * What Coil couldn't settle on its own: captures missing a detail (it asks only for that), and statement
- * rows that might be a capture (a tip, or more than one capture could be it). Shown on Import and here.
+ * What Coil couldn't settle on its own: captures missing a detail (it asks only for that), statement rows
+ * that might be a capture (a name it doesn't know, a tip, more than one capture), captures that arrived
+ * after a statement row that might be them, and captures that look sent twice. Each match is shown side
+ * by side with why. Shown on Import and in Settings; Needs you links here.
  */
 export function CaptureReview({ compact = false }: { compact?: boolean }) {
   const { refresh, toast } = useApp();
@@ -192,13 +194,155 @@ export function CaptureReview({ compact = false }: { compact?: boolean }) {
     toast(said);
     window.setTimeout(() => { setLeaving(null); reload(); refresh(); }, 220);
   };
+  const later = async (url: string) => {
+    try { await api.post(url, {}); toast('Kept here for later. It leaves Needs you for a week'); reload(); refresh(); }
+    catch (err: any) { toast(err.message, 'error'); }
+  };
+  // What's put off goes last.
+  const caps = [...data.captures].sort((x, y) => Number(x.later) - Number(y.later));
+  const rows = [...data.statement].sort((x, y) => Number(x.later) - Number(y.later));
   return (
     <Card title="Apple Pay to check" action={<span className="needs-count" aria-label={`${n} to check`}>{n}</span>} className={`capture-review ${compact ? 'compact' : ''}`}>
       <ul className="review-list">
-        {data.captures.map((c) => <CaptureFix key={`c${c.id}`} c={c} leaving={leaving === `c${c.id}`} onDone={(said) => done(`c${c.id}`, said)} />)}
-        {data.statement.map((s) => <StatementCheck key={`s${s.skippedId}`} s={s} leaving={leaving === `s${s.skippedId}`} onDone={(said) => done(`s${s.skippedId}`, said)} />)}
+        {caps.map((c) => {
+          const key = `c${c.id}`, props = { leaving: leaving === key, onDone: (said: string) => done(key, said), onLater: () => later(`/api/captures/${c.id}/later`) };
+          if (c.needs.includes('match')) return <LateCaptureCheck key={key} c={c} {...props} />;
+          if (c.needs.includes('duplicate')) return <DuplicateCheck key={key} c={c} {...props} />;
+          return <CaptureFix key={key} c={c} leaving={props.leaving} onDone={props.onDone} />;
+        })}
+        {rows.map((s) => <StatementCheck key={`s${s.skippedId}`} s={s} leaving={leaving === `s${s.skippedId}`}
+          onDone={(said) => done(`s${s.skippedId}`, said)} onLater={() => later(`/api/captures/statement/${s.skippedId}/later`)} />)}
       </ul>
     </Card>
+  );
+}
+
+/** One side of a comparison: where it came from, the name it gives, the amount, the day and the account. */
+interface Side { from: string; name: string; amount: number; date: string; detail?: string }
+
+/** The two sightings side by side, and why Coil is asking, in one sentence. */
+function Compare({ left, right, why }: { left: Side; right: Side; why: string }) {
+  const side = (x: Side) => (
+    <div className="compare-side">
+      <span className="compare-from">{x.from}</span>
+      <strong className="compare-name" title={x.name}>{x.name}</strong>
+      <span className="num compare-amount">{money(Math.abs(x.amount))}</span>
+      <span className="muted small">{dayShort(x.date)}{x.detail ? ` · ${x.detail}` : ''}</span>
+    </div>
+  );
+  return (
+    <div className="compare">
+      <div className="compare-pair">{side(left)}{side(right)}</div>
+      <p className="review-why">{why}</p>
+    </div>
+  );
+}
+
+function Later({ when }: { when: boolean }) {
+  return when ? <Badge>Later</Badge> : null;
+}
+
+/** The actions every match question ends with: different purchases, or put it off. */
+function Acts({ busy, onDifferent, onLater, later, differentLabel = 'Different purchases' }:
+  { busy: boolean; onDifferent: () => void; onLater: () => void; later: boolean; differentLabel?: string }) {
+  return (
+    <div className="review-acts">
+      <button type="button" className="btn btn-sm" disabled={busy} onClick={onDifferent}>{differentLabel}</button>
+      {!later && <button type="button" className="link-btn" disabled={busy} onClick={onLater}>Review later</button>}
+    </div>
+  );
+}
+
+/** A statement row that might be a purchase from your iPhone: each capture it could be, beside it. */
+function StatementCheck({ s, leaving, onDone, onLater }: { s: StatementToCheck; leaving: boolean; onDone: (said: string) => void; onLater: () => void }) {
+  const { toast } = useApp();
+  const [busy, setBusy] = useState(false);
+  async function settle(captureId: number | null) {
+    setBusy(true);
+    try {
+      await api.post(`/api/captures/statement/${s.skippedId}`, { captureId });
+      onDone(captureId ? 'Same purchase: statement confirmed, your notes and pictures kept. Undo it from the purchase' : 'Added as its own purchase');
+    } catch (err: any) { toast(err.message, 'error'); setBusy(false); }
+  }
+  const many = s.candidates.length > 1;
+  const row: Side = { from: `${s.accountName} statement`, name: s.bankDescription || s.description, amount: s.amount, date: s.date };
+  return (
+    <li className={`review-item ${leaving ? 'leaving' : ''}`}>
+      <span className="needs-icon tone-info" aria-hidden="true"><Icon name="link" size={16} /></span>
+      <div className="review-body">
+        <p className="review-what"><strong>Is this the same purchase?</strong> <Later when={s.later} />
+          {many && <span className="muted"> {s.candidates.length} purchases from your iPhone could be this row.</span>}</p>
+        {s.candidates.map((c) => (
+          <div key={c.captureId} className="compare-choice">
+            <Compare left={{ from: 'From your iPhone', name: c.merchant ?? c.description, amount: c.amount, date: c.date, detail: c.merchant && c.merchant !== c.description ? `filed as ${c.description}` : undefined }}
+              right={row} why={c.why} />
+            <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => settle(c.captureId)}
+              aria-label={`Same purchase: ${c.merchant ?? c.description} and ${row.name}`}>Same purchase{c.tip > 0 ? ', with the tip' : ''}</button>
+          </div>
+        ))}
+        <Acts busy={busy} later={s.later} onLater={onLater} onDifferent={() => settle(null)} differentLabel={many ? 'None of these' : 'Different purchases'} />
+      </div>
+    </li>
+  );
+}
+
+/** A purchase from your iPhone that arrived after a statement row that might be it. */
+function LateCaptureCheck({ c, leaving, onDone, onLater }: { c: Capture; leaving: boolean; onDone: (said: string) => void; onLater: () => void }) {
+  const { toast } = useApp();
+  const [busy, setBusy] = useState(false);
+  async function match(transactionId: number | null) {
+    setBusy(true);
+    try {
+      await api.post(`/api/captures/${c.id}/match`, { transactionId });
+      onDone(transactionId ? 'Same purchase: it was already on your statement. Undo it from the purchase' : `${c.merchant} added to ${c.accountName}. Awaiting statement`);
+    } catch (err: any) { toast(err.message, 'error'); setBusy(false); }
+  }
+  const mine: Side = { from: 'From your iPhone', name: c.merchant ?? 'A purchase', amount: c.amount ?? 0, date: c.date ?? '', detail: c.card ?? undefined };
+  const many = (c.matches?.length ?? 0) > 1;
+  return (
+    <li className={`review-item ${leaving ? 'leaving' : ''}`}>
+      <span className="needs-icon tone-warn" aria-hidden="true"><Icon name="phone" size={16} /></span>
+      <div className="review-body">
+        <p className="review-what"><strong>Is this the same purchase?</strong> <Later when={c.later} />
+          <span className="muted"> It doesn't count until you say.</span></p>
+        {(c.matches ?? []).map((m) => (
+          <div key={m.transactionId} className="compare-choice">
+            <Compare left={mine} right={{ from: `${c.accountName} statement`, name: m.bankDescription ?? m.description, amount: m.amount, date: m.date }} why={m.why} />
+            <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => match(m.transactionId)}
+              aria-label={`Same purchase: ${mine.name} and ${m.bankDescription ?? m.description}`}>Same purchase</button>
+          </div>
+        ))}
+        <Acts busy={busy} later={c.later} onLater={onLater} onDifferent={() => match(null)} differentLabel={many ? 'None of these' : 'Different purchases'} />
+      </div>
+    </li>
+  );
+}
+
+/** A capture that looks like one already sent (a new id, the same purchase, within two minutes). */
+function DuplicateCheck({ c, leaving, onDone, onLater }: { c: Capture; leaving: boolean; onDone: (said: string) => void; onLater: () => void }) {
+  const { toast } = useApp();
+  const [busy, setBusy] = useState(false);
+  async function settle(same: boolean) {
+    setBusy(true);
+    try {
+      await api.post(`/api/captures/${c.id}/duplicate`, { same });
+      onDone(same ? 'Kept once: the copy adds nothing' : `${c.merchant} added to ${c.accountName}. Awaiting statement`);
+    } catch (err: any) { toast(err.message, 'error'); setBusy(false); }
+  }
+  const side = (from: string, at: string | null | undefined): Side => ({ from, name: c.merchant ?? 'A purchase', amount: c.amount ?? 0, date: c.date ?? '', detail: at ? `paid ${localTime(at)}` : undefined });
+  return (
+    <li className={`review-item ${leaving ? 'leaving' : ''}`}>
+      <span className="needs-icon tone-warn" aria-hidden="true"><Icon name="phone" size={16} /></span>
+      <div className="review-body">
+        <p className="review-what"><strong>Sent twice?</strong> <Later when={c.later} /><span className="muted"> The second doesn't count until you say.</span></p>
+        <div className="compare-choice">
+          <Compare left={side('Already in Coil', c.duplicateOf?.capturedAt)} right={side('Sent again', c.capturedAt)}
+            why={`The same card, place and amount within two minutes, but sent as a different purchase.`} />
+          <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => settle(true)}>Same purchase</button>
+        </div>
+        <Acts busy={busy} later={c.later} onLater={onLater} onDifferent={() => settle(false)} />
+      </div>
+    </li>
   );
 }
 
@@ -251,37 +395,6 @@ function CaptureFix({ c, leaving, onDone }: { c: Capture; leaving: boolean; onDo
           <button type="button" className="link-btn" onClick={dismiss}>Not a purchase</button>
         </div>
       </form>
-    </li>
-  );
-}
-
-function StatementCheck({ s, leaving, onDone }: { s: StatementToCheck; leaving: boolean; onDone: (said: string) => void }) {
-  const { toast } = useApp();
-  const [busy, setBusy] = useState<number | 'new' | null>(null);
-  async function settle(captureId: number | null) {
-    setBusy(captureId ?? 'new');
-    try {
-      await api.post(`/api/captures/statement/${s.skippedId}`, { captureId });
-      onDone(captureId ? 'Linked: statement confirmed, your notes and pictures kept' : 'Added as its own purchase');
-    } catch (err: any) { toast(err.message, 'error'); setBusy(null); }
-  }
-  const why = s.reason === 'tip' ? 'The card charged more than Apple Pay showed. A tip?' : s.reason === 'several' ? 'More than one capture could be this.' : 'This might be a capture.';
-  return (
-    <li className={`review-item ${leaving ? 'leaving' : ''}`}>
-      <span className="needs-icon tone-info" aria-hidden="true"><Icon name="link" size={16} /></span>
-      <div className="review-body">
-        <p className="review-what"><strong>{s.description}</strong>, <span className="num">{money(Math.abs(s.amount))}</span><span className="muted"> · {s.accountName} statement · {dayShort(s.date)}</span></p>
-        <p className="review-why">{why}</p>
-        <ul className="review-choices">
-          {s.candidates.map((c) => (
-            <li key={c.captureId}>
-              <span className="grow">{c.description}, <span className="num">{money(Math.abs(c.amount))}</span> on {dayShort(c.date)}{c.tip > 0 && <span className="muted"> · <span className="num">{money(c.tip)}</span> more on the statement</span>}</span>
-              <button className="btn btn-sm" disabled={busy !== null} onClick={() => settle(c.captureId)}>{busy === c.captureId ? 'Linking…' : 'Same purchase'}</button>
-            </li>
-          ))}
-        </ul>
-        <div className="review-acts"><button type="button" className="link-btn" disabled={busy !== null} onClick={() => settle(null)}>{busy === 'new' ? 'Adding…' : 'A different purchase: add it'}</button></div>
-      </div>
     </li>
   );
 }

@@ -75,8 +75,16 @@ One Apple Pay purchase your iPhone sent to Coil as you paid (merchant, amount, c
 _Avoid_: Sync, feed (nothing is pulled from the bank)
 
 **Awaiting statement**:
-A captured purchase no imported statement has confirmed yet. Importing the card's statement links the statement row to it (same amount, within 4 days after it, 1 before), and it becomes **Statement confirmed**: one purchase, keeping its category, notes and pictures. A tip, or two captures that could both be the row, goes to Apple Pay to check instead of guessing.
+A captured purchase no imported statement has confirmed yet. Importing the card's statement links the statement row to it when it's the **Same purchase** (same amount and names that agree, within 4 days after it, 1 before), and it becomes **Statement confirmed**: one purchase, keeping its category, notes and pictures. A name Coil doesn't know, a tip, or two captures that could both be the row go to Apple Pay to check instead of guessing.
 _Avoid_: Pending (that's the bank's word for an authorisation), unverified
+
+**Same purchase**:
+Two sightings of one payment (a capture, a statement row, a hand-entered payment) that Coil counts once. Coil decides only when amount, account, direction and currency agree, the dates are close and the names agree (or you said they're one place); otherwise it asks. Amount and date alone never make two payments one.
+_Avoid_: Duplicate (that's a row imported twice), merge (nothing is merged: the statement row is attached to the purchase)
+
+**Not the same purchase**:
+Splitting a match Coil or you made: each becomes its own purchase again, yours keeping its category, notes and pictures.
+_Avoid_: Unlink (that's for money back), unmerge
 
 **Capture key**:
 The key a Shortcut sends with each capture. It can add captures and nothing else, works while Coil is locked, and can be revoked in Settings › iPhone purchases. Coil keeps only its fingerprint.

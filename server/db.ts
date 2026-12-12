@@ -775,6 +775,42 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE t212_cash ADD COLUMN csv_import_id INTEGER REFERENCES t212_csv_imports(id) ON DELETE CASCADE;
   ALTER TABLE t212_positions ADD COLUMN from_csv INTEGER NOT NULL DEFAULT 0;
   `,
+  // v39: matching (server/matching.ts, docs/specs/matching.md). Names you said are (or aren't) the same place,
+  // each match Coil or you made with why, so it can be shown and undone on its own, and on captures the time of
+  // the purchase (to spot one sent twice under two ids) and "Review later". Only additions: nothing existing changes.
+  `
+  CREATE TABLE merchant_aliases (
+    id INTEGER PRIMARY KEY,
+    a TEXT NOT NULL,
+    b TEXT NOT NULL,
+    same INTEGER NOT NULL CHECK (same IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (a, b)
+  );
+  CREATE TABLE match_decisions (
+    id INTEGER PRIMARY KEY,
+    transaction_id INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+    posting_id INTEGER NOT NULL,
+    capture_id INTEGER REFERENCES captures(id) ON DELETE CASCADE,
+    arrived TEXT NOT NULL CHECK (arrived IN ('capture_first', 'statement_first')),
+    decided_by TEXT NOT NULL CHECK (decided_by IN ('coil', 'you')),
+    reasons TEXT NOT NULL DEFAULT '[]',
+    statement_hash TEXT,
+    statement_date TEXT,
+    statement_amount INTEGER,
+    bank_description TEXT,
+    batch_id INTEGER REFERENCES import_batches(id) ON DELETE SET NULL,
+    before TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    undone_at TEXT
+  );
+  CREATE INDEX match_decisions_txn ON match_decisions(transaction_id);
+  CREATE INDEX match_decisions_capture ON match_decisions(capture_id);
+  ALTER TABLE captures ADD COLUMN captured_at TEXT;
+  ALTER TABLE captures ADD COLUMN later_until TEXT;
+  ALTER TABLE captures ADD COLUMN duplicate_of INTEGER REFERENCES captures(id) ON DELETE SET NULL;
+  ALTER TABLE import_skipped ADD COLUMN later_until TEXT;
+  `,
 ];
 
 export function openDb(file: string): DB {

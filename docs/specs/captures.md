@@ -10,8 +10,9 @@ Status: done, 2026-12-11.
 ## Decisions
 
 - **A capture is a purchase as soon as it's complete.** It's recorded as an ordinary hand-entered expense on the card's account, categorised like any other, so budgets and Free to spend count it straight away. Nothing else learns it came from a phone.
-- **It's confirmed by the statement, not replaced by it.** On import, a statement row with the same amount from 1 day before to 4 days after is linked to the capture (the bank description and the statement's hash are attached), so its category, notes and pictures stay. Its state, Awaiting statement or Statement confirmed, is worked out from that link, never stored twice.
-- **Coil doesn't guess between purchases.** Pairs are made nearest date first across the whole file. A row that two captures fit equally well, and a row up to 30% more than a capture (a tip), go to **Apple Pay to check**, with "Same purchase" and "A different purchase". A second genuine purchase at the same price is a row with no capture left, so it's added on its own.
+- **It's confirmed by the statement, not replaced by it.** On import, a statement row the matcher is sure is this purchase (same amount and account, from 1 day before to 4 days after, **and names that agree**; docs/specs/matching.md) is linked to the capture (the bank description and the statement's hash are attached), so its category, notes and pictures stay. Its state, Awaiting statement or Statement confirmed, is worked out from that link, never stored twice.
+- **Coil doesn't guess between purchases.** Pairs are made nearest date first across the whole file. A row that two captures fit equally well, a row under a name Coil doesn't know, and a row up to 30% more than a capture at the same place (a tip) go to **Apple Pay to check**, side by side with why, with "Same purchase", "Different purchases" and "Review later". A second genuine purchase at the same price is a row with no capture left, so it's added on its own. (Until 1.21.42 names weren't compared: see matching.md.)
+- **A match can be undone on its own.** "Not the same purchase" on a confirmed purchase splits it back into two (matching.md).
 - **A refund never confirms a purchase.** Money back is matched by the existing refund rules.
 - **Missing details are asked for, one at a time.** No amount, a foreign currency (it asks what it cost in pounds), an unknown card (it asks which account) or no merchant: the capture waits and asks only for that. Mapping a card settles every capture waiting on it.
 - **Retrying is safe.** The Shortcut writes each purchase to a file on the phone before sending and clears it only when Coil answers `sent: yes`, so a Mac that's asleep or away just means it's sent next time. Each capture carries an id made on the phone; the same id twice is kept once (and counted, so you can see it was retried).
@@ -22,7 +23,7 @@ Status: done, 2026-12-11.
 ## Where
 
 - `server/captures.ts`: keys, reading the Shortcut's values, receiving, settling, review, linking a statement row.
-- `server/importers/classify.ts`: capture matching in `findMatches`. `server/importers/import.ts`: linking on commit; Undo puts a tipped amount back.
+- `server/matching.ts`: whether a capture and a statement row are one purchase. `server/importers/classify.ts`: capture matching in `findMatches`. `server/importers/import.ts`: linking on commit; Undo puts a tipped amount back.
 - `web/components/Captures.tsx`: Settings › iPhone purchases, Apple Pay to check (on Import and in Settings), recent captures.
 - `tests/captures.test.ts`.
 

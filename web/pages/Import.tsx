@@ -18,7 +18,7 @@ interface Row {
   status: 'new' | 'duplicate' | 'possible_duplicate' | 'transfer_match' | 'error'; error?: string;
   match?: { transactionId: number; postingId: number; date: string; description: string; accountName: string; fromAccountName?: string;
     /** An Apple Pay capture this row confirms, or might (review: why it needs checking). */
-    capture?: { captureId: number; review?: 'tip' | 'several'; tip?: number; others?: number } };
+    capture?: { captureId: number; review?: 'tip' | 'several' | 'name'; tip?: number; others?: number; why?: string } };
   action: Action; kind: Kind; categoryId: number | null; transferAccountId: number | null; suggestionSource: string; smartMatch?: string; remember?: boolean;
   paysBack?: { owedId: number; name: string; forDescription: string; forDate: string };
   /** Category copied from the row with this index (same place). Changing that row again updates this one too. */
@@ -428,7 +428,9 @@ function ImportRow({ r, accountId, onChange, onNewCategory, source }: { r: Row; 
             </select>
             <span className="muted small"><Icon name="phone" size={14} /> Apple Pay: "{r.match.description}" on {shortDate(r.match.date)}
               {r.match.capture.review === 'tip' && <>, <strong>{money(r.match.capture.tip ?? 0)}</strong> less than the statement</>}
-              {r.match.capture.review === 'several' && <>, or {r.match.capture.others} other{r.match.capture.others === 1 ? '' : 's'} as near</>}</span>
+              {r.match.capture.review === 'several' && <>, or {r.match.capture.others} other{r.match.capture.others === 1 ? '' : 's'} as near</>}
+              {r.match.capture.review === 'name' && <>. The names differ, so Coil asks</>}</span>
+            {r.match.capture.why && <span className="muted small match-why">{r.match.capture.why}</span>}
           </div>
         )}
         {r.status === 'possible_duplicate' && !r.match?.fromAccountName && !r.match?.capture && (

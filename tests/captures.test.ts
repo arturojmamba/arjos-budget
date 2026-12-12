@@ -115,8 +115,9 @@ test('two genuine same-price captures each take their own statement row; equally
   assert.equal(result.created, 0);
   assert.equal(purchases().filter((p) => p.import_hash).length, 2);
 
-  send({ id: 'c', amount: '£9.00', merchant: 'Kiosk', card: 'Crest Gold', date: '2026-12-10' });
-  send({ id: 'd', amount: '£9.00', merchant: 'Kiosk', card: 'Crest Gold', date: '2026-12-14' });
+  // A day either side: both could be the row (a statement can be dated a day before a purchase; more than that is only ever unsure).
+  send({ id: 'c', amount: '£9.00', merchant: 'Kiosk', card: 'Crest Gold', date: '2026-12-11' });
+  send({ id: 'd', amount: '£9.00', merchant: 'Kiosk', card: 'Crest Gold', date: '2026-12-13' });
   const { preview, result: r2 } = importStatement(statement(['12/12/2026,KIOSK,9.00']));
   assert.equal(preview.rows[0].match?.capture?.review, 'several');
   assert.equal(preview.rows[0].action, 'skip', 'Coil asks rather than guesses');
@@ -126,8 +127,8 @@ test('two genuine same-price captures each take their own statement row; equally
   assert.equal(review[0].candidates.length, 2);
   settleStatementRow(db, review[0].skippedId, review[0].candidates[1].captureId);
   assert.equal(statementReview(db).length, 0);
-  assert.equal(listCaptures(db).items.find((c) => c.merchant === 'Kiosk' && c.date === '2026-12-14')!.state, 'confirmed');
-  assert.equal(listCaptures(db).items.find((c) => c.merchant === 'Kiosk' && c.date === '2026-12-10')!.state, 'awaiting');
+  assert.equal(listCaptures(db).items.find((c) => c.merchant === 'Kiosk' && c.date === '2026-12-13')!.state, 'confirmed');
+  assert.equal(listCaptures(db).items.find((c) => c.merchant === 'Kiosk' && c.date === '2026-12-11')!.state, 'awaiting');
 });
 
 test('a tip goes to review, and linking takes the statement amount; Undo puts it back', () => {

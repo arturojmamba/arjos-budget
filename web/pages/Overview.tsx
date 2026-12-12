@@ -185,7 +185,7 @@ function NeedsYou({ uncategorised, due, fresh }: { uncategorised: number; due: D
   }
   // Apple Pay captures and statement rows Coil couldn't settle on its own.
   if (captures && captures.review > 0) needs.push({ key: 'captures', icon: 'phone', tone: 'warn', what: `${captures.review} Apple Pay purchase${captures.review === 1 ? '' : 's'} to check`,
-    why: 'A detail missing, or a statement row that might be one of them.', action: 'Check', label: `Check ${captures.review} Apple Pay purchases`, onAct: () => navigate('/import') });
+    why: 'A detail missing, or Coil can’t tell whether a statement row is one of them.', action: 'Check', label: `Check ${captures.review} Apple Pay purchases`, onAct: () => navigate('/import') });
   // 3. Payday, then sorting.
   if (payday?.show) needs.push({ key: 'payday', icon: 'cash', tone: 'accent', what: payday.daysSince === 0 ? "It's payday" : `Run payday for ${monthLabel(payday.period)}`, why: `${payday.stepsDone} of ${payday.stepsTotal} steps done`, action: payday.stepsDone ? 'Carry on' : 'Start', onAct: () => navigate('/payday') });
   if (uncategorised > 0) needs.push({ key: 'uncat', icon: 'tag', tone: 'warn', what: `${uncategorised} transaction${uncategorised === 1 ? '' : 's'} need${uncategorised === 1 ? 's' : ''} a category`, why: 'This month. Until then they show as Uncategorised in budgets and reports.', action: 'Sort', onAct: () => navigate(`/transactions${qs({ uncategorised: 1 })}`) });

@@ -447,6 +447,20 @@ export function attachImport(db: DB, postingId: number, importHash: string, bank
   });
 }
 
+/**
+ * Take a statement's fingerprint off a posting it was attached to (a match undone on its own), putting back
+ * what the posting had before, its amount included. Refused if the posting no longer carries that fingerprint.
+ */
+export function detachImport(db: DB, postingId: number, importHash: string, before: { importHash: string | null; bankDescription: string | null; amount?: number }) {
+  tx(db, () => {
+    const p = db.prepare('SELECT transaction_id, import_hash FROM postings WHERE id = ?').get(postingId) as { transaction_id: number; import_hash: string | null } | undefined;
+    if (!p || p.import_hash !== importHash) throw new ValidationError('That purchase has changed since it was matched: it no longer has that statement row');
+    db.prepare('UPDATE postings SET import_hash = ?, bank_description = ? WHERE id = ?').run(before.importHash, before.bankDescription, postingId);
+    if (before.amount !== undefined) db.prepare('UPDATE postings SET amount = ? WHERE id = ?').run(assertPence(before.amount), postingId);
+    touch(db, p.transaction_id);
+  });
+}
+
 /** Undo an import: put back what it changed (newest first), then delete what it created. */
 export function undoImportBatch(db: DB, batchId: number) {
   tx(db, () => {

@@ -63,7 +63,7 @@ import { notifySettings, updateNotifySettings } from './notify.ts';
 import { inbox, markRead, deleteFromInbox } from './inbox.ts';
 import { moneyFlow } from './moneyflow.ts';
 import { addPicture, deletePicture, pictureData } from './pictures.ts';
-import { receive, keyFromHeader, createKey, revokeKey, listKeys, listCaptures, captureView, completeCapture, dismissCapture, mapCard, unmapCard, listCards, statementReview, settleStatementRow } from './captures.ts';
+import { receive, keyFromHeader, createKey, revokeKey, listKeys, listCaptures, captureView, completeCapture, dismissCapture, mapCard, unmapCard, listCards, statementReview, settleStatementRow, captureMatches, matchCapture, settleDuplicate, reviewLater, matchOf, unmatch } from './captures.ts';
 import { spendingExplorer, cutBack, habits, budgetRecord, cashFlow, compareDrivers, weekly } from './insights.ts';
 
 type Handler = (ctx: { db: DB; params: Record<string, string>; query: URLSearchParams; body: any; session?: string; setCookie: (c: string) => void }) => unknown;
@@ -301,7 +301,20 @@ route('POST', '/api/captures/keys', ({ db, body }) => createKey(db, body?.label)
 route('DELETE', '/api/captures/keys/:id', ({ db, params }) => { revokeKey(db, id(params)); return { ok: true }; });
 route('PUT', '/api/captures/cards', ({ db, body }) => { mapCard(db, body?.card, body?.accountId); return { cards: listCards(db) }; });
 route('DELETE', '/api/captures/cards/:card', ({ db, params }) => { unmapCard(db, params.card); return { cards: listCards(db) }; });
-route('GET', '/api/captures/review', ({ db }) => ({ captures: listCaptures(db, 200).items.filter((c) => c.state === 'review'), statement: statementReview(db) }));
+route('GET', '/api/captures/review', ({ db }) => ({
+  // A capture waiting on 'match' comes with the statement rows it could be, side by side.
+  captures: listCaptures(db, 200).items.filter((c) => c.state === 'review').map((c) => (c.needs.includes('match') ? { ...c, matches: captureMatches(db, c.id) } : c)),
+  statement: statementReview(db),
+}));
+// A capture that arrived after its statement: it's this row (transactionId), or a different purchase (null).
+route('POST', '/api/captures/:id/match', ({ db, params, body }) => matchCapture(db, id(params), body?.transactionId == null ? null : Number(body.transactionId)));
+// A capture that looked like one sent twice: the same purchase, or a second one.
+route('POST', '/api/captures/:id/duplicate', ({ db, params, body }) => settleDuplicate(db, id(params), body?.same === true));
+route('POST', '/api/captures/:id/later', ({ db, params }) => { reviewLater(db, { captureId: id(params) }); return { ok: true }; });
+route('POST', '/api/captures/statement/:id/later', ({ db, params }) => { reviewLater(db, { skippedId: id(params) }); return { ok: true }; });
+// The match behind a confirmed purchase, and "Not the same purchase", which splits it back into two.
+route('GET', '/api/transactions/:id/match', ({ db, params }) => ({ match: matchOf(db, id(params)) }));
+route('POST', '/api/transactions/:id/unmatch', ({ db, params }) => unmatch(db, id(params)));
 route('GET', '/api/captures/:id', ({ db, params }) => captureView(db, id(params)));
 route('POST', '/api/captures/:id/complete', ({ db, params, body }) => completeCapture(db, id(params), body ?? {}));
 route('POST', '/api/captures/:id/dismiss', ({ db, params }) => { dismissCapture(db, id(params)); return { ok: true }; });
