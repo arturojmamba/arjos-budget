@@ -1,4 +1,5 @@
 import { freeToSpend } from './freetospend.ts';
+import { unallocated, setKeepAtLeast, assignToBudget, recordMove } from './unallocated.ts';
 import { freshness } from './freshness.ts';
 import { setupStatus, setupStep, payPreview } from './setup.ts';
 import { weekScores } from './score.ts';
@@ -619,6 +620,12 @@ route('GET', '/api/reports/compare', ({ db, query }) => compare(db, rng(query, '
 route('GET', '/api/reports/networth', ({ db, query }) => netWorthHistory(db, Number(query.get('months') ?? 24)));
 route('GET', '/api/reports/year', ({ db, query }) => yearReview(db, query.get('kind') === 'tax' ? 'tax' : 'calendar', Number(query.get('year'))));
 route('GET', '/api/reports/years', ({ db }) => reportYears(db));
+// ---------- Unallocated ----------
+route('GET', '/api/unallocated', ({ db }) => unallocated(db));
+route('PUT', '/api/unallocated/keep', ({ db, body }) => { setKeepAtLeast(db, body?.amount); return unallocated(db); });
+route('POST', '/api/unallocated/assign', ({ db, body }) => ({ ...assignToBudget(db, Number(body?.budgetId), Number(body?.amount)), now: unallocated(db) }));
+route('POST', '/api/unallocated/move', ({ db, body }) => ({ ...recordMove(db, { goalId: body?.goalId ?? undefined, accountId: body?.accountId ?? undefined, fromAccountId: Number(body?.fromAccountId), amount: Number(body?.amount), date: body?.date }), now: unallocated(db) }));
+
 route('GET', '/api/goals', ({ db, query }) => listGoals(db, undefined, { includeArchived: query.get('archived') === '1' }));
 route('POST', '/api/goals', ({ db, body }) => ({ id: createGoal(db, body) }));
 route('PUT', '/api/goals/order', ({ db, body }) => { reorderGoals(db, body?.ids); return { ok: true }; });

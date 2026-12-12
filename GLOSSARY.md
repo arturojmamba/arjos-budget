@@ -126,6 +126,10 @@ _Avoid_: Left over, disposable income, buffer
 What's left of your pay after the Payday plan gives every pound a job: committed money plus budgets.
 _Avoid_: Free to spend (that's after actual spending, not budgets), spare
 
+**Unallocated**:
+The cash in your current accounts that nothing is waiting for before your next pay: available cash, plus income still to come in before then, less what's due (card payments counted once), what's left in your budgets, planned saving and Keep at least. Assigning it to a budget changes the plan; only a recorded transfer moves it.
+_Avoid_: Free to spend (that's the month's income less spending), Buffer (that's the pay's leftover after the plan), spare cash
+
 ## Goals
 
 **Added** (to a goal):
@@ -180,8 +184,8 @@ A simulation's answer for a way to pay: Yes, With savings (move a named amount f
 _Avoid_: Score, rating
 
 **Keep at least**:
-The lowest a simulation lets your current account go: £0 unless you change it for that simulation.
-_Avoid_: Buffer (that's the Payday plan's leftover), floor
+Your safety margin: the lowest you want your current account to go. Set on Unallocated (where it's held back) and used by Can I afford it?, where a simulation can change it for itself. £0 unless you set it.
+_Avoid_: Buffer (that's the Payday plan's leftover), floor, safety buffer
 
 ## Investments you keep up to date
 

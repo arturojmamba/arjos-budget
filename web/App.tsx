@@ -18,6 +18,7 @@ import { Import } from './pages/Import.tsx';
 import { Settings } from './pages/Settings.tsx';
 import { Investing } from './pages/Investing.tsx';
 import { Payday } from './pages/Payday.tsx';
+import { Unallocated } from './pages/Unallocated.tsx';
 import { Bills } from './pages/Bills.tsx';
 import { Goals } from './pages/Goals.tsx';
 import { Reports } from './pages/Reports.tsx';
@@ -41,6 +42,7 @@ const NAV_GROUPS: { label: string | null; items: { path: string; label: string; 
   // Deciding what your money does next.
   { label: 'Plan', items: [
     { path: '/payday', label: 'Payday', icon: 'cash' },
+    { path: '/unallocated', label: 'Unallocated', icon: 'target' },
     { path: '/goals', label: 'Goals', icon: 'gift' },
     { path: '/afford', label: 'Can I afford it?', icon: 'scale' },
   ] },
@@ -66,10 +68,10 @@ function backLabel(hash: string): string {
 }
 
 /** "g" then a letter jumps to a page. */
-const JUMP: Record<string, string> = { o: '/', f: '/afford', t: '/transactions', b: '/budgets', g: '/goals', i: '/bills', p: '/payday', d: '/debts', r: '/reports', v: '/investing', a: '/accounts', c: '/categories', m: '/import', s: '/settings' };
+const JUMP: Record<string, string> = { o: '/', f: '/afford', t: '/transactions', b: '/budgets', g: '/goals', i: '/bills', p: '/payday', u: '/unallocated', d: '/debts', r: '/reports', v: '/investing', a: '/accounts', c: '/categories', m: '/import', s: '/settings' };
 const SHORTCUTS: [string, string][] = [
   ['N', 'Add a transaction'], ['H', 'Hide or show amounts'], ['/', 'Search transactions'], ['← →', 'Previous or next month (Overview, Budgets)'], ['?', 'Show these shortcuts'],
-  ['G then O', 'Overview'], ['G then R', 'Reports'], ['G then T', 'Transactions'], ['G then B', 'Budgets'], ['G then I', 'Bills and income'], ['G then P', 'Payday'], ['G then G', 'Goals'],
+  ['G then O', 'Overview'], ['G then R', 'Reports'], ['G then T', 'Transactions'], ['G then B', 'Budgets'], ['G then I', 'Bills and income'], ['G then P', 'Payday'], ['G then U', 'Unallocated'], ['G then G', 'Goals'],
   ['G then F', 'Can I afford it?'], ['G then A', 'Accounts'], ['G then V', 'Investing'], ['G then D', 'Debts'], ['G then M', 'Import'], ['G then C', 'Categories'], ['G then S', 'Settings'],
 ];
 
@@ -265,6 +267,7 @@ export function App() {
           {page.path === '/settings' && <Settings />}
           {page.path === '/investing' && <Investing />}
           {page.path === '/payday' && <Payday params={params} />}
+          {page.path === '/unallocated' && <Unallocated />}
           {page.path === '/afford' && <Afford params={params} />}
         </main>
 

@@ -2694,7 +2694,50 @@ button.hero-value:active { transform: scale(0.99); transition: transform 120ms v
 .t212-amount.pos { color: var(--good-text); }
 .t212-amount.muted { font-weight: 500; color: var(--text-3); }
 
+/* Unallocated (web/pages/Unallocated.tsx) */
+.unalloc-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.ua-list, .ua-items, .ua-notes { list-style: none; margin: 0; padding: 0; }
+.ua-group { padding: 12px 0; border-top: 1px solid var(--border); }
+.ua-group:first-child { border-top: 0; padding-top: 0; }
+.ua-row { display: flex; align-items: baseline; gap: 12px; font-variant-numeric: tabular-nums; }
+.ua-head { font-weight: 600; font-size: 15px; }
+.ua-sign { width: 12px; flex: none; color: var(--text-3); font-weight: 600; text-align: center; }
+.ua-items { margin-top: 4px; }
+.ua-item { padding: 4px 0 4px 24px; color: var(--text-2); }
+.ua-item .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ua-name { color: var(--text); }
+.ua-empty { margin: 4px 0 0 24px; }
+.ua-keep { display: flex; align-items: center; gap: 8px; margin: 8px 0 0 24px; }
+.ua-keep .amount-field input { width: 110px; }
+.ua-total { display: flex; align-items: baseline; gap: 12px; padding-top: 12px; border-top: 2px solid var(--text); font-size: 18px; letter-spacing: var(--track-head); font-variant-numeric: tabular-nums; }
+.ua-notes { margin-top: 16px; display: grid; gap: 4px; }
+.ua-notes li { display: flex; gap: 6px; align-items: flex-start; }
+.ua-notes svg { flex: none; margin-top: 2px; }
+.ua-try { position: sticky; top: 76px; }
+.ua-try .segmented { margin-bottom: 16px; }
+.ua-try-fields { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 12px; }
+.ua-effect { margin-top: 8px; padding: 12px 16px; border-radius: 8px; background: var(--surface-2); display: grid; gap: 6px; font-variant-numeric: tabular-nums; }
+.ua-effect-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+@media (max-width: 1100px) { .unalloc-grid { grid-template-columns: 1fr; } .ua-try { position: static; } }
+.ua-from-to { display: inline-flex; align-items: center; gap: 6px; }
+.ua-from-to svg { color: var(--text-3); }
+.ua-say { margin: 4px 0 0; display: flex; gap: 6px; align-items: flex-start; font-size: 13px; color: var(--good-text); }
+.ua-say svg { flex: none; margin-top: 2px; }
+.ua-effect.is-keep .ua-say { color: var(--warn-text); }
+.ua-effect.is-short .ua-say { color: var(--bad-text); }
+.ua-commit { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); display: grid; gap: 8px; }
+.ua-commit p { margin: 0; }
+.ua-commit > .btn { justify-self: start; }
+.ua-commit-row { display: flex; align-items: flex-end; gap: 12px; }
+.ua-commit-row .field { flex: 1; margin: 0; }
+
 @media (max-width: 760px) {
+  .unalloc-grid { grid-template-columns: 1fr; }
+  .ua-try { position: static; }
+  .ua-try-fields { grid-template-columns: 1fr; }
+  .ua-commit-row { flex-direction: column; align-items: stretch; }
+  .ua-commit > .btn, .ua-commit-row .btn { width: 100%; }
+  .ua-keep .amount-field input { width: 100%; }
   .import-result { padding: 16px; display: flex; flex-direction: column; }
   .import-result-head { order: -2; }
   .import-result-actions { order: -1; margin: 14px 0 2px; }

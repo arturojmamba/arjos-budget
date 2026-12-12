@@ -23,7 +23,7 @@
  *     today, so card spending and card repayments are never both counted.
  *   - Interest: an APR becomes a rate per payment as (1 + APR)^(1/payments a year) − 1.
  */
-import type { DB } from './db.ts';
+import { type DB, getSetting } from './db.ts';
 import { addDays, addMonths, addMonthsToDate, daysBetween, daysInMonth, monthOf, nextOnDay, todayIso } from './dates.ts';
 export { addMonthsToDate } from './dates.ts';
 import { paidAPayment, stillToPay, unlinkedBillSpending } from './recurring.ts';
@@ -137,6 +137,8 @@ export interface Missing { what: string; fix: string }
 
 export interface Context {
   today: string;
+  /** Keep at least, as saved on Unallocated (£0 unless set). */
+  keepAtLeast?: number;
   end: string;
   accounts: ContextAccount[];
   /** Income, bills, loan repayments, saving and goal amounts from today to `end` (not cards, not day-to-day). */
@@ -714,7 +716,7 @@ export function loadContext(db: DB, today = todayIso(), months = 60): Context {
   const nextMonth = addMonths(monthOf(today), 1);
   const savingPerMonth = -events.filter((e) => e.kind === 'saving' && e.period === nextMonth).reduce((s, e) => s + e.amount, 0);
   return {
-    today, end, accounts: ctxAccounts, events,
+    today, end, accounts: ctxAccounts, events, keepAtLeast: Math.max(0, Number(getSetting(db, 'keep_at_least', '0')) || 0),
     everyday: { monthly, average, budgeted: covered.size ? budgeted : 0, spentThisMonth, months: seen.length, cardShare }, thisMonth,
     freeToSpend: now.freeToSpend, budgetLeft,
     pay: { amount: payAmount, name: pay?.name ?? null },
@@ -1048,7 +1050,8 @@ const LEVEL_RANK: Record<Level, number> = { yes: 0, with_savings: 1, no: 2 };
 export function simulate(ctx: Context, input: SimInput): SimResult {
   const ov = input.overrides ?? {};
   const p = input.purchase;
-  const buffer = Math.max(0, ov.buffer ?? 0);
+  // Your saved Keep at least (set on Unallocated) unless this simulation changes it.
+  const buffer = Math.max(0, ov.buffer ?? ctx.keepAtLeast ?? 0);
   const pl = pool(ctx);
   const firstPayday = ctx.events.find((e) => e.isPay && e.date >= ctx.today)?.date ?? null;
   const built = input.options.map((o) => buildOption(ctx, p, o, firstPayday ? addDays(firstPayday, 1) : null));
