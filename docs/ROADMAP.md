@@ -1,23 +1,23 @@
 # Coil roadmap: eight features inspired by Arc
 
-Status as of 2026-12-12: **Sprint 1 complete and approved. Sprint 2 not started.**
+Status as of 2026-12-12: **Sprint 1 complete, approved and released (1.21.42). Sprint 2 is next, then Sprint 4, then Sprint 3.**
 
 This file is the source of truth for the roadmap, for how each sprint is run, and for what each finished sprint left behind. It's written so a new conversation can carry on without the one that wrote it. Each finished sprint also has its own spec in `docs/specs/`.
 
 Inspiration: Arc (https://arc.moi/docs/). Research the relevant Arc pages before each sprint, then adapt the best ideas to Coil's own architecture, without copying it.
 
-| Phase | Sprint | Feature | Status | Spec |
-|---|---|---|---|---|
-| 1 Intelligent automation | 1 | Intelligent transaction matching | **Done** (1.21.42, unreleased) | [specs/matching.md](specs/matching.md) |
-| | 2 | Bank notification capture | Next | — |
-| 2 Smarter money management | 3 | Cover overspending | Not started | — |
-| | 4 | Retroactive categorisation rules | Not started | — |
-| | 5 | Subscription merging | Not started | — |
-| 3 Travel and currencies | 6 | Automatic currency conversion | Not started | — |
-| | 7 | Trip mode | Not started | — |
-| 4 Intelligent receipts | 8 | Itemised receipt scanning | Not started | — |
+| Order | Sprint | Feature | Phase | Status | Spec |
+|---|---|---|---|---|---|
+| 1st | 1 | Intelligent transaction matching | 1 Intelligent automation | **Done** (released in 1.21.42) | [specs/matching.md](specs/matching.md) |
+| 2nd | 2 | Bank notification capture | 1 Intelligent automation | **Next** | — |
+| 3rd | 4 | Retroactive categorisation rules | 2 Smarter money management | Not started | — |
+| 4th | 3 | Cover overspending | 2 Smarter money management | Not started | — |
+| 5th | 5 | Subscription merging | 2 Smarter money management | Not started | — |
+| 6th | 6 | Automatic currency conversion | 3 Travel and currencies | Not started | — |
+| 7th | 7 | Trip mode | 3 Travel and currencies | Not started | — |
+| 8th | 8 | Itemised receipt scanning | 4 Intelligent receipts | Not started | — |
 
-**Suggested order (not yet confirmed by the owner): 1 → 2 → 4 → 3 → 5 → 6 → 7 → 8.** Sprint 4 would come before Sprint 3 because it records where each category came from, and that record helps Sprints 2, 5 and 8. Sprint 3 stands on its own. Ask before reordering.
+**Confirmed order (2026-12-12): 1 → 2 → 4 → 3 → 5 → 6 → 7 → 8.** Sprints keep their numbers. The owner confirmed that Sprint 4 (Retroactive categorisation rules) comes before Sprint 3 (Cover overspending): Sprint 4 records where each category came from, which Sprints 2, 5 and 8 build on, while Sprint 3 stands on its own. So after Sprint 2, do Sprint 4, then Sprint 3.
 
 ---
 
@@ -153,8 +153,7 @@ For significant visual changes, show a responsive preview with representative da
 
 ### State of the work
 
-- Sprint 1's changes were **not committed** when it finished. Check `git status` before starting Sprint 2, and ask the owner whether to commit Sprint 1 first.
-- The version is set to 1.21.42 in `package.json` and `web/changelog.ts`, but not released.
+- Released as 1.21.42 (tag `v1.21.42`, merged to `main`).
 
 ---
 
