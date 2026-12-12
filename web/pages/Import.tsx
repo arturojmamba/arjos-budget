@@ -4,6 +4,7 @@ import { money, shortDate } from '../format.ts';
 import { AccountSelect, Badge, Card, CategorySelect, Empty, Field, Modal, Money, NewCategoryModal, Segmented, useApp, useConfirm, useData, usePaged, usePageAdd } from '../components/ui.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { CaptureReview } from '../components/Captures.tsx';
+import { isDocument, readFile, ReceiptPreview, StatementReadNote, type ReadFile } from '../components/Reader.tsx';
 import { navigate, useRoute } from '../router.ts';
 import { keepChoices } from '../importChoices.ts';
 import { ImportResult, UndoImportMessage, type ImportLine, type ImportOutcome } from './ImportResult.tsx';
@@ -83,6 +84,9 @@ export function Import() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ImportOutcome | null>(null);
   const [dragging, setDragging] = useState(false);
+  // A PDF, screenshot or receipt photo Coil read: a receipt opens on its own, a statement becomes rows.
+  const [doc, setDoc] = useState<ReadFile | null>(null);
+  const [reading, setReading] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   // While a statement is being checked, the page's own Import button is the next step.
   usePageAdd(preview ? null : 'Choose a statement', () => inputRef.current?.click(), { icon: 'upload' });
@@ -115,8 +119,26 @@ export function Import() {
   function onFile(f: File | undefined) {
     if (!f) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       const buf = reader.result as ArrayBuffer;
+      if (isDocument(buf)) {
+        setError(null); setPreview(null); setRows([]); setResult(null); setDoc(null);
+        setReading(f.name);
+        try {
+          const read = await readFile(f, buf);
+          setDoc(read);
+          if (read.result.kind === 'statement') {
+            const next = { name: f.name, text: read.result.statement.csv };
+            setFile(next);
+            const m = read.result.statement.mapping as Mapping;
+            setMapping(m);
+            runPreview({ file: next, accountId, mapping: m, presetId: 'custom' });
+          }
+        } catch (e: any) { setError(e.message); }
+        finally { setReading(null); }
+        return;
+      }
+      setDoc(null);
       if (isSpreadsheet(buf)) {
         setFile(null); setPreview(null); setRows([]);
         return setError(`${f.name} is an Excel workbook, which Coil can't read. Download the statement as CSV instead, or save it as CSV from Excel.`);
@@ -175,6 +197,7 @@ export function Import() {
     try {
       const res = await api.post<{ batchId: number; created: number; matched: number; skipped: number; rulesCreated: number; late?: number; accountName?: string; accountType?: string }>('/api/import/commit', {
         accountId, filename: file?.name, presetId: preview.presetId,
+        documentId: doc?.result.kind === 'statement' ? doc.result.documentId : undefined,
         anchor: useAnchor ? preview.anchor : null,
         rows: sent.map((r) => ({
           index: r.index, date: r.date, description: r.description, bankDescription: r.bankDescription, amount: r.amount, hash: r.hash,
@@ -201,6 +224,7 @@ export function Import() {
       });
       setPreview(null);
       setFile(null);
+      setDoc(null);
       refresh();
     } catch (e: any) {
       setError(e.message);
@@ -232,8 +256,10 @@ export function Import() {
   return (
     <div className="page">
       {result && !preview && <ImportResult o={result} onUndone={() => setResult(null)} onDismiss={() => setResult(null)} />}
+      {!preview && !reading && doc?.result.kind === 'receipt' && <ReceiptPreview file={doc} onDone={() => setDoc(null)} onCancel={() => setDoc(null)} />}
+      {reading && <Card><p className="reading" role="status"><span className="pulse-dot" aria-hidden="true" /> Reading {reading} on this Mac…</p></Card>}
       {!preview && <CaptureReview key={result ? 'after' : 'before'} />}
-      {!preview && (
+      {!preview && !reading && doc?.result.kind !== 'receipt' && (
         <Card>
           <div className="import-start">
             <div className="grid-2">
@@ -257,9 +283,9 @@ export function Import() {
               role="button" tabIndex={0} aria-label="Choose a statement file to import"
             >
               <Icon name="upload" size={28} />
-              <p><strong>Drop a statement here</strong> or click to choose a file</p>
-              <p className="muted small">CSV, Excel (.xls), OFX, QFX or QIF. If a CSV's columns aren't recognised, you match them once.</p>
-              <input ref={inputRef} type="file" accept=".csv,.xls,.ofx,.qfx,.qif,text/csv,application/vnd.ms-excel,application/x-ofx,application/qif" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+              <p><strong>Drop a statement or receipt here</strong> or click to choose a file</p>
+              <p className="muted small">CSV, OFX, QFX or QIF from your bank. Or a PDF statement, a screenshot of your banking app or a receipt photo: Coil reads them on this Mac.</p>
+              <input ref={inputRef} type="file" accept=".csv,.xls,.ofx,.qfx,.qif,.pdf,.png,.jpg,.jpeg,.heic,.webp,text/csv,application/vnd.ms-excel,application/x-ofx,application/qif,application/pdf,image/*" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
             </div>
             {file && !accountId && <p className="form-error">Choose which account this file is for.</p>}
             {busy && <div className="loading" />}
@@ -275,7 +301,7 @@ export function Import() {
               <div>
                 <h2 className="import-title"><Icon name="file" size={18} /> {file?.name}</h2>
                 <p className="muted small">
-                  {fileKind(file?.name ?? '', preview.presetId)} → {account?.name}
+                  {doc ? (doc.result.mime === 'application/pdf' ? 'PDF statement' : 'Screenshot') : fileKind(file?.name ?? '', preview.presetId)} → {account?.name}
                   {preview.dateRange && <> · {shortDate(preview.dateRange.from)} to {shortDate(preview.dateRange.to)}</>}
                   {' · '}{rows.length} rows
                 </p>
@@ -286,11 +312,12 @@ export function Import() {
                   <input type="checkbox" checked={flip} onChange={(e) => { setFlip(e.target.checked); runPreview({ flip: e.target.checked, mapping: preview.presetId === 'custom' ? mapping : undefined }); }} />
                   Flip signs
                 </label>
-                <button className="btn" onClick={() => { setPreview(null); setFile(null); }}>Cancel</button>
+                <button className="btn" onClick={() => { setPreview(null); setFile(null); setDoc(null); }}>Cancel</button>
               </div>
             </div>
 
-            {(!preview.mapping || preview.presetId === 'custom' || preview.presetId === null) && (
+            {doc?.result.kind === 'statement' && <StatementReadNote file={doc} />}
+            {!doc && (!preview.mapping || preview.presetId === 'custom' || preview.presetId === null) && (
               <MappingEditor headers={preview.headers} mapping={mapping} onApply={(m) => { setMapping(m); runPreview({ mapping: m, presetId: 'custom' }); }} />
             )}
 

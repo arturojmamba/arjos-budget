@@ -31,6 +31,8 @@ import { listGoals, createGoal, updateGoal, deleteGoal, archiveGoal, reorderGoal
 import { previewImport, commitImport, undoImport, listImports, listSkipped, restoreSkipped, dismissSkipped } from './importers/import.ts';
 import { PRESETS } from './importers/presets.ts';
 import { monthOf, todayIso, addDays, daysInMonth } from './dates.ts';
+import { readDocument, documentData, linkDocument } from './reader/read.ts';
+import { receiptMatches, saveReceipt } from './reader/receipts.ts';
 import {
   createRecurring, updateRecurring, reviewRecurring, deleteRecurring, listRecurring, occurrences, setPayment, suggestRecurring, dismissSuggestion, FREQUENCIES, STILL_TO_PAY_DAYS,
 } from './recurring.ts';
@@ -367,8 +369,17 @@ route('DELETE', '/api/rules/:id', ({ db, params }) => { deleteRule(db, id(params
 // ---------- Import ----------
 route('POST', '/api/import/preview', ({ db, body }) => previewImport(db, body));
 route('POST', '/api/import/commit', ({ db, body }) => {
-  return commitImport(db, body);
+  const out = commitImport(db, body);
+  // A statement read from a PDF or screenshot keeps its original with the import.
+  if (Number.isInteger(body?.documentId)) linkDocument(db, body.documentId, { importId: out.batchId });
+  return out;
 });
+
+// ---------- Receipts, screenshots and PDF statements read on this Mac (server/reader) ----------
+route('POST', '/api/read', ({ db, body }) => readDocument(db, body ?? {}, todayIso()));
+route('GET', '/api/documents/:id', ({ db, params }) => { const d = documentData(db, id(params)); return { __raw: d.data, type: d.mime, inline: true }; });
+route('GET', '/api/receipts/matches', ({ db, query }) => receiptMatches(db, Number(query.get('amount')), query.get('date') ?? ''));
+route('POST', '/api/documents/:id/receipt', ({ db, params, body }) => saveReceipt(db, id(params), body ?? {}));
 
 // ---------- Bills, subscriptions, savings and income ----------
 route('GET', '/api/recurring', ({ db }) => listRecurring(db));

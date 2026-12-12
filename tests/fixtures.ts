@@ -23,8 +23,8 @@ export function testDb() {
   return db;
 }
 
-/** For tests that rewind past version 36: undo v36 (captures). */
-export const UNDO_CAPTURES = `DROP TABLE captures; DROP TABLE capture_cards; DROP TABLE capture_keys;`;
+/** For tests that rewind past version 36: undo v37 (documents) and v36 (captures). */
+export const UNDO_CAPTURES = `DROP TABLE documents; DROP TABLE captures; DROP TABLE capture_cards; DROP TABLE capture_keys;`;
 
 /**
  * For tests that rewind a database to before version 29: undo v31 (category_skipped), v30 (money_back

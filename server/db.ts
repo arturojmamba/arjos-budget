@@ -743,6 +743,23 @@ export const MIGRATIONS: string[] = [
     revoked_at TEXT
   );
   `,
+  // v37: originals of receipts, screenshots and PDF statements Coil read (server/reader/read.ts), kept so
+  // what was read can be compared with them. They go with their transaction or import.
+  `
+  CREATE TABLE documents (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    data BLOB NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('receipt','statement')),
+    transaction_id INTEGER REFERENCES transactions(id) ON DELETE CASCADE,
+    import_id INTEGER REFERENCES import_batches(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX documents_import ON documents(import_id);
+  CREATE INDEX documents_txn ON documents(transaction_id);
+  `,
 ];
 
 export function openDb(file: string): DB {
