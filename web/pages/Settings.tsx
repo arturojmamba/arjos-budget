@@ -2,11 +2,11 @@ import React, { useRef, useState } from 'react';
 import { DemoCard } from '../components/Demo.tsx';
 import { api, APP_NAME, type Appearance } from '../api.ts';
 import { applyAppearance, Avatar } from '../App.tsx';
-import { Badge, Card, Field, Segmented, useApp, useConfirm, useData, usePaged, usePageAdd } from '../components/ui.tsx';
+import { Badge, Card, Field, Segmented, Toggle, useApp, useConfirm, useData, usePaged, usePageAdd } from '../components/ui.tsx';
 import { navigate, setParams, useRoute } from '../router.ts';
 import { Icon } from '../components/Icon.tsx';
 import { T212Card } from '../components/T212.tsx';
-import { ApplePaySetup } from '../components/Captures.tsx';
+import { CaptureSetup } from '../components/Captures.tsx';
 import { AboutCard } from '../components/Updates.tsx';
 import { Guide } from './Guide.tsx';
 import { RELEASES } from '../changelog.ts';
@@ -20,7 +20,7 @@ const TABS: { key: TabKey; label: string; icon: string; hint: string }[] = [
   { key: 'display', label: 'Numbers & privacy', icon: 'eye', hint: 'Pence, start page and hiding amounts' },
   { key: 'lock', label: 'Passcode', icon: 'lock', hint: 'Ask for a passcode when the app opens' },
   { key: 'devices', label: 'Other devices', icon: 'phone', hint: 'Open Coil from your phone through Tailscale' },
-  { key: 'applepay', label: 'iPhone purchases', icon: 'wallet', hint: 'Apple Pay purchases sent from your iPhone as you pay' },
+  { key: 'applepay', label: 'iPhone capture', icon: 'wallet', hint: 'Payments your iPhone sends as they happen: Apple Pay and your banks’ alerts' },
   { key: 'notifications', label: 'Notifications', icon: 'bell', hint: 'Bills, payday, your week and budgets' },
   { key: 'budgeting', label: 'Budgeting', icon: 'calendar', hint: 'How months and paydays line up' },
   { key: 'trading212', label: 'Trading 212', icon: 'trending-up', hint: 'Sync status and permissions' },
@@ -61,7 +61,7 @@ export function Settings() {
         {tab === 'display' && <DisplayCard />}
         {tab === 'lock' && <PasscodeCard />}
         {tab === 'devices' && <DevicesCard />}
-        {tab === 'applepay' && <ApplePaySetup />}
+        {tab === 'applepay' && <CaptureSetup />}
         {tab === 'notifications' && <NotificationsCard />}
         {tab === 'budgeting' && <BudgetingCard />}
         {tab === 'trading212' && <T212Card />}
@@ -360,10 +360,6 @@ function Restore() {
 
 const ACCENTS = ['#d9c08e', '#b39457', '#ff5b45', '#f97316', '#eab308', '#16a34a', '#0d9488', '#0ea5e9', '#2563eb', '#6366f1', '#8b5cf6', '#db2777', '#e11d48', '#475569'];
 const START_PAGES: [string, string][] = [['/', 'Overview'], ['/transactions', 'Transactions'], ['/budgets', 'Budgets'], ['/goals', 'Goals'], ['/bills', 'Bills and income'], ['/debts', 'Debts'], ['/investing', 'Investing'], ['/reports', 'Reports'], ['/accounts', 'Accounts']];
-
-function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return <label className="switch" aria-label={label}><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /><span /></label>;
-}
 
 interface NotifyState {
   supported: boolean; platform: string | null; openAtLogin: boolean | null;

@@ -12,7 +12,7 @@
  *    know, a tip, two captures that could be one row), it asks rather than guesses.
  */
 import crypto from 'node:crypto';
-import { type DB, tx } from './db.ts';
+import { type DB, tx, getSetting, setSetting } from './db.ts';
 import { ValidationError } from './money.ts';
 import { addDays, isIsoDate, ukDate } from './dates.ts';
 import { createTransaction, attachImport, detachImport } from './ledger.ts';
@@ -20,14 +20,20 @@ import { loadRules, suggest } from './importers/categorise.ts';
 import { smartCategory } from './importers/smart.ts';
 import { MATCH_WINDOW_DAYS, TOTAL_ON_ACCOUNT } from './importers/classify.ts';
 import { compare, compareNames, aliasesFrom, rememberNames, sentence, TIP_LIMIT, type Comparison, type Observation } from './matching.ts';
+import { readNotice, appLabel, knownLayout, rememberLayout, recordFailure, IGNORED_LABEL, type PaymentKind } from './notifications.ts';
 
 export { TIP_LIMIT };
 
 /**
  * What a capture still needs before it can be a purchase. 'match': a statement row already in Coil
  * might be it, and Coil can't tell. 'duplicate': it looks like a purchase already sent under another id.
+ * 'seen': another capture (Apple Pay, or a bank alert) might already count this payment, and Coil can't tell.
+ * 'confirm': a bank alert in a layout Coil hasn't seen from that app, to check it was read right.
+ * 'transfer': a bank alert about money moved between your own accounts, which only the statement can settle.
  */
-export type Need = 'amount' | 'pounds' | 'card' | 'merchant' | 'match' | 'duplicate';
+export type Need = 'amount' | 'pounds' | 'card' | 'merchant' | 'match' | 'duplicate' | 'seen' | 'confirm' | 'transfer';
+/** Where a capture came from. */
+export type CaptureSource = 'apple_pay' | 'notification';
 /** How a capture stands, as shown. 'awaiting': a purchase the statement hasn't confirmed yet. */
 export type CaptureState = 'test' | 'review' | 'awaiting' | 'confirmed' | 'dismissed' | 'deleted';
 
@@ -125,25 +131,59 @@ const clean = (v: unknown, max = 120) => (typeof v === 'string' ? v.replace(/\s+
 // ---------------------------------------------------------------------------
 // Receiving
 
-export interface Received { clientId: string; captureId: number; state: CaptureState; needs: Need[]; repeat: boolean; message: string }
+/**
+ * One capture's outcome. 'ignored': a bank alert that isn't a payment Coil can use (a code, declined, pending…).
+ * 'off': its source is switched off in Settings, so nothing was kept. `notify`: whether the Shortcut should say so.
+ */
+export interface Received { clientId: string; /** 0 when nothing was kept ('ignored', 'off'). */ captureId: number; state: CaptureState | 'ignored' | 'off'; needs: Need[]; repeat: boolean; message: string; notify: boolean }
+
+// ---------------------------------------------------------------------------
+// Sources, each switched on or off on its own
+
+export const SOURCES: CaptureSource[] = ['apple_pay', 'notification'];
+export const SOURCE_LABEL: Record<CaptureSource, string> = { apple_pay: 'Apple Pay', notification: 'Bank notifications' };
+
+export function sourcesOn(db: DB): Record<CaptureSource, boolean> {
+  let saved: Partial<Record<CaptureSource, boolean>> = {};
+  try { saved = JSON.parse(getSetting(db, 'capture_sources', '{}')); } catch { /* the default */ }
+  return { apple_pay: saved.apple_pay !== false, notification: saved.notification !== false };
+}
+
+export function setSource(db: DB, source: unknown, on: unknown) {
+  if (!SOURCES.includes(source as CaptureSource)) throw new ValidationError('Choose Apple Pay or Bank notifications');
+  setSetting(db, 'capture_sources', JSON.stringify({ ...sourcesOn(db), [source as CaptureSource]: on === true }));
+  return sourcesOn(db);
+}
+
+/** Each source: on or off, how many it has sent and when the last one came. */
+export function sourceStatus(db: DB) {
+  const on = sourcesOn(db);
+  return SOURCES.map((source) => {
+    const r = db.prepare("SELECT COUNT(*) AS n, MAX(received_at) AS last FROM captures WHERE source = ? AND status != 'test'").get(source) as { n: number; last: string | null };
+    return { source, label: SOURCE_LABEL[source], on: on[source], captures: r.n, lastAt: r.last };
+  });
+}
 
 /**
  * What a Shortcut sends: one capture, a list of them ({ captures: [...] }), or the lines of its
  * waiting file ({ batch: "…\n…" }), each a capture as JSON. Every capture is kept before anything else,
  * and sending one again changes nothing.
  */
-export function receive(db: DB, body: any, keyId: number | null, now = new Date()): { ok: true; sent: 'yes'; received: number; results: Received[]; message: string } {
+export function receive(db: DB, body: any, keyId: number | null, now = new Date()): { ok: true; sent: 'yes'; received: number; results: Received[]; message: string; notify: 'yes' | 'no' } {
   const items = parseBody(body);
   // Run by hand with nothing waiting: a test that the Shortcut reaches Coil.
   if (!items.length && body && typeof body.batch === 'string') items.push({ id: `test-${now.getTime()}`, test: true });
   if (!items.length) throw new ValidationError('Nothing to capture');
   if (items.length > 200) throw new ValidationError('Send up to 200 captures at a time');
-  const results = items.map((item) => receiveOne(db, item, keyId, now));
-  const purchases = results.filter((r) => r.state !== 'test');
+  const on = sourcesOn(db);
+  const results = items.map((item) => receiveOne(db, item, keyId, now, on));
+  const purchases = results.filter((r) => r.state !== 'test' && r.state !== 'ignored' && r.state !== 'off');
   const message = results.length === 1 ? results[0].message
-    : `${purchases.length} purchase${purchases.length === 1 ? '' : 's'} received${results.some((r) => r.state === 'review') ? ': some need you in Coil' : ''}`;
-  // 'sent' is text, so the Shortcut can check it with a plain If.
-  return { ok: true, sent: 'yes', received: results.length, results, message };
+    : `${purchases.length} payment${purchases.length === 1 ? '' : 's'} received${results.some((r) => r.state === 'review') ? ': some need you in Coil' : ''}`;
+  // 'sent' and 'notify' are text, so the Shortcut can check them with a plain If. A bank alert Coil used quietly
+  // doesn't need a second notification on your phone; anything that needs you, and every Apple Pay capture (as
+  // before), does.
+  return { ok: true, sent: 'yes', received: results.length, results, message, notify: results.some((r) => r.notify) ? 'yes' : 'no' };
 }
 
 function parseBody(body: any): any[] {
@@ -157,8 +197,13 @@ function parseBody(body: any): any[] {
   return [body];
 }
 
-function receiveOne(db: DB, item: any, keyId: number | null, now: Date): Received {
+function receiveOne(db: DB, item: any, keyId: number | null, now: Date, on: Record<CaptureSource, boolean>): Received {
   if (!item || typeof item !== 'object') throw new ValidationError('A capture must be an object');
+  if (item.source === 'notification') return receiveNotice(db, item, keyId, now, on.notification);
+  if (!on.apple_pay && item.test !== true) {
+    return { clientId: clean(item.id ?? item.clientId, 80), captureId: 0, state: 'off', needs: [], repeat: false, notify: true,
+      message: 'Apple Pay capture is switched off in Coil: nothing was saved' };
+  }
   const amountRaw = item.amount ?? item.Amount;
   const merchant = clean(item.merchant ?? item.Merchant);
   const card = clean(item.card ?? item.Card ?? item['Card or Pass'], 80);
@@ -171,7 +216,7 @@ function receiveOne(db: DB, item: any, keyId: number | null, now: Date): Receive
     if (existing) {
       db.prepare('UPDATE captures SET sent_count = sent_count + 1 WHERE id = ?').run(existing.id);
       const v = captureView(db, existing.id);
-      return { clientId, captureId: existing.id, state: v.state, needs: v.needs, repeat: true, message: `Already in Coil: ${describe(v)}` };
+      return { clientId, captureId: existing.id, state: v.state, needs: v.needs, repeat: true, message: `Already in Coil: ${describe(v)}`, notify: true };
     }
     const amount = readAmount(amountRaw, item.currency ?? item.currencyCode ?? item['Currency Code']);
     const date = readDate(item.date ?? item.Date, now);
@@ -181,7 +226,7 @@ function receiveOne(db: DB, item: any, keyId: number | null, now: Date): Receive
     // The same purchase sent again under a new id (a Shortcut that was re-made, or ran twice): same card, place,
     // amount and currency within two minutes. It waits for you rather than counting twice.
     const twin = !test && at && amount && merchant && card ? db.prepare(
-      `SELECT id FROM captures WHERE status IN ('review','posted') AND duplicate_of IS NULL AND card = ? COLLATE NOCASE AND merchant = ? COLLATE NOCASE
+      `SELECT id FROM captures WHERE status IN ('review','posted') AND duplicate_of IS NULL AND source = 'apple_pay' AND card = ? COLLATE NOCASE AND merchant = ? COLLATE NOCASE
          AND amount = ? AND IFNULL(currency, '') = ? AND refund = ? AND captured_at IS NOT NULL
          AND ABS(strftime('%s', captured_at) - strftime('%s', ?)) <= 120 ORDER BY id LIMIT 1`,
     ).get(card, merchant, amount.pence, currency ?? '', refund ? 1 : 0, at) as { id: number } | undefined : undefined;
@@ -191,8 +236,57 @@ function receiveOne(db: DB, item: any, keyId: number | null, now: Date): Receive
       merchant || null, card || null, date, refund ? 1 : 0, test ? 'test' : 'review', at, twin?.id ?? null).lastInsertRowid);
     if (!test) settle(db, id);
     const v = captureView(db, id);
-    return { clientId, captureId: id, state: v.state, needs: v.needs, repeat: false, message: test ? 'Test received. Coil is ready for your purchases' : describe(v) };
+    return { clientId, captureId: id, state: v.state, needs: v.needs, repeat: false, message: test ? 'Test received. Coil is ready for your purchases' : describe(v), notify: true };
   });
+}
+
+/**
+ * A banking app's notification. Read here, on this Mac (server/notifications.ts): only a completed payment becomes
+ * a capture, and its full text isn't kept. One Coil can't use is listed under Couldn't use, with the reason.
+ */
+function receiveNotice(db: DB, item: any, keyId: number | null, now: Date, on: boolean): Received {
+  const app = appLabel(item.app);
+  const title = clean(item.title, 300), subtitle = clean(item.subtitle, 300), body = clean(item.body ?? item.message, 1000);
+  const clientId = clean(item.id ?? item.clientId, 80)
+    || 'n' + crypto.createHash('sha1').update(JSON.stringify([app, title, subtitle, body, item.date ?? now.toISOString().slice(0, 16)])).digest('hex').slice(0, 24);
+  // Run by hand with nothing in it: a test, as for Apple Pay.
+  if (!title && !subtitle && !body) return receiveOne(db, { id: clientId, test: true }, keyId, now, { apple_pay: true, notification: true });
+  if (!on) return { clientId, captureId: 0, state: 'off', needs: [], repeat: false, notify: false, message: 'Bank notifications are switched off in Coil: nothing was saved' };
+
+  return tx(db, () => {
+    const existing = db.prepare('SELECT id FROM captures WHERE client_id = ?').get(clientId) as { id: number } | undefined;
+    if (existing) {
+      db.prepare('UPDATE captures SET sent_count = sent_count + 1 WHERE id = ?').run(existing.id);
+      const v = captureView(db, existing.id);
+      return { clientId, captureId: existing.id, state: v.state, needs: v.needs, repeat: true, message: `Already in Coil: ${describe(v)}`, notify: false };
+    }
+    const r = readNotice({ title, subtitle, body });
+    if (!r.ok) {
+      recordFailure(db, app, r.ignored, r.masked);
+      return { clientId, captureId: 0, state: 'ignored', needs: [], repeat: false, notify: false, message: IGNORED_LABEL[r.ignored] };
+    }
+    const learned = knownLayout(db, app, r.shape);
+    const card = r.last4 ? `${app} ••${r.last4}` : app;
+    const date = readDate(item.date, now);
+    const amountText = formatOriginal(r.pence, r.currency);
+    // Only what Coil read is kept. The (masked) message stays only until you've confirmed a new layout.
+    const raw = { source: 'notification', app, amount: amountText, currency: r.currency, kind: r.kind, shape: r.shape, ...(learned ? {} : { masked: r.masked }) };
+    const id = Number(db.prepare(
+      `INSERT INTO captures (client_id, key_id, raw, amount, currency, merchant, card, date, refund, status, captured_at, source, app, kind, reference, parser)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'review', ?, 'notification', ?, ?, ?, ?)`,
+    ).run(clientId, keyId, JSON.stringify(raw), r.pence, r.currency, r.merchant, card, date, r.direction === 'in' ? 1 : 0, readMoment(item.date),
+      app, r.kind, r.reference, learned ? 'learned' : 'generic').lastInsertRowid);
+    settle(db, id);
+    const v = captureView(db, id);
+    return { clientId, captureId: id, state: v.state, needs: v.needs, repeat: false, message: describe(v), notify: v.state === 'review' };
+  });
+}
+
+/** An amount in another currency as the alert gave it, for showing beside the pounds you enter. */
+function formatOriginal(pence: number, currency: string): string {
+  const sym: Record<string, string> = { GBP: '£', EUR: '€', USD: '$', JPY: '¥' };
+  const n = (pence / 100).toFixed(2);
+  return sym[currency] ? `${sym[currency]}${n}` : `${currency} ${n}`;
 }
 
 /** Without an id from the Shortcut, the same purchase sent again still finds itself. */
@@ -203,17 +297,27 @@ function fallbackId(item: any, now: Date) {
 
 /** What the Shortcut shows as a notification: what happened, never how much (DESIGN.md › Privacy). */
 function describe(v: CaptureView): string {
-  const what = v.merchant ?? 'Purchase';
+  const income = v.kind === 'income';
+  const what = income ? `Money in${v.merchant ? ` from ${v.merchant}` : ''}` : v.merchant ?? (v.source === 'notification' ? 'Payment' : 'Purchase');
+  if (v.sameAs && (v.state === 'awaiting' || v.state === 'confirmed')) return `${what} is already in Coil from ${v.sameAs.from}`;
   if (v.state === 'awaiting') return `${what} added to ${v.accountName}. Awaiting statement`;
   if (v.state === 'confirmed') return `${what} is already on your ${v.accountName} statement`;
+  if (v.state === 'review' && v.needs.includes('transfer')) return `${v.app ?? 'Your bank'}: money moved between your accounts? Check in Coil`;
+  if (v.state === 'review' && v.needs.includes('confirm')) return `${v.app ?? 'Your bank'} alert saved. Check in Coil that it was read right`;
   if (v.state === 'review' && v.needs.includes('match')) return `${what} saved. Your ${v.accountName} statement may already have it: check in Coil`;
+  if (v.state === 'review' && v.needs.includes('seen')) return `${what} may be one Coil already has: check in Coil`;
   if (v.state === 'review' && v.needs.includes('duplicate')) return `${what} looks like one Coil already has: check in Coil`;
   if (v.state === 'review') return `${what} saved. Coil needs ${v.needs.map(needLabel).join(' and ')} before it counts`;
   return what;
 }
 
 export const needLabel = (n: Need) => ({ amount: 'the amount', pounds: 'the amount in pounds', card: 'which account the card is', merchant: 'where you bought it',
-  match: 'you to say whether a statement row is this purchase', duplicate: 'you to say whether it was sent twice' }[n]);
+  match: 'you to say whether a statement row is this purchase', duplicate: 'you to say whether it was sent twice',
+  seen: 'you to say whether it’s a payment Coil already has', confirm: 'you to check it was read right',
+  transfer: 'you to say whether it was a move between your accounts' }[n]);
+
+/** Where a capture came from, in words: "Apple Pay", "your Lloyds app". */
+export const sourceWords = (c: { source: CaptureSource; app: string | null }) => (c.source === 'notification' ? `your ${c.app ?? 'bank'} app` : 'Apple Pay');
 
 // ---------------------------------------------------------------------------
 // Becoming a purchase
@@ -236,39 +340,100 @@ function settle(db: DB, id: number, opts: { separate?: boolean } = {}) {
   if (c.amount == null) needs.push('amount');
   else if (c.currency && c.currency !== 'GBP') needs.push('pounds');
   if (!accountId) needs.push('card');
-  if (!c.merchant) needs.push('merchant');
+  // Money moved between your own accounts needs no name: it's left to the statement unless you say otherwise.
+  if (!c.merchant && c.kind !== 'transfer') needs.push('merchant');
   db.prepare('UPDATE captures SET account_id = ?, needs = ? WHERE id = ?').run(accountId, JSON.stringify(needs), id);
   if (needs.length) return;
+  const here = { ...c, account_id: accountId };
+
+  // Already counted by another sighting (Apple Pay and the bank's alert for one payment, or the statement that
+  // came first)? Attach to it, if Coil is sure. Attaching adds nothing to what counts, so a bank alert in a layout
+  // you haven't confirmed yet can still do it.
+  const others = opts.separate ? [] : sightingsFor(db, here);
+  const rows = opts.separate ? [] : statementRowsFor(db, here);
+  const twin = others.find((o) => o.cmp.verdict === 'same');
+  if (twin) {
+    linkSighting(db, id, twin, 'coil');
+    return;
+  }
+  const same = rows.find((r) => r.cmp.verdict === 'same');
+  if (same) {
+    db.prepare("UPDATE captures SET status = 'posted', transaction_id = ?, needs = '[]' WHERE id = ?").run(same.transactionId, id);
+    recordDecision(db, { transactionId: same.transactionId, postingId: same.postingId, captureId: id, arrived: 'statement_first', decidedBy: 'coil', reasons: same.cmp.reasons });
+    return;
+  }
+
+  // A bank alert counts on its own only in a layout you've confirmed from that app, and never as one side of a
+  // move between your own accounts.
+  if (c.source === 'notification') {
+    if (c.parser === 'generic') needs.push('confirm');
+    if (c.kind === 'transfer') needs.push('transfer');
+  }
+  if (!needs.length && others.some((o) => o.cmp.verdict === 'unsure')) needs.push('seen');
+  if (!needs.length && rows.some((r) => r.cmp.verdict === 'unsure')) needs.push('match');
+  if (needs.length) {
+    db.prepare('UPDATE captures SET needs = ? WHERE id = ?').run(JSON.stringify(needs), id);
+    return;
+  }
 
   const signed = c.refund ? c.amount! : -c.amount!;
-  if (!opts.separate) {
-    // Already on a statement? Attach rather than add a second copy, if Coil is sure; otherwise ask.
-    const rows = statementRowsFor(db, { ...c, account_id: accountId });
-    const same = rows.find((r) => r.cmp.verdict === 'same');
-    if (same) {
-      db.prepare("UPDATE captures SET status = 'posted', transaction_id = ?, needs = '[]' WHERE id = ?").run(same.transactionId, id);
-      recordDecision(db, { transactionId: same.transactionId, postingId: same.postingId, captureId: id, arrived: 'statement_first', decidedBy: 'coil', reasons: same.cmp.reasons });
-      return;
-    }
-    if (rows.some((r) => r.cmp.verdict === 'unsure')) {
-      db.prepare('UPDATE captures SET needs = ? WHERE id = ?').run(JSON.stringify(['match']), id);
-      return;
-    }
-  }
+  const income = c.kind === 'income';
   const rules = loadRules(db);
   const s = suggest(db, rules, accountId!, c.merchant!, signed, c.date);
-  let categoryId = s.kind === 'transfer' ? null : s.categoryId;
-  if (!categoryId) categoryId = smartCategory(db, c.merchant!, signed)?.categoryId ?? null;
+  // Money in that isn't a refund is income: only an income category fits it. Anything else, a spending one.
+  let categoryId = s.kind === 'transfer' || (income && s.kind !== 'income') ? null : s.categoryId;
+  if (!categoryId) {
+    const smart = smartCategory(db, c.merchant!, signed);
+    categoryId = smart && (!income || smart.kind === 'income') ? smart.categoryId : null;
+  }
   const txnId = createTransaction(db, {
-    date: c.date!, description: s.kind === 'transfer' ? c.merchant! : s.description, kind: 'expense',
+    date: c.date!, description: s.kind === 'transfer' ? c.merchant! : s.description, kind: income ? 'income' : 'expense',
     postings: [{ accountId: accountId!, amount: signed, categoryId }],
   });
   db.prepare("UPDATE captures SET status = 'posted', transaction_id = ?, needs = '[]' WHERE id = ?").run(txnId, id);
 }
 
+/** Another capture this one could be the same payment as, with the matcher's answer. */
+interface CaptureSighting { captureId: number; transactionId: number; source: CaptureSource; app: string | null; merchant: string | null; date: string; capturedAt: string | null; amount: number; cmp: Comparison }
+
+/**
+ * Captures from another source that already count a payment this one could be: on the same account, the same
+ * amount and direction, a day either side, not yet seen by this capture's source. Nearest in time first. Two
+ * captures from one source are never one payment: a source reports each payment once (a repeat is caught by its
+ * id, or as sent twice).
+ */
+function sightingsFor(db: DB, c: CaptureRow): CaptureSighting[] {
+  if (c.amount == null || c.account_id == null || !c.date) return [];
+  const rows = db.prepare(
+    `SELECT o.id, o.account_id, o.transaction_id, o.source, o.app, o.merchant, o.date, o.captured_at, o.amount, o.refund FROM captures o
+     WHERE o.status = 'posted' AND o.same_as IS NULL AND o.transaction_id IS NOT NULL AND o.id != ? AND o.source != ?
+       AND o.account_id = ? AND o.amount = ? AND o.refund = ? AND o.date BETWEEN ? AND ?
+       AND NOT EXISTS (SELECT 1 FROM captures s WHERE s.same_as = o.id AND s.source = ? AND s.status = 'posted')
+     ORDER BY COALESCE(ABS(strftime('%s', o.captured_at) - strftime('%s', ?)), 1e12), ABS(julianday(o.date) - julianday(?)), o.id`,
+  ).all(c.id, c.source, c.account_id, c.amount, c.refund, addDays(c.date, -1), addDays(c.date, 1), c.source, c.captured_at, c.date) as any[];
+  const aliases = aliasesFrom(db), accountName = accountNameOf(db, c.account_id);
+  return rows.map((o) => {
+    const cmp = compare(captureSighting(o), captureSighting(c), { aliases, accountName });
+    if (cmp.verdict !== 'distinct' && o.captured_at && c.captured_at) {
+      const mins = Math.round(Math.abs(Date.parse(o.captured_at + 'Z') - Date.parse(c.captured_at + 'Z')) / 60000);
+      cmp.reasons.push(mins <= 1 ? 'Paid within a minute of each other' : `Paid ${mins} minutes apart`);
+    }
+    return { captureId: o.id, transactionId: o.transaction_id, source: o.source, app: o.app, merchant: o.merchant, date: o.date, capturedAt: o.captured_at,
+      amount: o.refund ? o.amount : -o.amount, cmp };
+  }).filter((o) => o.cmp.verdict !== 'distinct');
+}
+
+/** This capture is another sighting of a payment a capture already counts: it joins that purchase, adding nothing. */
+function linkSighting(db: DB, id: number, other: CaptureSighting, decidedBy: 'coil' | 'you') {
+  const accountId = (db.prepare('SELECT account_id FROM captures WHERE id = ?').get(id) as { account_id: number }).account_id;
+  const posting = db.prepare('SELECT MIN(id) AS id FROM postings WHERE transaction_id = ? AND account_id = ?').get(other.transactionId, accountId) as { id: number | null };
+  db.prepare("UPDATE captures SET status = 'posted', transaction_id = ?, same_as = ?, needs = '[]', later_until = NULL WHERE id = ?").run(other.transactionId, other.captureId, id);
+  recordDecision(db, { transactionId: other.transactionId, postingId: posting.id ?? 0, captureId: id, otherCaptureId: other.captureId, arrived: 'capture_first', decidedBy, reasons: other.cmp.reasons });
+}
+
 /** A capture as the matcher sees it. */
-const captureSighting = (c: { account_id: number | null; amount: number | null; refund: number; date: string | null; merchant: string | null }): Observation => ({
-  source: 'capture', accountId: c.account_id!, amount: c.refund ? c.amount! : -c.amount!, currency: 'GBP', date: c.date!, merchant: c.merchant,
+const captureSighting = (c: { account_id: number | null; amount: number | null; refund: number; date: string | null; merchant: string | null; source?: string; reference?: string | null }): Observation => ({
+  source: c.source === 'notification' ? 'notification' : 'capture', accountId: c.account_id!, amount: c.refund ? c.amount! : -c.amount!, currency: 'GBP', date: c.date!, merchant: c.merchant,
 });
 
 export interface StatementSighting { transactionId: number; postingId: number; date: string; amount: number; description: string; bankDescription: string | null; cmp: Comparison }
@@ -302,20 +467,22 @@ const accountNameOf = (db: DB, id: number) => (db.prepare('SELECT name FROM acco
 
 interface DecisionInput {
   transactionId: number; postingId: number; captureId: number | null; arrived: 'capture_first' | 'statement_first'; decidedBy: 'coil' | 'you'; reasons: string[];
+  /** A match between two captures: the one that already counted the payment. */
+  otherCaptureId?: number;
   statement?: { hash: string; date: string; amount: number; bankDescription: string | null; batchId: number | null }; before?: unknown;
 }
 
 /** Keep each match with why, so it can be shown and undone on its own. */
 function recordDecision(db: DB, d: DecisionInput) {
   db.prepare(
-    `INSERT INTO match_decisions (transaction_id, posting_id, capture_id, arrived, decided_by, reasons, statement_hash, statement_date, statement_amount, bank_description, batch_id, before)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO match_decisions (transaction_id, posting_id, capture_id, arrived, decided_by, reasons, statement_hash, statement_date, statement_amount, bank_description, batch_id, before, other_capture_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(d.transactionId, d.postingId, d.captureId, d.arrived, d.decidedBy, JSON.stringify(d.reasons), d.statement?.hash ?? null, d.statement?.date ?? null,
-    d.statement?.amount ?? null, d.statement?.bankDescription ?? null, d.statement?.batchId ?? null, d.before == null ? null : JSON.stringify(d.before));
+    d.statement?.amount ?? null, d.statement?.bankDescription ?? null, d.statement?.batchId ?? null, d.before == null ? null : JSON.stringify(d.before), d.otherCaptureId ?? null);
 }
 
 /** Fill in what a capture needs (amount in pounds, account, merchant, date), then add it. */
-export function completeCapture(db: DB, id: number, input: { amount?: unknown; accountId?: unknown; merchant?: unknown; date?: unknown; rememberCard?: unknown }) {
+export function completeCapture(db: DB, id: number, input: { amount?: unknown; accountId?: unknown; merchant?: unknown; date?: unknown; rememberCard?: unknown; confirm?: unknown; notTransfer?: unknown }) {
   return tx(db, () => {
     const c = db.prepare('SELECT * FROM captures WHERE id = ?').get(id) as unknown as CaptureRow | undefined;
     if (!c) throw new ValidationError('Capture not found');
@@ -340,6 +507,18 @@ export function completeCapture(db: DB, id: number, input: { amount?: unknown; a
       if (!isIsoDate(input.date)) throw new ValidationError('Enter a date');
       db.prepare('UPDATE captures SET date = ? WHERE id = ?').run(input.date, id);
     }
+    // A bank alert read right: Coil remembers the layout, so the next one like it from that app counts on its own.
+    // The masked message was kept only for this check.
+    if (input.confirm === true && c.source === 'notification' && c.parser === 'generic') {
+      const raw = JSON.parse(c.raw);
+      if (raw.shape && c.app) rememberLayout(db, c.app, raw.shape);
+      delete raw.masked;
+      db.prepare("UPDATE captures SET parser = 'confirmed', raw = ? WHERE id = ?").run(JSON.stringify(raw), id);
+    }
+    // Not a move between your accounts after all: a payment to (or from) someone else.
+    if (input.notTransfer === true && c.kind === 'transfer') {
+      db.prepare('UPDATE captures SET kind = ? WHERE id = ?').run(c.refund ? 'income' : 'purchase', id);
+    }
     settle(db, id);
     return captureView(db, id);
   });
@@ -348,6 +527,54 @@ export function completeCapture(db: DB, id: number, input: { amount?: unknown; a
 export function dismissCapture(db: DB, id: number) {
   const r = db.prepare("UPDATE captures SET status = 'dismissed' WHERE id = ? AND status IN ('review','test')").run(id);
   if (!r.changes) throw new ValidationError('Only a capture still waiting for you can be dismissed. Delete the purchase from Transactions instead');
+  // Nothing more of a bank alert's message is kept once you've said it adds nothing.
+  const c = db.prepare('SELECT raw, source FROM captures WHERE id = ?').get(id) as { raw: string; source: string };
+  if (c.source === 'notification') {
+    const raw = JSON.parse(c.raw);
+    delete raw.masked;
+    db.prepare('UPDATE captures SET raw = ? WHERE id = ?').run(JSON.stringify(raw), id);
+  }
+}
+
+/** A capture another capture might already count ('seen'): those captures side by side, nearest first, each with why. */
+export function sightingMatches(db: DB, id: number) {
+  const c = db.prepare('SELECT * FROM captures WHERE id = ?').get(id) as unknown as CaptureRow | undefined;
+  if (!c || c.status !== 'review' || !c.account_id || c.amount == null || !c.merchant) return [];
+  return sightingsFor(db, c).map((o) => ({
+    captureId: o.captureId, transactionId: o.transactionId, from: sourceWords(o), merchant: o.merchant, date: o.date, capturedAt: o.capturedAt, amount: o.amount,
+    verdict: o.cmp.verdict, why: sentence(o.cmp),
+  }));
+}
+
+/**
+ * Settle a capture you were asked about against another capture: it's the same payment as that one (it joins its
+ * purchase, adding nothing, and Coil remembers the names are one place), or (otherId null) a different payment,
+ * added on its own; where the names were all Coil had to go on, it remembers they're different places.
+ */
+export function matchSighting(db: DB, id: number, otherId: number | null) {
+  return tx(db, () => {
+    const c = db.prepare('SELECT * FROM captures WHERE id = ?').get(id) as unknown as CaptureRow | undefined;
+    if (!c || c.status !== 'review' || !JSON.parse(c.needs).includes('seen')) throw new ValidationError('That capture is no longer waiting for you');
+    const others = sightingsFor(db, c);
+    if (otherId == null) {
+      for (const o of others) if (o.cmp.names === 'unknown') rememberNames(db, c.merchant, o.merchant, false);
+      // A different payment: still checked against the statement, just not against these captures.
+      const rows = statementRowsFor(db, c);
+      const same = rows.find((r) => r.cmp.verdict === 'same');
+      if (same) {
+        db.prepare("UPDATE captures SET status = 'posted', transaction_id = ?, needs = '[]', later_until = NULL WHERE id = ?").run(same.transactionId, id);
+        recordDecision(db, { transactionId: same.transactionId, postingId: same.postingId, captureId: id, arrived: 'statement_first', decidedBy: 'coil', reasons: same.cmp.reasons });
+      } else if (rows.some((r) => r.cmp.verdict === 'unsure')) {
+        db.prepare("UPDATE captures SET needs = ? WHERE id = ?").run(JSON.stringify(['match']), id);
+      } else settle(db, id, { separate: true });
+      return captureView(db, id);
+    }
+    const o = others.find((x) => x.captureId === otherId);
+    if (!o) throw new ValidationError('That payment can no longer be this one');
+    if (o.cmp.names === 'unknown') rememberNames(db, c.merchant, o.merchant, true);
+    linkSighting(db, id, o, 'you');
+    return captureView(db, id);
+  });
 }
 
 /**
@@ -401,7 +628,7 @@ export function settleDuplicate(db: DB, id: number, same: boolean) {
   });
 }
 
-/** "Review later": it stays in Apple Pay to check but leaves Needs you for a week. */
+/** "Review later": it stays in Payments to check but leaves Needs you for a week. */
 export function reviewLater(db: DB, what: { captureId?: number; skippedId?: number }) {
   const r = what.captureId != null
     ? db.prepare("UPDATE captures SET later_until = date('now', '+7 days') WHERE id = ? AND status = 'review'").run(what.captureId)
@@ -411,16 +638,17 @@ export function reviewLater(db: DB, what: { captureId?: number; skippedId?: numb
 
 /** After an import: captures that were asking about earlier rows may now have their own row. Settled again. */
 export function resettleWaiting(db: DB, accountId: number) {
-  const waiting = db.prepare(`SELECT id FROM captures WHERE status = 'review' AND account_id = ? AND needs LIKE '%"match"%' ORDER BY id`).all(accountId) as { id: number }[];
+  const waiting = db.prepare(`SELECT id FROM captures WHERE status = 'review' AND account_id = ? AND (needs LIKE '%"match"%' OR needs LIKE '%"seen"%') ORDER BY id`).all(accountId) as { id: number }[];
   for (const w of waiting) settle(db, w.id);
 }
 
 /** Captures whose purchase was a statement row that's gone (its import undone): each is added on its own again. */
 export function resettleOrphans(db: DB, captureIds: number[]) {
-  for (const id of captureIds) {
+  for (const id of [...captureIds].sort((a, b) => a - b)) {
     const c = db.prepare('SELECT status, transaction_id FROM captures WHERE id = ?').get(id) as { status: string; transaction_id: number | null } | undefined;
     if (!c || c.status !== 'posted' || c.transaction_id != null) continue;
-    db.prepare("UPDATE captures SET status = 'review' WHERE id = ?").run(id);
+    // A second sighting of the payment starts again too: it finds the first one's new purchase.
+    db.prepare("UPDATE captures SET status = 'review', same_as = NULL WHERE id = ?").run(id);
     settle(db, id);
   }
 }
@@ -467,6 +695,7 @@ interface CaptureRow {
   merchant: string | null; card: string | null; date: string | null; refund: number; account_id: number | null; transaction_id: number | null;
   status: 'test' | 'review' | 'posted' | 'dismissed'; needs: string; raw: string;
   captured_at: string | null; later_until: string | null; duplicate_of: number | null;
+  source: CaptureSource; app: string | null; kind: PaymentKind | null; reference: string | null; parser: string | null; same_as: number | null;
 }
 
 export interface CaptureView {
@@ -481,6 +710,12 @@ export interface CaptureView {
   duplicateOf: { id: number; receivedAt: string; capturedAt: string | null; transactionId: number | null } | null;
   /** When it was paid (UTC), when the Shortcut said. */
   capturedAt: string | null;
+  /** Apple Pay, or a banking app's notification (which app, and what kind of payment it said it was). */
+  source: CaptureSource; app: string | null; kind: PaymentKind | null; reference: string | null;
+  /** A bank alert in a layout you haven't confirmed: the message, digits masked, so you can check it was read right. */
+  notice: string | null;
+  /** A second sighting of a payment another capture already counts: that capture, and where it came from. */
+  sameAs: { id: number; from: string } | null;
 }
 
 const VIEW_SQL = `
@@ -490,21 +725,23 @@ const VIEW_SQL = `
     (SELECT SUM(p.amount) FROM postings p WHERE p.transaction_id = c.transaction_id AND p.account_id = c.account_id) AS posted_amount,
     (SELECT cat.name FROM postings p JOIN categories cat ON cat.id = p.category_id WHERE p.transaction_id = c.transaction_id ORDER BY p.id LIMIT 1) AS category_name,
     (SELECT COUNT(*) FROM transaction_pictures tp WHERE tp.transaction_id = c.transaction_id) AS pictures,
-    d.received_at AS dup_received_at, d.captured_at AS dup_captured_at, d.transaction_id AS dup_transaction_id
+    d.received_at AS dup_received_at, d.captured_at AS dup_captured_at, d.transaction_id AS dup_transaction_id,
+    f.source AS first_source, f.app AS first_app
   FROM captures c LEFT JOIN accounts a ON a.id = c.account_id LEFT JOIN transactions t ON t.id = c.transaction_id
-  LEFT JOIN captures d ON d.id = c.duplicate_of`;
+  LEFT JOIN captures d ON d.id = c.duplicate_of LEFT JOIN captures f ON f.id = c.same_as`;
 
 const todayUtc = () => new Date().toISOString().slice(0, 10);
 
 function toView(r: any): CaptureView {
   const state: CaptureState = r.status === 'posted' ? (r.transaction_id == null ? 'deleted' : r.import_hash ? 'confirmed' : 'awaiting') : r.status;
-  let original: string | null = null;
-  // Bought in another currency: what Wallet showed, kept beside the pounds you entered.
+  let original: string | null = null, notice: string | null = null;
+  // Bought in another currency: what Wallet (or the bank's alert) showed, kept beside the pounds you entered.
   try {
     const raw = JSON.parse(r.raw);
     const sent = raw.amount ?? raw.Amount;
     const read = readAmount(sent, raw.currency ?? raw.currencyCode ?? raw['Currency Code']);
     if (read?.currency && read.currency !== 'GBP') original = String(sent);
+    if (r.source === 'notification' && r.status === 'review' && typeof raw.masked === 'string') notice = raw.masked;
   } catch { /* kept as sent */ }
   return {
     id: r.id, receivedAt: r.received_at, sentCount: r.sent_count, amount: r.amount, currency: r.currency, originalAmount: original,
@@ -515,6 +752,8 @@ function toView(r: any): CaptureView {
     later: !!r.later_until && r.later_until > todayUtc(),
     duplicateOf: r.duplicate_of == null ? null : { id: r.duplicate_of, receivedAt: r.dup_received_at, capturedAt: r.dup_captured_at ?? null, transactionId: r.dup_transaction_id ?? null },
     capturedAt: r.captured_at ?? null,
+    source: r.source ?? 'apple_pay', app: r.app ?? null, kind: r.kind ?? null, reference: r.reference ?? null, notice,
+    sameAs: r.same_as == null ? null : { id: r.same_as, from: sourceWords({ source: r.first_source ?? 'apple_pay', app: r.first_app ?? null }) },
   };
 }
 
@@ -535,7 +774,8 @@ export function listCaptures(db: DB, limit = 50) {
 export function captureStates(db: DB, transactionIds: number[]): Map<number, { captureId: number; state: CaptureState }> {
   const out = new Map<number, { captureId: number; state: CaptureState }>();
   if (!transactionIds.length) return out;
-  const rows = db.prepare(`${VIEW_SQL} WHERE c.transaction_id IN (${transactionIds.map(() => '?').join(',')})`).all(...transactionIds) as any[];
+  // The capture that counts the payment, not a second sighting of it.
+  const rows = db.prepare(`${VIEW_SQL} WHERE c.same_as IS NULL AND c.transaction_id IN (${transactionIds.map(() => '?').join(',')})`).all(...transactionIds) as any[];
   for (const r of rows) out.set(r.transaction_id, { captureId: r.id, state: toView(r).state });
   return out;
 }
@@ -543,7 +783,9 @@ export function captureStates(db: DB, transactionIds: number[]): Map<number, { c
 // ---------------------------------------------------------------------------
 // Matching a statement to captures
 
-export interface CaptureCandidate { postingId: number; transactionId: number; captureId: number; date: string; amount: number; description: string; merchant: string | null }
+export interface CaptureCandidate { postingId: number; transactionId: number; captureId: number; date: string; amount: number; description: string; merchant: string | null;
+  /** Where the capture came from, in words: "Apple Pay", "your Lloyds app". */
+  from: string }
 
 /**
  * Captures waiting for this statement row: on this account, purchases still awaiting a statement, within
@@ -558,12 +800,13 @@ export function captureCandidates(db: DB, accountId: number, row: { date: string
   const params = kind === 'exact' ? [row.amount] : [row.amount, row.amount];
   if (kind === 'tip' && row.amount >= 0) return [];
   return (db.prepare(
-    `SELECT MIN(p.id) AS posting_id, t.id AS transaction_id, c.id AS capture_id, c.merchant, t.date, ${TOTAL_ON_ACCOUNT} AS amount, t.description
+    `SELECT MIN(p.id) AS posting_id, t.id AS transaction_id, c.id AS capture_id, c.merchant, c.source, c.app, t.date, ${TOTAL_ON_ACCOUNT} AS amount, t.description
      FROM captures c JOIN transactions t ON t.id = c.transaction_id JOIN postings p ON p.transaction_id = t.id AND p.account_id = ?
-     WHERE c.status = 'posted' AND p.import_hash IS NULL AND t.date BETWEEN ? AND ? AND ${amountTest}
+     WHERE c.status = 'posted' AND c.same_as IS NULL AND p.import_hash IS NULL AND t.date BETWEEN ? AND ? AND ${amountTest}
      GROUP BY t.id ORDER BY ABS(julianday(t.date) - julianday(?)), t.id`,
   ).all(accountId, from, to, ...params, row.date) as any[])
-    .map((x) => ({ postingId: x.posting_id, transactionId: x.transaction_id, captureId: x.capture_id, date: x.date, amount: x.amount, description: x.description, merchant: x.merchant }));
+    .map((x) => ({ postingId: x.posting_id, transactionId: x.transaction_id, captureId: x.capture_id, date: x.date, amount: x.amount, description: x.description, merchant: x.merchant,
+      from: sourceWords({ source: x.source, app: x.app }) }));
 }
 
 /**
@@ -583,7 +826,7 @@ export function judge(db: DB, accountId: number, row: { date: string; amount: nu
 /** A posting's capture, if it's one still waiting for its statement. */
 function captureOfPosting(db: DB, postingId: number): number | null {
   return (db.prepare(
-    `SELECT c.id FROM postings p JOIN captures c ON c.transaction_id = p.transaction_id AND c.status = 'posted' WHERE p.id = ? AND p.import_hash IS NULL`,
+    `SELECT c.id FROM postings p JOIN captures c ON c.transaction_id = p.transaction_id AND c.status = 'posted' AND c.same_as IS NULL WHERE p.id = ? AND p.import_hash IS NULL`,
   ).get(postingId) as { id: number } | undefined)?.id ?? null;
 }
 
@@ -620,7 +863,7 @@ export function statementReview(db: DB) {
       skippedId: s.id, accountId: s.account_id, accountName: s.account_name, date: s.date, amount: s.amount, description: s.description, bankDescription: s.bank_description,
       reason: sure.length > 1 ? 'several' : found.every((x) => x.cmp.tip) ? 'tip' : found.some((x) => x.cmp.verdict === 'unsure' && !x.cmp.tip) ? 'name' : 'one',
       later: !!s.later_until && s.later_until > todayUtc(),
-      candidates: found.map(({ c, cmp }) => ({ captureId: c.captureId, transactionId: c.transactionId, date: c.date, amount: c.amount, description: c.description,
+      candidates: found.map(({ c, cmp }) => ({ captureId: c.captureId, transactionId: c.transactionId, from: c.from, date: c.date, amount: c.amount, description: c.description,
         merchant: c.merchant, tip: cmp.tip ?? 0, verdict: cmp.verdict, why: sentence(cmp) })),
     });
   }
@@ -690,14 +933,23 @@ export function attachToCapture(db: DB, postingId: number, row: { hash: string; 
 export function matchOf(db: DB, transactionId: number) {
   const d = latestDecision(db, transactionId);
   if (!d) return null;
-  return { decidedBy: d.decided_by as 'coil' | 'you', arrived: d.arrived as 'capture_first' | 'statement_first', reasons: JSON.parse(d.reasons) as string[], at: d.created_at as string, legacy: !!d.legacy };
+  const seenBy = seenByOf(db, transactionId);
+  return { decidedBy: d.decided_by as 'coil' | 'you', arrived: d.arrived as 'capture_first' | 'statement_first', reasons: JSON.parse(d.reasons) as string[], at: d.created_at as string, legacy: !!d.legacy,
+    /** 'captures': two captures of one payment (Apple Pay and a bank alert); otherwise a capture and a statement row. */
+    between: d.other_capture_id != null ? 'captures' as const : 'statement' as const, seenBy };
+}
+
+/** Every source that saw this payment, the one that counts it first: "Apple Pay", "your Lloyds app". */
+export function seenByOf(db: DB, transactionId: number): string[] {
+  return (db.prepare("SELECT source, app FROM captures WHERE transaction_id = ? AND status = 'posted' ORDER BY same_as IS NOT NULL, id").all(transactionId) as any[])
+    .map((c) => sourceWords(c));
 }
 
 function latestDecision(db: DB, transactionId: number): any {
   const d = db.prepare('SELECT * FROM match_decisions WHERE transaction_id = ? AND undone_at IS NULL ORDER BY id DESC LIMIT 1').get(transactionId) as any;
   if (d) return d;
   // Matched before Coil kept matches (1.21.41): work it out from the capture and the import's own record.
-  const c = db.prepare("SELECT id, account_id FROM captures WHERE transaction_id = ? AND status = 'posted'").get(transactionId) as { id: number; account_id: number } | undefined;
+  const c = db.prepare("SELECT id, account_id FROM captures WHERE transaction_id = ? AND status = 'posted' AND same_as IS NULL").get(transactionId) as { id: number; account_id: number } | undefined;
   if (!c) return null;
   const p = db.prepare('SELECT id, import_hash, bank_description, amount FROM postings WHERE transaction_id = ? AND account_id = ? AND import_hash IS NOT NULL ORDER BY id LIMIT 1')
     .get(transactionId, c.account_id) as any;
@@ -728,6 +980,16 @@ export function unmatch(db: DB, transactionId: number) {
     if (!cap) throw new ValidationError('The capture behind this match is gone');
     const markUndone = () => { if (d.id != null) db.prepare("UPDATE match_decisions SET undone_at = datetime('now') WHERE id = ?").run(d.id); };
 
+    if (d.other_capture_id != null) {
+      // Two captures: the second sighting gets a purchase of its own; the first keeps this one as it is.
+      const first = db.prepare('SELECT merchant FROM captures WHERE id = ?').get(d.other_capture_id) as { merchant: string | null } | undefined;
+      rememberDifferent(db, cap.merchant, first?.merchant);
+      db.prepare("UPDATE captures SET status = 'review', transaction_id = NULL, same_as = NULL WHERE id = ?").run(cap.id);
+      settle(db, cap.id, { separate: true });
+      markUndone();
+      return { captureTransactionId: captureView(db, cap.id).transactionId, statementTransactionId: transactionId };
+    }
+
     if (d.arrived === 'statement_first') {
       // The statement row stays as it is; the capture gets its own purchase.
       const bank = db.prepare('SELECT bank_description, description FROM postings p JOIN transactions t ON t.id = p.transaction_id WHERE p.id = ?').get(d.posting_id) as any;
@@ -735,7 +997,14 @@ export function unmatch(db: DB, transactionId: number) {
       db.prepare("UPDATE captures SET status = 'review', transaction_id = NULL WHERE id = ?").run(cap.id);
       settle(db, cap.id, { separate: true });
       markUndone();
-      return { captureTransactionId: captureView(db, cap.id).transactionId, statementTransactionId: transactionId };
+      // Another source's sighting of this capture's payment goes with it to its own purchase.
+      const own = captureView(db, cap.id).transactionId;
+      if (own != null) {
+        const posting = db.prepare('SELECT MIN(id) AS id FROM postings WHERE transaction_id = ?').get(own) as { id: number };
+        db.prepare("UPDATE captures SET transaction_id = ? WHERE same_as = ? AND status = 'posted'").run(own, cap.id);
+        db.prepare('UPDATE match_decisions SET transaction_id = ?, posting_id = ? WHERE other_capture_id = ? AND undone_at IS NULL').run(own, posting.id, cap.id);
+      }
+      return { captureTransactionId: own, statementTransactionId: transactionId };
     }
 
     // The capture came first: take the statement's fingerprint (and amount) off it, and add the row on its own.
@@ -764,4 +1033,32 @@ export function unmatch(db: DB, transactionId: number) {
 function rememberDifferent(db: DB, a: string | null, b: string | null | undefined) {
   const names = compareNames(a, b, aliasesFrom(db));
   if (names === 'unknown' || names === 'alias') rememberNames(db, a, b, false);
+}
+
+// ---------------------------------------------------------------------------
+// Trying a bank alert without saving it
+
+/**
+ * How Coil would read an alert, and what it would do with it, without keeping anything: Settings › iPhone capture's
+ * "Try a bank alert", the simulated test. Testing on your iPhone is still the real one.
+ */
+export function tryNotice(db: DB, input: { app?: unknown; title?: unknown; body?: unknown }) {
+  const app = appLabel(input.app);
+  const r = readNotice({ title: clean(input.title, 300), body: clean(input.body, 1000) });
+  if (!r.ok) return { app, ok: false as const, ignored: r.ignored, why: IGNORED_LABEL[r.ignored] };
+  const card = r.last4 ? `${app} ••${r.last4}` : app;
+  const mapped = db.prepare('SELECT a.id, a.name FROM capture_cards c JOIN accounts a ON a.id = c.account_id WHERE c.card = ?').get(card) as { id: number; name: string } | undefined;
+  const learned = knownLayout(db, app, r.shape);
+  const outcome = r.currency !== 'GBP' ? 'pounds' : !mapped ? 'card' : r.kind === 'transfer' ? 'transfer' : !r.merchant ? 'merchant' : learned ? 'count' : 'confirm';
+  const what = r.kind === 'income' ? 'money in' : r.kind === 'refund' ? 'a refund' : r.kind === 'direct_debit' ? 'a direct debit' : r.kind === 'transfer' ? 'a move between your accounts' : 'a payment out';
+  const next = {
+    count: `It counts straight away on ${mapped?.name}, marked Awaiting statement, unless Apple Pay or the statement already has it.`,
+    confirm: `Coil hasn’t seen this layout from ${app}: the first one waits for you to check it was read right. After that, alerts like it count on their own.`,
+    transfer: 'It waits: only your statement can say which of your accounts it moved between.',
+    card: `It waits until you say which account “${card}” is (in Cards and accounts).`,
+    merchant: 'It waits for you to say who it was with: Coil couldn’t find a name in it.',
+    pounds: 'It waits for you to say what it cost in pounds.',
+  }[outcome];
+  return { app, ok: true as const, amount: r.pence, currency: r.currency, direction: r.direction, kind: r.kind, merchant: r.merchant, card, accountName: mapped?.name ?? null,
+    reference: r.reference, learned, outcome, why: `Coil reads it as ${what}. ${next}` };
 }

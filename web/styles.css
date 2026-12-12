@@ -2651,6 +2651,25 @@ button.hero-value:active { transform: scale(0.99); transition: transform 120ms v
 .compare-name { font-weight: 600; overflow-wrap: anywhere; }
 .compare-amount { font-weight: 600; font-variant-numeric: tabular-nums; }
 .compare .review-why { margin: 0; }
+/* iPhone capture (Sprint 2): sources, a bank alert's message, trying one, and alerts Coil couldn't use. */
+.needs-icon.tone-neutral { background: var(--fill); color: var(--text-3); }
+.source-list li { align-items: flex-start; }
+.source-list .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.source-list .switch { margin-top: 4px; }
+.notice-text { margin: 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); font-size: 13px; line-height: 1.45; color: var(--text-2); display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.try-notice { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
+.try-notice textarea { width: 100%; }
+.try-result { margin-top: 16px; padding: 12px; border-radius: var(--radius-sm); background: var(--surface-2); display: flex; flex-direction: column; gap: 8px; }
+.try-head { margin: 0; }
+.try-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0; font-size: 14px; }
+.try-fields dt { color: var(--text-3); font-size: 13px; }
+.try-fields dd { margin: 0; overflow-wrap: anywhere; }
+.plain-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.plain-list li { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.plain-list li:first-child { border-top: 0; }
+.plain-list .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.failure-why { color: var(--text-2); }
+.failure-text { overflow-wrap: anywhere; }
 .match .match-why { flex-basis: 100%; }
 .txn-match { display: flex; flex-direction: column; gap: 4px; }
 .txn-match ul { margin: 2px 0 0; padding-left: 18px; }

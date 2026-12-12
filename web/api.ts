@@ -34,7 +34,9 @@ export interface Transaction {
   capture?: { captureId: number; state: CaptureState } | null;
 }
 export type CaptureState = 'test' | 'review' | 'awaiting' | 'confirmed' | 'dismissed' | 'deleted';
-export type CaptureNeed = 'amount' | 'pounds' | 'card' | 'merchant' | 'match' | 'duplicate';
+export type CaptureNeed = 'amount' | 'pounds' | 'card' | 'merchant' | 'match' | 'duplicate' | 'seen' | 'confirm' | 'transfer';
+export type CaptureSource = 'apple_pay' | 'notification';
+export type PaymentKind = 'purchase' | 'refund' | 'direct_debit' | 'income' | 'transfer';
 export interface Capture {
   id: number; receivedAt: string; sentCount: number; amount: number | null; currency: string | null; originalAmount: string | null;
   merchant: string | null; card: string | null; date: string | null; refund: boolean;
@@ -47,16 +49,26 @@ export interface Capture {
   capturedAt: string | null;
   /** 'match': statement rows already in Coil that this might be, each with why. */
   matches?: { transactionId: number; date: string; amount: number; description: string; bankDescription: string | null; verdict: MatchVerdict; why: string; tip: number }[];
+  /** Apple Pay, or a banking app's notification: which app, and what kind of payment it said it was. */
+  source: CaptureSource; app: string | null; kind: PaymentKind | null; reference: string | null;
+  /** A bank alert in a layout you haven't confirmed: its message, digits masked. */
+  notice: string | null;
+  /** A second sighting of a payment another capture counts. */
+  sameAs: { id: number; from: string } | null;
+  /** 'seen': captures from another source that might already count this payment, each with why. */
+  sightings?: { captureId: number; transactionId: number; from: string; merchant: string | null; date: string; capturedAt: string | null; amount: number; verdict: MatchVerdict; why: string }[];
 }
 export type MatchVerdict = 'same' | 'unsure' | 'distinct';
 export interface StatementToCheck {
   skippedId: number; accountId: number; accountName: string; date: string; amount: number; description: string; bankDescription: string;
   reason: 'one' | 'several' | 'tip' | 'name';
   later: boolean;
-  candidates: { captureId: number; transactionId: number; date: string; amount: number; description: string; merchant: string | null; tip: number; verdict: MatchVerdict; why: string }[];
+  candidates: { captureId: number; transactionId: number; from: string; date: string; amount: number; description: string; merchant: string | null; tip: number; verdict: MatchVerdict; why: string }[];
 }
 /** How a purchase from your iPhone was matched to its statement row, and why (GET /api/transactions/:id/match). */
-export interface MatchInfo { decidedBy: 'coil' | 'you'; arrived: 'capture_first' | 'statement_first'; reasons: string[]; at: string | null; legacy: boolean }
+export interface MatchInfo { decidedBy: 'coil' | 'you'; arrived: 'capture_first' | 'statement_first'; reasons: string[]; at: string | null; legacy: boolean;
+  /** 'captures': Apple Pay and a bank alert for one payment; 'statement': a capture and its statement row. */
+  between: 'captures' | 'statement'; seenBy: string[] }
 export interface Picture { id: number; name: string; width: number | null; height: number | null; size: number; createdAt: string }
 export interface Owed {
   id: number; transactionId: number; name: string; amount: number; paid: number; remaining: number; forgiven: boolean;

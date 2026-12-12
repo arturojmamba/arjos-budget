@@ -48,7 +48,7 @@ const MATCHED_AS: Record<MatchType, { status: RowStatus; action: RowAction; kind
   wrong_card: { status: 'possible_duplicate', action: 'move', kind: 'transfer', source: 'match' },
   transfer_side: { status: 'transfer_match', action: 'merge_transfer', kind: 'transfer', source: 'match' },
   capture: { status: 'possible_duplicate', action: 'link', kind: 'expense', source: 'match' },
-  // Set aside for you to check against your captures after the import (Import › Apple Pay to check).
+  // Set aside for you to check against your captures after the import (Import › Payments to check).
   capture_review: { status: 'possible_duplicate', action: 'skip', kind: 'expense', source: 'match' },
 };
 

@@ -68,18 +68,37 @@ _Avoid_: Last import, synced to, up to date
 Payments not paid or skipped from today on, plus overdue ones from the last 31 days. Every screen that forecasts or lists what's due uses it. Income whose date has passed counts as arrived.
 _Avoid_: Upcoming (that's only the ones not yet due), outstanding
 
-## Apple Pay from your iPhone
+## Payments from your iPhone
 
 **Capture**:
-One Apple Pay purchase your iPhone sent to Coil as you paid (merchant, amount, card and time, from the Wallet transaction automation). A capture that has everything Coil needs becomes an ordinary purchase straight away, so budgets count it. One that's missing something waits in **Apple Pay to check** and asks only for what's missing.
+One payment your iPhone sent to Coil as it happened: an Apple Pay purchase (merchant, amount, card and time, from the Wallet transaction automation) or a **Bank alert**. Each capture says which **Source** it came from. A capture that has everything Coil needs becomes an ordinary purchase (or money in) straight away, so budgets count it. One that's missing something, or that Coil isn't sure of, waits in **Payments to check** and asks only that.
 _Avoid_: Sync, feed (nothing is pulled from the bank)
 
+**Source**:
+Where a capture came from: Apple Pay, or Bank notifications. Each can be switched off on its own in Settings › iPhone capture; what a switched-off source sends is turned away and not kept. A statement import and a hand-entered payment are sightings too, but not captures.
+_Avoid_: Channel, integration
+
+**Bank alert**:
+A banking app's notification about a payment, sent by an iPhone Shortcut (iOS 27's notification automation) and read on the Mac with rules, never AI. Only a completed payment becomes a capture: codes, security alerts, declined, pending and upcoming payments, offers and balances are turned away. Its full text isn't kept.
+_Avoid_: Push, SMS, notification (on its own, that's one Coil shows you)
+
+**Layout**:
+The shape of a bank's alert with its amount, name and numbers taken out ("you spent £… at … with your card ending #"). The first alert in a layout Coil hasn't seen from that app waits for you to say it was read right; after that, alerts in that layout count on their own. Forget one in Settings › iPhone capture.
+_Avoid_: Template, format (Coil claims no bank's format: it learns layouts from you)
+
+**Second sighting**:
+A capture of a payment another capture already counts: Apple Pay and the bank's alert for one card payment. It joins that purchase and adds nothing. "Not the same payment" on the purchase splits it back off.
+_Avoid_: Duplicate, copy
+
+**Payments to check**:
+The list of captures and statement rows Coil couldn't settle on its own, each with why and the answers it needs (on Import and in Settings › iPhone capture; Needs you links to it). Until 1.21.43, "Apple Pay to check".
+
 **Awaiting statement**:
-A captured purchase no imported statement has confirmed yet. Importing the card's statement links the statement row to it when it's the **Same purchase** (same amount and names that agree, within 4 days after it, 1 before), and it becomes **Statement confirmed**: one purchase, keeping its category, notes and pictures. A name Coil doesn't know, a tip, or two captures that could both be the row go to Apple Pay to check instead of guessing.
+A captured purchase no imported statement has confirmed yet. Importing the card's statement links the statement row to it when it's the **Same purchase** (same amount and names that agree, within 4 days after it, 1 before), and it becomes **Statement confirmed**: one purchase, keeping its category, notes and pictures. A name Coil doesn't know, a tip, or two captures that could both be the row go to Payments to check instead of guessing.
 _Avoid_: Pending (that's the bank's word for an authorisation), unverified
 
 **Same purchase**:
-Two sightings of one payment (a capture, a statement row, a hand-entered payment) that Coil counts once. Coil decides only when amount, account, direction and currency agree, the dates are close and the names agree (or you said they're one place); otherwise it asks. Amount and date alone never make two payments one.
+Two sightings of one payment (an Apple Pay capture, a bank alert, a statement row, a hand-entered payment) that Coil counts once. Coil decides only when amount, account, direction and currency agree, the dates are close and the names agree (or you said they're one place); otherwise it asks. Amount and date alone never make two payments one.
 _Avoid_: Duplicate (that's a row imported twice), merge (nothing is merged: the statement row is attached to the purchase)
 
 **Not the same purchase**:
@@ -87,7 +106,7 @@ Splitting a match Coil or you made: each becomes its own purchase again, yours k
 _Avoid_: Unlink (that's for money back), unmerge
 
 **Capture key**:
-The key a Shortcut sends with each capture. It can add captures and nothing else, works while Coil is locked, and can be revoked in Settings › iPhone purchases. Coil keeps only its fingerprint.
+The key a Shortcut sends with each capture. It can add captures and nothing else, works while Coil is locked, and can be revoked in Settings › iPhone capture. One key serves both sources. Coil keeps only its fingerprint.
 _Avoid_: Token, password, API key
 
 ## Cards and debts

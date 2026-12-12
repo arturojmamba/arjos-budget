@@ -1,6 +1,8 @@
 # Coil roadmap: eight features inspired by Arc
 
-Status as of 2026-12-12: **Sprint 1 complete, approved and released (1.21.42). Sprint 2 is next, then Sprint 4, then Sprint 3.**
+Status as of 2026-12-12: **Sprints 1 and 2 complete, approved and released (1.21.42 and 1.21.43). Sprint 4 (Retroactive categorisation rules) is next, then Sprint 3.** No sprint has been started after Sprint 2.
+
+**Starting a new conversation?** Read this file top to bottom, then the finished sprints' specs (`docs/specs/matching.md`, `docs/specs/notifications.md`, and `docs/specs/captures.md` for the Apple Pay capture they build on), then DESIGN.md and GLOSSARY.md. Begin the next sprint by planning it (see "How every sprint is run") and waiting for approval.
 
 This file is the source of truth for the roadmap, for how each sprint is run, and for what each finished sprint left behind. It's written so a new conversation can carry on without the one that wrote it. Each finished sprint also has its own spec in `docs/specs/`.
 
@@ -9,8 +11,8 @@ Inspiration: Arc (https://arc.moi/docs/). Research the relevant Arc pages before
 | Order | Sprint | Feature | Phase | Status | Spec |
 |---|---|---|---|---|---|
 | 1st | 1 | Intelligent transaction matching | 1 Intelligent automation | **Done** (released in 1.21.42) | [specs/matching.md](specs/matching.md) |
-| 2nd | 2 | Bank notification capture | 1 Intelligent automation | **Next** | — |
-| 3rd | 4 | Retroactive categorisation rules | 2 Smarter money management | Not started | — |
+| 2nd | 2 | Bank notification capture | 1 Intelligent automation | **Done** (released in 1.21.43) | [specs/notifications.md](specs/notifications.md) |
+| 3rd | 4 | Retroactive categorisation rules | 2 Smarter money management | **Next** | — |
 | 4th | 3 | Cover overspending | 2 Smarter money management | Not started | — |
 | 5th | 5 | Subscription merging | 2 Smarter money management | Not started | — |
 | 6th | 6 | Automatic currency conversion | 3 Travel and currencies | Not started | — |
@@ -157,15 +159,123 @@ For significant visual changes, show a responsive preview with representative da
 
 ---
 
+## Sprint 2: Bank notification capture (done)
+
+**Objective.** Capture payments made outside Apple Pay from the banking apps' own notifications, counting each payment once however many sources see it.
+
+**Research.**
+- Arc's bank-alert automation needs iOS 27. It uses the notification trigger for chosen bank apps, and reads alerts with a model: its cloud, Apple's Private Cloud Compute, or one downloaded to the phone.
+- Coil can't send alerts to a cloud AI, so it reads them with local rules.
+- The trigger's exact names (Title, Body) come from third-party write-ups of iOS 27, not Apple's own documentation.
+- The owner is on iOS 27.2.1, iPhone 15 Pro, and uses Lloyds (debit and credit), Amex (Gold and BA), Starling and Revolut.
+
+### What was built
+
+- **`server/notifications.ts`**: a rule-based reader on the Mac.
+  - It reads amount and currency, direction, kind (purchase, refund, direct debit, income, transfer), the other party, the last four digits and the reference.
+  - It turns away codes, security alerts, declined, pending and upcoming payments, offers and balances, and anything ambiguous.
+  - It masks digits in what it keeps.
+- **No bank format is claimed.** There are no real examples yet, so `BANKS` names the apps, all untested. Coil learns **layouts** from the owner instead: the first alert in a new layout from an app waits for "Read right?", and later ones in that layout count on their own.
+- **Captures gain a source** (`apple_pay` / `notification`). Bank alerts reuse the endpoint, key, retry file, card mapping ("Lloyds ••1234"), `settle()` and the matcher.
+- **Capture against capture:** Apple Pay and an alert for one payment count once, in either order. The second joins the first's purchase (`same_as`). An unsure pair waits as `seen`, shown side by side. Joining is checked before the layout question, since it adds nothing.
+- **Transfers between your own accounts always wait. Money in counts as income.**
+- **Sources switch off separately.** A switched-off source is answered `sent: yes` but nothing is kept. The reply's new `notify` keeps bank alerts quiet unless they need you; Apple Pay always notifies, as before.
+- **UI: Settings › iPhone capture** (renamed from iPhone purchases) has:
+  - What your iPhone sends (switches);
+  - Set up your iPhone (address, key, Send to Coil, then Apple Pay or Bank alerts steps, test);
+  - Cards and accounts;
+  - Payments to check (renamed from Apple Pay to check, with three new questions);
+  - Try a bank alert (the simulated test);
+  - Recent captures (with source);
+  - Couldn't use;
+  - Bank alert layouts you've checked.
+
+  Needs you says "payments from your iPhone to check". The purchase's match note names every source that saw it.
+
+### Architectural decisions
+
+- One pipeline for every source. The matcher decides capture-to-capture exactly as capture-to-statement; there is still no merging.
+- Learning layouts instead of shipping guessed bank templates: accuracy without claiming formats nobody has checked. A verified template can be added per bank later, from real redacted alerts, and marked `tested`.
+- Linking before asking: a match that adds nothing to what counts never waits on a question.
+
+### Database changes (migration v40, additions only)
+
+- **`captures`** gets:
+  - `source`: `'apple_pay'` by default, so every existing row is unchanged;
+  - `app`, `kind`, `reference`, `parser` (`generic`, `learned` or `confirmed`);
+  - `same_as`, which references `captures`.
+- **`match_decisions.other_capture_id`**: the `arrived` CHECK is unchanged, and a capture match is recorded as `capture_first`.
+- **`capture_failures`**: app, reason, masked text only when unreadable; purged after 30 days.
+- **`notification_formats`**: app and layout, unique per pair.
+- `UNDO_CAPTURES` in `tests/fixtures.ts` drops the two new tables; the new columns go with the tables it already drops.
+
+### API
+
+- `POST /api/capture` also takes `{ source: 'notification', app, title, subtitle, body, id, date }`. Without `source`, a body is read exactly as before. Replies add `notify`, and each result can be `ignored` or `off`.
+- New:
+  - `PUT /api/captures/sources`;
+  - `POST /api/captures/try`;
+  - `GET /api/captures/failures`, `DELETE /api/captures/failures/:id|all`;
+  - `DELETE /api/captures/layouts/:id`;
+  - `POST /api/captures/:id/sighting`.
+- Extended:
+  - `/api/captures/setup` (sources, banks, layouts);
+  - `/api/captures/review` (sightings);
+  - `/api/transactions/:id/match` (`seenBy`, `between`);
+  - `POST /api/captures/:id/complete` (`confirm`, `notTransfer`);
+  - capture views (`source`, `app`, `kind`, `reference`, `notice`, `sameAs`).
+
+### Tests
+
+- `tests/notifications.test.ts` (23 tests) covers:
+  - reading every kind of alert, and turning away codes, declined, pending, offers and ambiguous alerts;
+  - masking;
+  - learning a layout;
+  - income and transfers;
+  - what is kept and what isn't;
+  - switching sources off;
+  - Apple Pay unchanged;
+  - all six orders of Apple Pay, alert and statement;
+  - joining in a new layout;
+  - different amounts and known different places;
+  - two same-price purchases;
+  - unknown names asked and learned;
+  - different payments;
+  - undoing an import;
+  - foreign currency, and the same alert sent twice;
+  - Try a bank alert saving nothing.
+- No existing test changed. The full suite passes (484). `npm run build` passes. `npm run typecheck` reports only the two errors that predate Sprint 1.
+- In the browser (on a demo database in a scratch folder, not `data/finance.db`):
+  - Settings › iPhone capture at 1280, 800 and 393×852, in dark and light mode;
+  - answering Read right? and Is this the same payment?;
+  - Try a bank alert;
+  - keyboard on the source switches;
+  - no console errors.
+- The real `POST /api/capture` with a send-only key: a test, Apple Pay, an alert joining it quietly, a code ignored, a wrong key refused.
+
+### Known limitations
+
+- No real bank alerts have been tested. Every bank asks once per layout, and wording the rules don't know goes to Couldn't use. **Next step: redacted real alerts from Lloyds, Amex, Starling and Revolut**, to test against and mark those banks tested.
+- The iOS 27 Shortcut steps are unverified on a device. Field names may differ slightly.
+- An alert isn't matched against a payment added by hand, and a bank that gives no last four can map only one account per app.
+- Statement import's preview labels a matched money-in capture's row as spending (display only).
+
+### State of the work
+
+- Approved by the owner on 2026-12-12 and released as 1.21.43 (tag `v1.21.43`, on `main`).
+- Owner's follow-up when ready: send 2–3 redacted alerts (digits masked, wording kept) from each of Lloyds (debit and credit), Amex (Gold and BA), Starling and Revolut. Add each as a test fixture in `tests/notifications.test.ts`, fix the rules if needed, and set `tested: true` in `BANKS` (`server/notifications.ts`). Also check the iOS 27 Shortcut field names on the owner's iPhone (iOS 27.2.1) and correct the steps in `Captures.tsx` (`BankAlertSteps`) and the spec if they differ.
+
+---
+
 ## Considerations for future sprints
 
 - **Every sprint:** run payments through `compare()` in `server/matching.ts`, never a new amount-and-date query. Record any new kind of match in `match_decisions`, adding columns for new sources. Keep "unsure means it waits and doesn't count" wherever another sighting already counts.
-- **Sprint 2 (notifications):**
-  - Add a `Source` on captures (or a sibling table), since today every capture is Apple Pay.
-  - A notification's reference, where the bank gives one, settles a match outright (`reference` on `Observation`).
-  - Reuse the capture key, the retry file, card mapping and `settle()`.
-  - Arc's docs say the bank-notification automation needs **iOS 27**; check that against Apple's own documentation. The owner uses an iPhone 15 Pro.
-  - Don't claim a bank works without real (redacted) examples from that bank.
+- **Next up is Sprint 4, not Sprint 3** (the confirmed order is 1 → 2 → 4 → 3 → 5 → 6 → 7 → 8).
+- **Every sprint since Sprint 2:** a payment can now be seen by up to three sources (Apple Pay, a bank alert, a statement). Code that reads `captures` must ignore second sightings (`same_as IS NOT NULL`) wherever it means "the capture that counts this payment"; `captureCandidates`, `captureOfPosting`, `captureStates` and `latestDecision` show how. The next migration is v41; add its undo to `tests/fixtures.ts`.
+- **After Sprint 2:**
+  - Captures carry `kind`; Sprint 4's categorisation sources should treat a capture's category the same as a statement row's (one `suggest()` path).
+  - Sprint 6: a foreign bank alert already waits with need `pounds` and keeps the original amount in `raw.amount`.
+  - Sprint 8: a receipt should match against captures too (`sightingsFor` shows how), and a payment's second sighting must never get a separate receipt match.
 - **Sprint 3 (cover overspending):**
   - Budgets have `rollover` and `budget_amounts`, but no adjustments for a single month. That needs a new table, and must not touch percentage-based or recurring limits.
   - Check its effect on Free to spend, Unallocated (`server/unallocated.ts`) and Payday.

@@ -39,7 +39,7 @@ Status: done, 2026-12-12 (1.21.42). Sprint 1 of the automation roadmap.
 
 ## Ready for later
 
-- **Bank notifications (Sprint 2)** become another `Observation` source; a notification's reference, when a bank gives one, settles a match outright.
+- **Bank notifications (Sprint 2, done)**: an alert is an `Observation` with source `notification`, compared with statement rows exactly as Apple Pay is, and with Apple Pay captures of the same payment (docs/specs/notifications.md). Statements carry no reference, so a reference settles nothing yet.
 - **Foreign currency (Sprint 6)**: `compare` already refuses to match across currencies; confirming an estimate is a match on the original amount and currency.
 - **Receipts (Sprint 8)** can use `compare` in place of `receiptMatches`' amount-and-date query.
 

@@ -63,7 +63,8 @@ import { notifySettings, updateNotifySettings } from './notify.ts';
 import { inbox, markRead, deleteFromInbox } from './inbox.ts';
 import { moneyFlow } from './moneyflow.ts';
 import { addPicture, deletePicture, pictureData } from './pictures.ts';
-import { receive, keyFromHeader, createKey, revokeKey, listKeys, listCaptures, captureView, completeCapture, dismissCapture, mapCard, unmapCard, listCards, statementReview, settleStatementRow, captureMatches, matchCapture, settleDuplicate, reviewLater, matchOf, unmatch } from './captures.ts';
+import { receive, keyFromHeader, createKey, revokeKey, listKeys, listCaptures, captureView, completeCapture, dismissCapture, mapCard, unmapCard, listCards, statementReview, settleStatementRow, captureMatches, matchCapture, settleDuplicate, reviewLater, matchOf, unmatch, sourceStatus, setSource, tryNotice, sightingMatches, matchSighting, seenByOf } from './captures.ts';
+import { BANKS, listLayouts, forgetLayout, listFailures, deleteFailure } from './notifications.ts';
 import { spendingExplorer, cutBack, habits, budgetRecord, cashFlow, compareDrivers, weekly } from './insights.ts';
 
 type Handler = (ctx: { db: DB; params: Record<string, string>; query: URLSearchParams; body: any; session?: string; setCookie: (c: string) => void }) => unknown;
@@ -293,27 +294,38 @@ route('DELETE', '/api/transactions/:id', ({ db, params }) => { deleteTransaction
 route('POST', '/api/transactions/:id/pictures', ({ db, params, body }) => addPicture(db, id(params), body));
 route('GET', '/api/pictures/:id', ({ db, params }) => { const p = pictureData(db, id(params)); return { __raw: p.data, type: p.mime, inline: true }; });
 route('DELETE', '/api/pictures/:id', ({ db, params }) => { deletePicture(db, id(params)); return { ok: true }; });
-// ---------- Apple Pay captures (server/captures.ts) ----------
+// ---------- Captures from your iPhone: Apple Pay and bank notifications (server/captures.ts, server/notifications.ts) ----------
 // The Shortcut itself sends to POST /api/capture with its key (see the server below), not through these.
 route('GET', '/api/captures', ({ db }) => listCaptures(db));
-route('GET', '/api/captures/setup', ({ db }) => ({ keys: listKeys(db), cards: listCards(db), hosts: allowedHosts(db), lastTest: listCaptures(db, 1).lastTest }));
+route('GET', '/api/captures/setup', ({ db }) => ({ keys: listKeys(db), cards: listCards(db), hosts: allowedHosts(db), lastTest: listCaptures(db, 1).lastTest,
+  sources: sourceStatus(db), banks: BANKS.map(({ id, label, tested }) => ({ id, label, tested })), layouts: listLayouts(db) }));
+route('PUT', '/api/captures/sources', ({ db, body }) => ({ sources: (setSource(db, body?.source, body?.on), sourceStatus(db)) }));
+// How Coil would read a bank alert, without saving anything.
+route('POST', '/api/captures/try', ({ db, body }) => tryNotice(db, body ?? {}));
+route('GET', '/api/captures/failures', ({ db }) => ({ items: listFailures(db) }));
+route('DELETE', '/api/captures/failures/:id', ({ db, params }) => { deleteFailure(db, params.id === 'all' ? 'all' : id(params)); return { ok: true }; });
+route('DELETE', '/api/captures/layouts/:id', ({ db, params }) => { forgetLayout(db, id(params)); return { layouts: listLayouts(db) }; });
 route('POST', '/api/captures/keys', ({ db, body }) => createKey(db, body?.label));
 route('DELETE', '/api/captures/keys/:id', ({ db, params }) => { revokeKey(db, id(params)); return { ok: true }; });
 route('PUT', '/api/captures/cards', ({ db, body }) => { mapCard(db, body?.card, body?.accountId); return { cards: listCards(db) }; });
 route('DELETE', '/api/captures/cards/:card', ({ db, params }) => { unmapCard(db, params.card); return { cards: listCards(db) }; });
 route('GET', '/api/captures/review', ({ db }) => ({
   // A capture waiting on 'match' comes with the statement rows it could be, side by side.
-  captures: listCaptures(db, 200).items.filter((c) => c.state === 'review').map((c) => (c.needs.includes('match') ? { ...c, matches: captureMatches(db, c.id) } : c)),
+  // One waiting on 'seen' comes with the captures (Apple Pay, a bank alert) that might already count it.
+  captures: listCaptures(db, 200).items.filter((c) => c.state === 'review').map((c) => (c.needs.includes('match') ? { ...c, matches: captureMatches(db, c.id) }
+    : c.needs.includes('seen') ? { ...c, sightings: sightingMatches(db, c.id) } : c)),
   statement: statementReview(db),
 }));
 // A capture that arrived after its statement: it's this row (transactionId), or a different purchase (null).
 route('POST', '/api/captures/:id/match', ({ db, params, body }) => matchCapture(db, id(params), body?.transactionId == null ? null : Number(body.transactionId)));
 // A capture that looked like one sent twice: the same purchase, or a second one.
+// A capture another capture might already count: it's that payment (captureId), or a different one (null).
+route('POST', '/api/captures/:id/sighting', ({ db, params, body }) => matchSighting(db, id(params), body?.captureId == null ? null : Number(body.captureId)));
 route('POST', '/api/captures/:id/duplicate', ({ db, params, body }) => settleDuplicate(db, id(params), body?.same === true));
 route('POST', '/api/captures/:id/later', ({ db, params }) => { reviewLater(db, { captureId: id(params) }); return { ok: true }; });
 route('POST', '/api/captures/statement/:id/later', ({ db, params }) => { reviewLater(db, { skippedId: id(params) }); return { ok: true }; });
 // The match behind a confirmed purchase, and "Not the same purchase", which splits it back into two.
-route('GET', '/api/transactions/:id/match', ({ db, params }) => ({ match: matchOf(db, id(params)) }));
+route('GET', '/api/transactions/:id/match', ({ db, params }) => ({ match: matchOf(db, id(params)), seenBy: seenByOf(db, id(params)) }));
 route('POST', '/api/transactions/:id/unmatch', ({ db, params }) => unmatch(db, id(params)));
 route('GET', '/api/captures/:id', ({ db, params }) => captureView(db, id(params)));
 route('POST', '/api/captures/:id/complete', ({ db, params, body }) => completeCapture(db, id(params), body ?? {}));
@@ -754,7 +766,7 @@ export function createApp(db: DB, opts: {
       if (url.pathname === '/api/capture') {
         if (req.method !== 'POST') return send(res, 405, { error: 'Send captures with POST' });
         const keyId = keyFromHeader(db, req.headers.authorization);
-        if (!keyId) { req.resume(); return send(res, 401, { ok: false, error: "This Shortcut's key isn't allowed. Make a new one in Coil: Settings › iPhone purchases" }); }
+        if (!keyId) { req.resume(); return send(res, 401, { ok: false, error: "This Shortcut's key isn't allowed. Make a new one in Coil: Settings › iPhone capture" }); }
         return send(res, 200, receive(db, await readJson(req), keyId));
       }
       if (url.pathname.startsWith('/api/')) {

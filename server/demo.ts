@@ -17,6 +17,7 @@ import { saveProfile } from './personal.ts';
 import { setValuation } from './investments.ts';
 import { syncTrading212Full, type T212Fetch } from './t212.ts';
 import { addDays, todayIso } from './dates.ts';
+import { receive, mapCard, completeCapture } from './captures.ts';
 
 /** Fill an empty, freshly opened database with the demo household as it stands on `today`. */
 export async function buildDemo(db: DB, today = todayIso()): Promise<void> {
@@ -288,5 +289,30 @@ export async function buildDemo(db: DB, today = todayIso()): Promise<void> {
   });
   // Look like imported statements (so the "added by hand" duplicate check stays quiet)
   db.exec("UPDATE postings SET import_hash = 'demo-' || id WHERE import_hash IS NULL");
+
+  // Payments from the iPhone in the last two days, not on a statement yet (docs/specs/notifications.md): Apple Pay,
+  // Northbank's alerts (a made-up bank and wording), one payment seen by both, and one of each kind of question.
+  mapCard(db, 'Crest Rewards', card);
+  mapCard(db, 'Northbank ••4417', current);
+  mapCard(db, 'Northbank', current); // alerts that name no card
+  const at = (days: number, time: string) => new Date(`${addDays(TODAY, -days)}T${time}Z`);
+  const send = (item: Record<string, unknown>, when: Date) => receive(db, { ...item, date: when.toISOString() }, null, when).results[0];
+  const alert = (id: string, body: string, when: Date) => send({ source: 'notification', id, app: 'Northbank', body }, when);
+  send({ id: 'demo-ap-1', amount: '£4.20', merchant: 'Pret A Manger', card: 'Crest Rewards' }, at(1, '08:12:00'));
+  send({ id: 'demo-ap-2', amount: '£38.60', merchant: 'Waitrose', card: 'Crest Rewards' }, at(1, '18:40:00'));
+  // A new layout from Northbank, checked once; after that its alerts count on their own.
+  const first = alert('demo-nb-1', 'You spent £12.40 at Corner Books with your debit card ending 4417', at(1, '13:05:00'));
+  completeCapture(db, first.captureId, { confirm: true });
+  alert('demo-nb-2', 'You spent £6.80 at Lumen Coffee with your debit card ending 4417', at(0, '09:31:00'));
+  // Apple Pay on the debit card, and Northbank's alert for the same payment: counted once.
+  mapCard(db, 'Northbank Debit', current);
+  send({ id: 'demo-ap-3', amount: '£23.50', merchant: 'Five Guys', card: 'Northbank Debit' }, at(0, '12:58:00'));
+  alert('demo-nb-3', 'You spent £23.50 at Five Guys with your debit card ending 4417', at(0, '12:58:20'));
+  // Questions: a name Coil doesn't know, a move between your own accounts, and a layout it hasn't seen.
+  send({ id: 'demo-ap-4', amount: '£14.20', merchant: 'Tap & Tandoor', card: 'Northbank Debit' }, at(0, '19:20:00'));
+  alert('demo-nb-4', 'You spent £14.20 at TTKITCHEN LTD with your debit card ending 4417', at(0, '19:20:30'));
+  alert('demo-nb-5', 'You moved £150.00 to your Japan Space', at(0, '07:00:00'));
+  alert('demo-nb-6', 'Payment received: Jo Marlow sent you £6.00 for Music', at(0, '20:10:00'));
+  alert('demo-nb-7', 'Your one-time code is 552918. Never share it', at(0, '20:15:00'));
   setSetting(db, 'demo', '1');
 }

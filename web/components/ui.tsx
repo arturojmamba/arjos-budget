@@ -140,6 +140,11 @@ export function useSegmentThumb<E extends HTMLElement>(key: unknown) {
   return ref;
 }
 
+/** An on/off switch, labelled for screen readers. */
+export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return <label className="switch" aria-label={label}><input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} /><span /></label>;
+}
+
 export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: React.ReactNode }[]; onChange: (v: T) => void }) {
   const ref = useSegmentThumb<HTMLDivElement>(`${value}|${options.map((o) => o.value).join()}`);
   return (

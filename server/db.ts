@@ -811,6 +811,35 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE captures ADD COLUMN duplicate_of INTEGER REFERENCES captures(id) ON DELETE SET NULL;
   ALTER TABLE import_skipped ADD COLUMN later_until TEXT;
   `,
+  // v40: bank notifications (server/notifications.ts, docs/specs/notifications.md). Each capture says where it came
+  // from; a bank alert keeps what kind of payment it was, the bank's reference and how it was read (never its full
+  // text). A capture that's a second sighting of a payment another capture already counts points at it (same_as),
+  // and that match is kept with why. Alerts Coil couldn't use are listed for 30 days, digits masked; layouts you
+  // confirmed are remembered so the next alert like it counts on its own. Only additions: nothing existing changes.
+  `
+  ALTER TABLE captures ADD COLUMN source TEXT NOT NULL DEFAULT 'apple_pay' CHECK (source IN ('apple_pay', 'notification'));
+  ALTER TABLE captures ADD COLUMN app TEXT;
+  ALTER TABLE captures ADD COLUMN kind TEXT CHECK (kind IN ('purchase', 'refund', 'direct_debit', 'income', 'transfer'));
+  ALTER TABLE captures ADD COLUMN reference TEXT;
+  ALTER TABLE captures ADD COLUMN parser TEXT;
+  ALTER TABLE captures ADD COLUMN same_as INTEGER REFERENCES captures(id) ON DELETE SET NULL;
+  CREATE INDEX captures_same_as ON captures(same_as);
+  ALTER TABLE match_decisions ADD COLUMN other_capture_id INTEGER REFERENCES captures(id) ON DELETE CASCADE;
+  CREATE TABLE capture_failures (
+    id INTEGER PRIMARY KEY,
+    received_at TEXT NOT NULL DEFAULT (datetime('now')),
+    app TEXT,
+    reason TEXT NOT NULL,
+    text TEXT
+  );
+  CREATE TABLE notification_formats (
+    id INTEGER PRIMARY KEY,
+    app TEXT NOT NULL COLLATE NOCASE,
+    shape TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (app, shape)
+  );
+  `,
 ];
 
 export function openDb(file: string): DB {

@@ -3,6 +3,17 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.43",
+    "date": "2026-12-12",
+    "changes": [
+      "Payments your banking apps tell you about: on iOS 27, a Shortcut sends each bank alert to Coil, which reads it on this Mac and counts card payments, direct debits, refunds and money in straight away",
+      "Apple Pay and your bank's alert for the same payment count once, whichever arrives first, and the statement confirms both",
+      "Coil never guesses: codes, declined and pending payments and offers are turned away, a move between your own accounts waits for the statement, and the first alert in a new layout asks you to check it was read right",
+      "Settings › iPhone capture switches Apple Pay and bank alerts on or off separately, shows how Coil would read an alert you paste in, and lists the alerts it couldn't use and why",
+      "Apple Pay to check is now Payments to check"
+    ]
+  },
+  {
     "version": "1.21.42",
     "date": "2026-12-12",
     "changes": [

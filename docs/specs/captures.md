@@ -24,9 +24,10 @@ Status: done, 2026-12-11.
 
 - `server/captures.ts`: keys, reading the Shortcut's values, receiving, settling, review, linking a statement row.
 - `server/matching.ts`: whether a capture and a statement row are one purchase. `server/importers/classify.ts`: capture matching in `findMatches`. `server/importers/import.ts`: linking on commit; Undo puts a tipped amount back.
-- `web/components/Captures.tsx`: Settings › iPhone purchases, Apple Pay to check (on Import and in Settings), recent captures.
+- `web/components/Captures.tsx`: Settings › iPhone capture (until 1.21.43, iPhone purchases), Payments to check (until 1.21.43, Apple Pay to check; on Import and in Settings), recent captures.
+- Bank alerts, the second source of captures, and how Apple Pay and an alert for one payment count once: docs/specs/notifications.md.
 - `tests/captures.test.ts`.
 
 ## The Shortcut
 
-The steps are in Settings › iPhone purchases, filled in with this Mac's address and the key.
+The steps are in Settings › iPhone capture, filled in with this Mac's address and the key. Since 1.21.43 the reply also carries `notify`; for Apple Pay it is always `yes`, so a Shortcut made before then behaves as it did.

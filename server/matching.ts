@@ -8,7 +8,7 @@
  *                and currency, close in time. Coil links them on its own.
  *  - 'unsure':   it could be, but Coil can't tell (the same amount under a name it doesn't know, a tip
  *                at the same place, a date that's off).
- *                It goes to Apple Pay to check, with the reason.
+ *                It goes to Payments to check, with the reason.
  *  - 'distinct': something rules it out (another account, another currency, money in against money
  *                out, two names Coil knows are different places). Both are kept.
  */
