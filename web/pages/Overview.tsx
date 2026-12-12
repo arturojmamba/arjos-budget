@@ -5,7 +5,7 @@ import { money, monthLabel, pct, dayMonth, dayShort, relativeDay, shortDate, pri
 import { FreeHero } from '../components/FreeToSpend.tsx';
 import { SetupGuide } from '../components/SetupGuide.tsx';
 import { NEEDS_DONE, notYetSeen } from '../needs.ts';
-import { Badge, Card, Empty, Money, Stat, useApp, useData, Bubble, Progress, usePaged, LoadError } from '../components/ui.tsx';
+import { Badge, Card, Empty, Money, Stat, useApp, useData, Bubble, Progress, usePaged, useFitRows, LoadError } from '../components/ui.tsx';
 import { Donut } from '../components/charts.tsx';
 import { GoalStrip, type GoalList } from './Goals.tsx';
 import { amountsHidden as amountsHiddenNow } from '../format.ts';
@@ -197,6 +197,9 @@ function NeedsYou({ uncategorised, due, fresh }: { uncategorised: number; due: D
     needs.push({ key: `goal-${g.id}`, icon: 'check', tone: 'good', what: `${g.name} goal reached`, why: <><Money value={g.saved} /> saved{g.target ? ` of ${money(g.target, { compact: true })}` : ''}</>, action: 'Mark finished', onAct: async () => { await api.put(`/api/goals/${g.id}`, { archived: true }); toast(`${g.name} moved to finished goals`); refresh(); } });
   }
   const ready = !!health && !!goals;
+  // Beside Free to spend: as many as fit its height, then arrows (the Line-Up Rule).
+  const { ref: fitRef, size } = useFitRows(needs.length, 5, { min: 1 });
+  const { rows, pager } = usePaged(needs, size, String(needs.length));
   // Back from marking a payment paid: say so, and put you on the next thing.
   useEffect(() => {
     if (!ready || !justDone) return;
@@ -211,17 +214,19 @@ function NeedsYou({ uncategorised, due, fresh }: { uncategorised: number; due: D
   }, [ready]);
   if (!ready || needs.length === 0) return null;
   return (
-    <Card className="needs-card" pad={false} title="Needs you" action={<span className="needs-count" aria-label={`${needs.length} things`}>{needs.length}</span>}>
+    <Card className="needs-card fit-row" pad={false} title="Needs you" action={<span className="needs-count" aria-label={`${needs.length} things`}>{needs.length}</span>}>
+      <div className="fit-fill" ref={fitRef}>
       <ul className="needs-list" ref={listRef}>
-        {needs.slice(0, 5).map((n, i) => (
-          <li key={n.key} className={justDone && i === 0 ? 'needs-next' : ''}>
+        {rows.map((n, i) => (
+          <li key={n.key} data-fit-row className={justDone && i === 0 && rows[0] === needs[0] ? 'needs-next' : ''}>
             <span className={`needs-icon tone-${n.tone}`} aria-hidden="true"><Icon name={n.icon} size={16} /></span>
             <span className="needs-text"><span className="needs-what" id={`need-${n.key}`}>{n.what}</span>{n.why && <span className="needs-why">{n.why}</span>}</span>
-            <button className={`btn btn-sm ${i === 0 ? 'btn-primary' : ''}`} onClick={n.onAct} aria-label={n.label} aria-describedby={`need-${n.key}`}>{n.action}</button>
+            <button className={`btn btn-sm ${n === needs[0] ? 'btn-primary' : ''}`} onClick={n.onAct} aria-label={n.label} aria-describedby={`need-${n.key}`}>{n.action}</button>
           </li>
         ))}
       </ul>
-      {needs.length > 5 && <p className="needs-more muted small">And {needs.length - 5} more in <button className="link-btn" onClick={() => navigate('/settings')}>Settings › Health</button></p>}
+      {pager}
+      </div>
     </Card>
   );
 }

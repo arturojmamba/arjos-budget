@@ -463,8 +463,8 @@ export function useFitRows(total: number, fallback: number, { pagerHeight = 52, 
       const card = el.parentElement;
       if (!card || !getComputedStyle(card).contain.includes('size')) { setSize(fallback); return; }
       const head = el.querySelector<HTMLElement>('[data-fit-head]');
-      const row = el.querySelector<HTMLElement>('[data-fit-row]');
-      const rowH = row?.getBoundingClientRect().height || 52;
+      // The tallest row on show, so rows that wrap to more lines still fit.
+      const rowH = Math.max(0, ...[...el.querySelectorAll<HTMLElement>('[data-fit-row]')].map((r) => r.getBoundingClientRect().height)) || 52;
       const room = el.clientHeight - (head?.getBoundingClientRect().height ?? 0) - 8;
       // Everything fits: no pager. Otherwise leave room for the pager under the rows.
       const next = total * rowH <= room ? Math.max(total, 1) : Math.max(min, Math.floor((room - pagerHeight) / rowH));

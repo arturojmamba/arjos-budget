@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.44",
+    "date": "2026-12-12",
+    "changes": [
+      "Needs you on the Overview stays level with Free to spend: it shows as many things as fit beside it, with arrows for the rest, instead of making the top of the page taller"
+    ]
+  },
+  {
     "version": "1.21.43",
     "date": "2026-12-12",
     "changes": [
