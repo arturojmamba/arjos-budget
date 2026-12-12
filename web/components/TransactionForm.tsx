@@ -6,6 +6,7 @@ import { Icon } from './Icon.tsx';
 import { OutsideRepaymentForm } from './OutsideRepayment.tsx';
 import { PicturesField, uploadPictures, type PendingPicture } from './Pictures.tsx';
 import { MoneyBackLinked, MoneyBackPicker, RefundsLinked, type MoneyBackChoice } from './MoneyBack.tsx';
+import { WhyCategory } from './RulePast.tsx';
 
 type Mode = 'expense' | 'income' | 'transfer' | 'repayment';
 
@@ -247,6 +248,10 @@ function TransactionFormInner({ transaction, onClose, defaults, onOpen }: {
               <span className="muted tiny">{suggested.source === 'rule' ? 'From your rules' : suggested.source === 'history' ? 'Like last time' : 'Suggested from the name'}. Change it if it's wrong.</span>
             )}
           </Field>
+            {/* Only for the category it was saved with: a new choice would be yours. */}
+            {transaction && categoryId != null && categoryId === existing?.categoryId && mode === transaction.kind && (
+              <WhyCategory transactionId={transaction.id} onClose={onClose} />
+            )}
             <span className="split-links">
               <button type="button" className="link-btn split-link" onClick={() => { setParts([{ categoryId, amount: '' }, { categoryId: null, amount: '' }]); setPicked(true); setSuggested(null); }}>
                 Split across categories

@@ -16,6 +16,32 @@ export function isLiability(type: string): boolean {
   return (LIABILITY_TYPES as readonly string[]).includes(type);
 }
 
+/**
+ * Where a posting's category came from (docs/specs/rules.md): you, a rule, how the same place was filed before,
+ * Coil's built-in merchant list, the payment it pays back, or a bill. Stored with the posting; null means Coil
+ * didn't record it. `basis` holds only what the explanation needs: a rule's pattern at the time, the earlier
+ * transaction, the word recognised. `runId` is set when a rule changed a past transaction.
+ */
+export type CategorySource = 'you' | 'rule' | 'history' | 'smart' | 'payback' | 'bill';
+export interface CategoryOrigin { source: CategorySource; ruleId?: number | null; basis?: Record<string, unknown> | null; runId?: number | null }
+export const BY_YOU: CategoryOrigin = { source: 'you' };
+
+/** The four stored columns for an origin, or all null when there's no category or nothing was recorded. */
+export function originColumns(categoryId: number | null | undefined, o: CategoryOrigin | null | undefined): [string | null, number | null, string | null, number | null] {
+  if (categoryId == null || !o) return [null, null, null, null];
+  return [o.source, o.ruleId ?? null, o.basis ? JSON.stringify(o.basis) : null, o.runId ?? null];
+}
+
+/** Read a posting's stored origin back. */
+export function originOf(row: { category_source: string | null; category_rule_id: number | null; category_basis: string | null; category_run_id: number | null }): CategoryOrigin | null {
+  if (!row.category_source) return null;
+  let basis: Record<string, unknown> | null = null;
+  try { basis = row.category_basis ? JSON.parse(row.category_basis) : null; } catch { basis = null; }
+  return { source: row.category_source as CategorySource, ruleId: row.category_rule_id, basis, runId: row.category_run_id };
+}
+
+const ORIGIN_COLS = 'category_source, category_rule_id, category_basis, category_run_id';
+
 export interface PostingInput {
   accountId: number;
   /** Signed pence: + money into the account, - money out of it. */
@@ -23,6 +49,8 @@ export interface PostingInput {
   categoryId?: number | null;
   importHash?: string | null;
   bankDescription?: string | null;
+  /** Where its category came from. Leave out for "not recorded"; editing keeps what an unchanged category had. */
+  origin?: CategoryOrigin | null;
 }
 
 export interface TransactionInput {
@@ -208,13 +236,12 @@ function insertTransaction(db: DB, input: TransactionInput): number {
   });
 }
 
-function insertPostings(db: DB, txnId: number, postings: PostingInput[]) {
+function insertPostings(db: DB, txnId: number, postings: PostingInput[]): number[] {
   const ins = db.prepare(
-    'INSERT INTO postings(transaction_id, account_id, amount, category_id, import_hash, bank_description) VALUES (?, ?, ?, ?, ?, ?)',
+    `INSERT INTO postings(transaction_id, account_id, amount, category_id, import_hash, bank_description, ${ORIGIN_COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  for (const p of postings) {
-    ins.run(txnId, p.accountId, p.amount, p.categoryId ?? null, p.importHash ?? null, p.bankDescription ?? null);
-  }
+  return postings.map((p) => Number(ins.run(txnId, p.accountId, p.amount, p.categoryId ?? null, p.importHash ?? null, p.bankDescription ?? null,
+    ...originColumns(p.categoryId, p.origin)).lastInsertRowid));
 }
 
 /**
@@ -240,8 +267,9 @@ export function updateTransaction(db: DB, id: number, input: TransactionInput, o
     const existing = db.prepare('SELECT id FROM transactions WHERE id = ?').get(id);
     if (!existing) throw new ValidationError('Transaction not found');
     const oldPostings = db
-      .prepare('SELECT account_id, import_hash, bank_description FROM postings WHERE transaction_id = ?')
-      .all(id) as { account_id: number; import_hash: string | null; bank_description: string | null }[];
+      .prepare(`SELECT id, account_id, import_hash, bank_description, category_id, ${ORIGIN_COLS} FROM postings WHERE transaction_id = ?`)
+      .all(id) as { id: number; account_id: number; import_hash: string | null; bank_description: string | null; category_id: number | null;
+        category_source: string | null; category_rule_id: number | null; category_basis: string | null; category_run_id: number | null }[];
     const period = resolvePeriod(db, input);
     db.prepare(
       "UPDATE transactions SET date = ?, period = ?, description = ?, merchant = ?, kind = ?, notes = ?, updated_at = datetime('now') WHERE id = ?",
@@ -250,17 +278,31 @@ export function updateTransaction(db: DB, id: number, input: TransactionInput, o
     // Each old fingerprint goes to one new posting on its account, so splitting an imported
     // transaction keeps it recognised on re-import without copying the fingerprint to every part.
     const left = [...oldPostings];
+    // A category that didn't change keeps where it came from (editing only the notes says nothing new about it);
+    // a changed one is yours. Each old posting's origin goes to at most one new posting.
+    const originLeft = [...oldPostings];
+    const carriedFrom: (number | null)[] = [];
     const postings = input.postings.map((p) => {
       const i = left.findIndex((o) => o.account_id === p.accountId && o.import_hash);
       const old = i >= 0 ? left.splice(i, 1)[0] : null;
       const bank = oldPostings.find((o) => o.account_id === p.accountId && o.bank_description);
+      let origin = p.origin;
+      let from: number | null = null;
+      if (origin === undefined && p.categoryId != null) {
+        const j = originLeft.findIndex((o) => o.account_id === p.accountId && o.category_id === p.categoryId);
+        if (j >= 0) { const o = originLeft.splice(j, 1)[0]; origin = originOf(o); from = o.id; } else origin = BY_YOU;
+      }
+      carriedFrom.push(from);
       return {
         ...p,
+        origin,
         importHash: p.importHash ?? old?.import_hash ?? null,
         bankDescription: p.bankDescription ?? bank?.bank_description ?? null,
       };
     });
-    insertPostings(db, id, postings);
+    const newIds = insertPostings(db, id, postings);
+    // A rule's past change follows its posting to the new one, so Undo still finds it.
+    newIds.forEach((nid, k) => { if (carriedFrom[k] != null) db.prepare('UPDATE rule_run_changes SET posting_id = ? WHERE posting_id = ?').run(nid, carriedFrom[k]); });
     syncFor(db, id);
     back?.setAmount(input.postings[0].amount);
   });
@@ -300,8 +342,8 @@ export function mergeIntoTransfer(db: DB, outId: number, inId: number): number {
       monthOf(outTxn.date),
       outId,
     );
-    db.prepare('UPDATE postings SET category_id = NULL WHERE transaction_id = ?').run(outId);
-    db.prepare('UPDATE postings SET transaction_id = ?, category_id = NULL WHERE id = ?').run(outId, i.id);
+    db.prepare(`UPDATE postings SET category_id = NULL, ${NO_ORIGIN} WHERE transaction_id = ?`).run(outId);
+    db.prepare(`UPDATE postings SET transaction_id = ?, category_id = NULL, ${NO_ORIGIN} WHERE id = ?`).run(outId, i.id);
     movePayments(db, inId, outId);
     // Pictures kept with either side stay with the transfer.
     db.prepare('UPDATE transaction_pictures SET transaction_id = ? WHERE transaction_id = ?').run(outId, inId);
@@ -354,13 +396,16 @@ function record(db: DB, trail: ImportTrail | undefined, kind: 'attach' | 'move' 
     .run(trail.batchId, kind, transactionId, postingId, JSON.stringify(before));
 }
 
+const NO_ORIGIN = 'category_source = NULL, category_rule_id = NULL, category_basis = NULL, category_run_id = NULL';
+const SET_ORIGIN = 'category_source = ?, category_rule_id = ?, category_basis = ?, category_run_id = ?';
+
 const touch = (db: DB, id: number) => db.prepare("UPDATE transactions SET updated_at = datetime('now') WHERE id = ?").run(id);
 
 /**
  * Set the category of a whole transaction, or of one posting in a split. Pay-backs linked to it
  * follow. A linked pay-back's own category can't be set: it follows the payment it pays back.
  */
-export function recategorise(db: DB, target: { transactionId: number } | { postingId: number }, categoryId: number | null) {
+export function recategorise(db: DB, target: { transactionId: number } | { postingId: number }, categoryId: number | null, origin: CategoryOrigin | null = BY_YOU) {
   tx(db, () => {
     const id = 'transactionId' in target ? target.transactionId
       : (db.prepare('SELECT transaction_id AS id FROM postings WHERE id = ?').get(target.postingId) as { id: number } | undefined)?.id;
@@ -373,18 +418,25 @@ export function recategorise(db: DB, target: { transactionId: number } | { posti
       if (!cat) throw new ValidationError('Category not found');
       if (cat.kind !== t.kind) throw new ValidationError(`That is an ${cat.kind} category, but this is an ${t.kind}`);
     }
-    if ('postingId' in target) db.prepare('UPDATE postings SET category_id = ? WHERE id = ?').run(categoryId, target.postingId);
-    else db.prepare('UPDATE postings SET category_id = ? WHERE transaction_id = ?').run(categoryId, id);
+    const cols = originColumns(categoryId, origin);
+    if ('postingId' in target) db.prepare(`UPDATE postings SET category_id = ?, ${SET_ORIGIN} WHERE id = ?`).run(categoryId, ...cols, target.postingId);
+    else db.prepare(`UPDATE postings SET category_id = ?, ${SET_ORIGIN} WHERE transaction_id = ?`).run(categoryId, ...cols, id);
     touch(db, id);
     syncFor(db, id);
   });
 }
 
-/** Move everything filed under one category to another (or to none), e.g. when a category is deleted. Pay-backs follow. */
+/**
+ * Move everything filed under one category to another (or to none), e.g. when a category is deleted. Pay-backs follow.
+ * What moved is yours now, with the category it came from noted (pay-backs keep following their payment).
+ */
 export function moveCategory(db: DB, fromId: number, toId: number | null) {
   tx(db, () => {
     const ids = (db.prepare('SELECT DISTINCT transaction_id AS id FROM postings WHERE category_id = ?').all(fromId) as { id: number }[]).map((r) => r.id);
-    db.prepare('UPDATE postings SET category_id = ? WHERE category_id = ?').run(toId, fromId);
+    const from = (db.prepare('SELECT name FROM categories WHERE id = ?').get(fromId) as { name: string } | undefined)?.name ?? null;
+    db.prepare(`UPDATE postings SET category_id = ?, ${SET_ORIGIN} WHERE category_id = ? AND IFNULL(category_source, '') != 'payback'`)
+      .run(toId, ...originColumns(toId, { source: 'you', basis: from ? { movedFrom: from } : null }), fromId);
+    db.prepare(`UPDATE postings SET category_id = ?${toId == null ? `, ${NO_ORIGIN}` : ''} WHERE category_id = ?`).run(toId, fromId);
     for (const id of ids) syncFor(db, id);
   });
 }
@@ -406,9 +458,10 @@ export function makeTransfer(db: DB, id: number, other: { accountId: number; dat
     const r = db.prepare('INSERT INTO postings (transaction_id, account_id, amount, category_id, import_hash, bank_description) VALUES (?, ?, ?, NULL, ?, ?)')
       .run(id, other.accountId, -ps[0].amount, other.importHash ?? null, other.bankDescription ?? null);
     const postingId = Number(r.lastInsertRowid);
-    record(db, trail, 'make_transfer', id, postingId, { kind: t.kind, period: t.period, categories: ps.map((p) => [p.id, p.category_id]) });
+    const origins = db.prepare(`SELECT id, ${ORIGIN_COLS} FROM postings WHERE transaction_id = ? AND id != ?`).all(id, postingId) as any[];
+    record(db, trail, 'make_transfer', id, postingId, { kind: t.kind, period: t.period, categories: ps.map((p) => [p.id, p.category_id, origins.find((o) => o.id === p.id) ?? null]) });
     db.prepare("UPDATE transactions SET kind = 'transfer', period = ?, updated_at = datetime('now') WHERE id = ?").run(monthOf(paidOn), id);
-    db.prepare('UPDATE postings SET category_id = NULL WHERE transaction_id = ? AND id != ?').run(id, postingId);
+    db.prepare(`UPDATE postings SET category_id = NULL, ${NO_ORIGIN} WHERE transaction_id = ? AND id != ?`).run(id, postingId);
     return postingId;
   });
 }
@@ -477,7 +530,9 @@ export function undoImportBatch(db: DB, batchId: number) {
       else {
         db.prepare('DELETE FROM postings WHERE id = ?').run(c.posting_id);
         db.prepare("UPDATE transactions SET kind = ?, period = ?, updated_at = datetime('now') WHERE id = ?").run(b.kind, b.period, c.transaction_id);
-        for (const [pid, cat] of b.categories as [number, number | null][]) db.prepare('UPDATE postings SET category_id = ? WHERE id = ?').run(cat, pid);
+        for (const [pid, cat, o] of b.categories as [number, number | null, any][]) {
+          db.prepare(`UPDATE postings SET category_id = ?, ${SET_ORIGIN} WHERE id = ?`).run(cat, ...originColumns(cat, o ? originOf(o) : null), pid);
+        }
       }
     }
     db.prepare('DELETE FROM import_changes WHERE batch_id = ?').run(batchId);
@@ -520,11 +575,11 @@ export function updateOutsideEntry(db: DB, id: number, e: { date: string; descri
  * File a transaction under the kind, category and month of what it pays back (a person's share of a
  * payment, a share of a bill), or put a pay-back's own filing back. Only the pay-back modules use it.
  */
-export function refile(db: DB, id: number, to: { kind: Kind; categoryId: number | null; period?: string }) {
+export function refile(db: DB, id: number, to: { kind: Kind; categoryId: number | null; period?: string }, origin: CategoryOrigin | null = { source: 'payback' }) {
   tx(db, () => {
     const t = txnRow(db, id);
     db.prepare("UPDATE transactions SET kind = ?, period = ?, updated_at = datetime('now') WHERE id = ?").run(to.kind, to.period ?? t.period, id);
-    db.prepare('UPDATE postings SET category_id = ? WHERE transaction_id = ?').run(to.categoryId, id);
+    db.prepare(`UPDATE postings SET category_id = ?, ${SET_ORIGIN} WHERE transaction_id = ?`).run(to.categoryId, ...originColumns(to.categoryId, origin), id);
   });
 }
 
@@ -536,14 +591,14 @@ export function refile(db: DB, id: number, to: { kind: Kind; categoryId: number 
 export function splitOff(db: DB, fromId: number, amount: number): number {
   return tx(db, () => {
     const t = txnRow(db, fromId);
-    const ps = db.prepare('SELECT account_id, amount, category_id, bank_description FROM postings WHERE transaction_id = ?').all(fromId) as
-      { account_id: number; amount: number; category_id: number | null; bank_description: string | null }[];
+    const ps = db.prepare(`SELECT account_id, amount, category_id, bank_description, ${ORIGIN_COLS} FROM postings WHERE transaction_id = ?`).all(fromId) as
+      { account_id: number; amount: number; category_id: number | null; bank_description: string | null; category_source: string | null; category_rule_id: number | null; category_basis: string | null; category_run_id: number | null }[];
     if (ps.length !== 1 || amount <= 0 || amount >= Math.abs(ps[0].amount)) throw new ValidationError('Only part of a one-account payment can be split off');
     const sign = Math.sign(ps[0].amount);
     const id = Number(db.prepare('INSERT INTO transactions (date, period, description, merchant, kind, notes, import_batch_id) SELECT date, period, description, merchant, kind, notes, import_batch_id FROM transactions WHERE id = ?')
       .run(t.id).lastInsertRowid);
-    db.prepare('INSERT INTO postings (transaction_id, account_id, amount, category_id, bank_description) VALUES (?, ?, ?, ?, ?)')
-      .run(id, ps[0].account_id, sign * amount, ps[0].category_id, ps[0].bank_description);
+    db.prepare(`INSERT INTO postings (transaction_id, account_id, amount, category_id, bank_description, ${ORIGIN_COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, ps[0].account_id, sign * amount, ps[0].category_id, ps[0].bank_description, ps[0].category_source, ps[0].category_rule_id, ps[0].category_basis, ps[0].category_run_id);
     db.prepare('UPDATE postings SET amount = amount - ? WHERE transaction_id = ?').run(sign * amount, fromId);
     return id;
   });

@@ -3,6 +3,16 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.47",
+    "date": "2026-12-12",
+    "changes": [
+      "A rule can now fix the transactions you already have: choose Past ones too and see every one it would change, from what to what, before you save",
+      "Coil leaves alone what you chose yourself, splits, refunds and older categories unless you tick them, and shows where another rule wins and why",
+      "See which budgets it pushes over or back under, then undo the whole change from the message or later from the rule's Past changes",
+      "Why this category? under a transaction's category says what set it (you, a rule, like last time or a well-known place) with a link to the rule"
+    ]
+  },
+  {
     "version": "1.21.46",
     "date": "2026-12-12",
     "changes": [

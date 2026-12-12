@@ -16,8 +16,7 @@ import { type DB, tx, getSetting, setSetting } from './db.ts';
 import { ValidationError } from './money.ts';
 import { addDays, isIsoDate, ukDate } from './dates.ts';
 import { createTransaction, attachImport, detachImport } from './ledger.ts';
-import { loadRules, suggest } from './importers/categorise.ts';
-import { smartCategory } from './importers/smart.ts';
+import { loadRules, categorise } from './importers/categorise.ts';
 import { MATCH_WINDOW_DAYS, TOTAL_ON_ACCOUNT } from './importers/classify.ts';
 import { compare, compareNames, aliasesFrom, rememberNames, sentence, TIP_LIMIT, type Comparison, type Observation } from './matching.ts';
 import { readNotice, appLabel, knownLayout, rememberLayout, recordFailure, IGNORED_LABEL, type PaymentKind } from './notifications.ts';
@@ -378,17 +377,11 @@ function settle(db: DB, id: number, opts: { separate?: boolean } = {}) {
 
   const signed = c.refund ? c.amount! : -c.amount!;
   const income = c.kind === 'income';
-  const rules = loadRules(db);
-  const s = suggest(db, rules, accountId!, c.merchant!, signed, c.date);
   // Money in that isn't a refund is income: only an income category fits it. Anything else, a spending one.
-  let categoryId = s.kind === 'transfer' || (income && s.kind !== 'income') ? null : s.categoryId;
-  if (!categoryId) {
-    const smart = smartCategory(db, c.merchant!, signed);
-    categoryId = smart && (!income || smart.kind === 'income') ? smart.categoryId : null;
-  }
+  const s = categorise(db, loadRules(db), { accountId: accountId!, description: c.merchant!, amount: signed, date: c.date }, { only: income ? 'income' : 'expense' });
   const txnId = createTransaction(db, {
-    date: c.date!, description: s.kind === 'transfer' ? c.merchant! : s.description, kind: income ? 'income' : 'expense',
-    postings: [{ accountId: accountId!, amount: signed, categoryId }],
+    date: c.date!, description: s.description, kind: income ? 'income' : 'expense',
+    postings: [{ accountId: accountId!, amount: signed, categoryId: s.categoryId, origin: s.origin }],
   });
   db.prepare("UPDATE captures SET status = 'posted', transaction_id = ?, needs = '[]' WHERE id = ?").run(txnId, id);
 }
@@ -1014,14 +1007,12 @@ export function unmatch(db: DB, transactionId: number) {
     rememberDifferent(db, cap.merchant, d.bank_description);
     const accountId = cap.account_id!;
     const text = d.bank_description || 'Statement row';
-    const guess = suggest(db, loadRules(db), accountId, text, d.statement_amount, d.statement_date);
     // A purchase (or money back for one), like the capture it was taken for: only a spending category fits.
-    const smart = smartCategory(db, text, d.statement_amount);
-    const categoryId = guess.kind === 'expense' && guess.categoryId ? guess.categoryId : smart?.kind === 'expense' ? smart.categoryId : null;
+    const guess = categorise(db, loadRules(db), { accountId, description: text, amount: d.statement_amount, date: d.statement_date }, { only: 'expense' });
     const batchAlive = d.batch_id != null && db.prepare('SELECT 1 FROM import_batches WHERE id = ?').get(d.batch_id);
     const statementTransactionId = createTransaction(db, {
-      date: d.statement_date, description: guess.kind === 'transfer' ? text : guess.description, kind: 'expense',
-      postings: [{ accountId, amount: d.statement_amount, categoryId, importHash: d.statement_hash, bankDescription: d.bank_description }],
+      date: d.statement_date, description: guess.description, kind: 'expense',
+      postings: [{ accountId, amount: d.statement_amount, categoryId: guess.categoryId, origin: guess.origin, importHash: d.statement_hash, bankDescription: d.bank_description }],
       importBatchId: batchAlive ? d.batch_id : null,
     });
     markUndone();

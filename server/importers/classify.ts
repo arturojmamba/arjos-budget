@@ -9,8 +9,8 @@
 import { type DB } from '../db.ts';
 import { addDays, daysBetween } from '../dates.ts';
 import { isLiability, type Kind } from '../ledger.ts';
-import { loadRules, suggest, type Suggestion as RuleOrHistory } from './categorise.ts';
-import { smartCategory } from './smart.ts';
+import { loadRules, suggest, categorise, type Suggestion as RuleOrHistory } from './categorise.ts';
+import type { CategoryOrigin } from '../ledger.ts';
 import { guessPayback } from '../owed.ts';
 import { captureCandidates, judge, type CaptureCandidate } from '../captures.ts';
 import { aliasesFrom, compareNames, sentence } from '../matching.ts';
@@ -76,6 +76,8 @@ export interface RowSuggestion {
   source: 'rule' | 'history' | 'smart' | 'match' | 'none';
   /** For smart suggestions: the word that matched (e.g. "mcdonald"). */
   smartMatch?: string;
+  /** What to store as the category's origin if the row is created as suggested. */
+  origin?: CategoryOrigin | null;
   /** Money in that looks like someone paying back their share of a payment. */
   paysBack?: { owedId: number; name: string; forDescription: string; forDate: string };
 }
@@ -104,20 +106,10 @@ export function classifyStatement(db: DB, accountId: number, rows: StatementRow[
   const decisions = rows.map((r, i): Decision => {
     const match = matches[i];
     if (match) return { match };
-    const guess = firstGuess(r);
-    let { kind, categoryId, transferAccountId } = guess;
-    let source: RowSuggestion['source'] = guess.source;
-    // (A transfer with no account means past payments went to more than one account: ask, don't guess.)
-    if (source === 'none' && !(kind === 'transfer' && transferAccountId == null)) {
-      const hinted = transferHint(r.description, r.amount, account, others);
-      if (hinted !== undefined) { kind = 'transfer'; transferAccountId = hinted; }
-    }
-    let smartMatch: string | undefined;
-    if (source === 'none' && kind !== 'transfer' && !categoryId) {
-      const smart = smartCategory(db, guess.description, r.amount);
-      if (smart) { kind = smart.kind; categoryId = smart.categoryId; source = 'smart'; smartMatch = smart.matched; }
-    }
-    return { match: null, suggestion: { kind, categoryId, transferAccountId, description: guess.description, source, smartMatch } };
+    const c = categorise(db, rules, { accountId, description: r.description, amount: r.amount, date: r.date },
+      { guess: firstGuess(r), transferHint: () => transferHint(r.description, r.amount, account, others) });
+    return { match: null, suggestion: { kind: c.kind, categoryId: c.categoryId, transferAccountId: c.transferAccountId, description: c.description, source: c.source,
+      smartMatch: c.smartMatch, ...(c.origin ? { origin: c.origin } : {}) } };
   });
 
   // Pay-backs: their name in it, no more than they still owe. Oldest first, so a part payment
@@ -131,7 +123,7 @@ export function classifyStatement(db: DB, accountId: number, rows: StatementRow[
       const s = d.suggestion!;
       const back = guessPayback(db, `${s.description} ${r.bankDescription}`, r.amount, r.date, accountId, owedTaken);
       if (!back) continue;
-      Object.assign(s, { kind: 'expense', categoryId: back.categoryId, transferAccountId: null, source: 'match', smartMatch: undefined,
+      Object.assign(s, { kind: 'expense', categoryId: back.categoryId, transferAccountId: null, source: 'match', smartMatch: undefined, origin: { source: 'payback' },
         paysBack: { owedId: back.owedId, name: back.name, forDescription: back.forDescription, forDate: back.forDate } });
     }
   }

@@ -15,16 +15,17 @@ import type { DB } from './db.ts';
 import { getSetting, setSetting, backup, openDb } from './db.ts';
 import { ValidationError } from './money.ts';
 import { Lock, LOCK_COOKIE, IDLE_CHOICES, readCookie, sessionCookie, clearCookie } from './lock.ts';
-import { createTransaction, updateTransaction, deleteTransaction, simpleToPostings, mergeIntoTransfer, skipCategory, ACCOUNT_TYPES } from './ledger.ts';
+import { createTransaction, updateTransaction, deleteTransaction, simpleToPostings, mergeIntoTransfer, skipCategory, ACCOUNT_TYPES, BY_YOU } from './ledger.ts';
 import { listAccounts, listCategories, listTransactions, getTransaction, monthSummary, monthSpending, monthsWithData } from './queries.ts';
 import {
   createAccount, updateAccount, deleteAccount, createCategory, updateCategory, deleteCategory, reorderCategories, bulkCategorise,
-  createRule, updateRule, testRules, deleteRule, listRules,
+  testRules, deleteRule, listRules,
 } from './admin.ts';
 import { healthChecks } from './health.ts';
 import { getAppearance, getProfile, saveAppearance, saveProfile, saveAvatar } from './personal.ts';
 import { suggestRules, createRules } from './rulesuggest.ts';
-import { loadRules, suggest } from './importers/categorise.ts';
+import { previewPast, saveRule, undoRun, ruleRuns, whyCategory } from './rulepast.ts';
+import { loadRules, categorise } from './importers/categorise.ts';
 import { smartCategory } from './importers/smart.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { MIGRATIONS } from './db.ts';
@@ -280,14 +281,18 @@ route('GET', '/api/transactions', ({ db, query }) =>
 route('GET', '/api/transactions/:id', ({ db, params }) => {
   const t = getTransaction(db, id(params));
   if (!t) throw new ValidationError('Transaction not found');
-  return t;
+  return { ...t, categoryWhy: whyCategory(db, id(params)) };
 });
+route('GET', '/api/transactions/:id/why', ({ db, params }) => whyCategory(db, id(params)));
 route('POST', '/api/transactions', ({ db, body }) => {
   const input = body.postings ? body : simpleToPostings(body);
-  return { id: createTransaction(db, input) };
+  // Entered by hand: whatever category it has is yours, even when Coil suggested it.
+  return { id: createTransaction(db, { ...input, postings: input.postings.map((p: any) => ({ ...p, origin: BY_YOU })) }) };
 });
 route('PUT', '/api/transactions/:id', ({ db, params, body }) => {
-  const input = body.postings ? body : simpleToPostings(body);
+  const raw = body.postings ? body : simpleToPostings(body);
+  // Where a category came from is Coil's to record: an unchanged one keeps its origin, a changed one is yours.
+  const input = { ...raw, postings: raw.postings.map(({ origin, ...p }: any) => p) };
   updateTransaction(db, id(params), input);
   return { ok: true };
 });
@@ -337,9 +342,9 @@ route('POST', '/api/captures/statement/:id', ({ db, params, body }) => {
   const r = settleStatementRow(db, id(params), captureId);
   if (r.kept === 'linked') return r;
   const s = db.prepare('SELECT * FROM import_skipped WHERE id = ?').get(id(params)) as any;
-  const guess = suggest(db, loadRules(db), s.account_id, s.description, s.amount, s.date);
-  const categoryId = guess.kind === 'transfer' ? null : guess.categoryId ?? smartCategory(db, s.description, s.amount)?.categoryId ?? null;
-  return { kept: 'separate', transactionId: restoreSkipped(db, id(params), { kind: s.amount < 0 ? 'expense' : 'income', categoryId }) };
+  const kind = s.amount < 0 ? 'expense' : 'income';
+  const guess = categorise(db, loadRules(db), { accountId: s.account_id, description: s.description, amount: s.amount, date: s.date }, { only: kind });
+  return { kept: 'separate', transactionId: restoreSkipped(db, id(params), { kind, categoryId: guess.categoryId, origin: guess.origin }) };
 });
 route('PUT', '/api/transactions/:id/owed', ({ db, params, body }) => { setOwed(db, id(params), body.people ?? []); return { ok: true }; });
 route('GET', '/api/owed', ({ db }) => ({ items: outstandingOwed(db) }));
@@ -396,15 +401,23 @@ route('GET', '/api/categorise/suggest', ({ db, query }) => {
   const accountId = int(query.get('accountId'));
   if (description.length < 2) return { categoryId: null, source: 'none' };
   if (accountId) {
-    const s = suggest(db, loadRules(db), accountId, description, amount);
-    if (s.categoryId && s.kind !== 'transfer') return { categoryId: s.categoryId, kind: s.kind, source: s.source };
+    const s = categorise(db, loadRules(db), { accountId, description, amount }, { only: 'category' });
+    if (s.categoryId) return s.source === 'smart' ? { categoryId: s.categoryId, kind: s.kind, source: 'smart', matched: s.smartMatch } : { categoryId: s.categoryId, kind: s.kind, source: s.source };
+    return { categoryId: null, source: 'none' };
   }
   const smart = smartCategory(db, description, amount);
   return smart ? { categoryId: smart.categoryId, kind: smart.kind, source: 'smart', matched: smart.matched } : { categoryId: null, source: 'none' };
 });
-route('POST', '/api/rules/bulk', ({ db, body }) => createRules(db, body?.items, body?.fillIn !== false));
-route('POST', '/api/rules', ({ db, body }) => ({ id: createRule(db, body) }));
-route('PUT', '/api/rules/:id', ({ db, params, body }) => { updateRule(db, id(params), body); return { ok: true }; });
+route('POST', '/api/rules/bulk', ({ db, body }) => {
+  const runs: number[] = [];
+  return { ...createRules(db, body?.items, body?.fillIn !== false, (r) => runs.push(r)), runs };
+});
+// With `past` ({ from, to, exclude, include }) a rule also changes the past transactions you ticked, as one run.
+route('POST', '/api/rules', ({ db, body }) => saveRule(db, null, body ?? {}));
+route('PUT', '/api/rules/:id', ({ db, params, body }) => ({ ok: true, ...saveRule(db, id(params), body ?? {}) }));
+route('POST', '/api/rules/preview', ({ db, body }) => previewPast(db, body ?? {}, body?.past ?? null));
+route('GET', '/api/rules/:id/runs', ({ db, params }) => ruleRuns(db, id(params)));
+route('POST', '/api/rules/runs/:id/undo', ({ db, params }) => undoRun(db, id(params)));
 route('POST', '/api/rules/test', ({ db, body }) => testRules(db, body?.description, body?.accountId ?? null));
 route('DELETE', '/api/rules/:id', ({ db, params }) => { deleteRule(db, id(params)); return { ok: true }; });
 
@@ -685,7 +698,7 @@ route('DELETE', '/api/goals/:id', ({ db, params }) => { deleteGoal(db, id(params
 route('GET', '/api/goals/:id/moves', ({ db, params }) => goalMoves(db, id(params)));
 route('POST', '/api/goals/:id/move', ({ db, params, body }) => { moveMoney(db, id(params), body ?? {}); return { ok: true }; });
 route('GET', '/api/skipped', ({ db }) => listSkipped(db));
-route('POST', '/api/skipped/:id/restore', ({ db, params, body }) => ({ id: restoreSkipped(db, id(params), body ?? {}) }));
+route('POST', '/api/skipped/:id/restore', ({ db, params, body }) => ({ id: restoreSkipped(db, id(params), { kind: body?.kind, categoryId: body?.categoryId, transferAccountId: body?.transferAccountId }) }));
 route('DELETE', '/api/skipped/:id', ({ db, params }) => { dismissSkipped(db, id(params)); return { ok: true }; });
 route('DELETE', '/api/imports/:id', ({ db, params }) => { undoImport(db, id(params)); return { ok: true }; });
 

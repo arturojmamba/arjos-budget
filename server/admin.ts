@@ -239,7 +239,7 @@ export interface RuleInput {
   priority?: number;
 }
 
-function cleanRule(db: DB, input: RuleInput) {
+export function cleanRule(db: DB, input: RuleInput) {
   const pattern = str(input.pattern, 'Pattern', 200);
   const matchType = input.matchType ?? 'contains';
   if (!['contains', 'starts_with', 'exact', 'regex'].includes(matchType)) throw new ValidationError('Unknown match type');

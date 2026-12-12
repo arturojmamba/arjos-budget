@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { api } from '../api.ts';
 import { Card, CategorySelect, useApp } from './ui.tsx';
+import { undoneMessage } from '../ruleWords.ts';
 
 export interface RuleSuggestion { merchant: string; pattern: string; categoryId: number; categoryName: string; colour: string; icon: string | null; kind: 'expense' | 'income'; visits: number; share: number; uncategorised: number; last: string }
 export interface RuleRow { id: number; pattern: string; account_id: number | null; category_id: number | null; category_name: string | null; category_colour: string | null }
@@ -19,8 +20,19 @@ export function SuggestedRules({ list, onDone }: { list: RuleSuggestion[]; onDon
   async function create() {
     setBusy(true);
     try {
-      const r = await api.post<{ created: number; filled: number }>('/api/rules/bulk', { items: picked.map((s) => ({ pattern: s.pattern, categoryId: cats[s.pattern] })), fillIn });
-      toast(`Created ${r.created} rule${r.created === 1 ? '' : 's'}${r.filled ? ` and categorised ${r.filled} past transaction${r.filled === 1 ? '' : 's'}` : ''}`);
+      const r = await api.post<{ created: number; filled: number; runs: number[] }>('/api/rules/bulk', { items: picked.map((s) => ({ pattern: s.pattern, categoryId: cats[s.pattern] })), fillIn });
+      const said = `Created ${r.created} rule${r.created === 1 ? '' : 's'}${r.filled ? ` and categorised ${r.filled} past transaction${r.filled === 1 ? '' : 's'}` : ''}`;
+      // Undo puts back the categories it filled in (the rules stay; delete them from the list if you don't want them).
+      const undo = async () => {
+        try {
+          let restored = 0, skipped = 0;
+          for (const id of r.runs ?? []) { const u = await api.post<{ restored: number; skipped: number }>(`/api/rules/runs/${id}/undo`, {}); restored += u.restored; skipped += u.skipped; }
+          toast(undoneMessage({ restored, skipped }));
+          refresh();
+          onDone();
+        } catch (e: any) { toast(e.message, 'error'); }
+      };
+      if (r.runs?.length) toast(said, 'ok', { label: 'Undo', run: undo }); else toast(said);
       refresh();
       onDone();
     } catch (e: any) { toast(e.message, 'error'); } finally { setBusy(false); }

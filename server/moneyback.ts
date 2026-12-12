@@ -78,7 +78,7 @@ function restore(db: DB, r: Row) {
     r = root;
   }
   db.prepare('DELETE FROM money_back WHERE id = ?').run(r.id);
-  refile(db, r.transaction_id, { kind: r.was_kind, categoryId: r.was_category_id, period: r.was_period });
+  refile(db, r.transaction_id, { kind: r.was_kind, categoryId: r.was_category_id, period: r.was_period }, null);
 }
 
 /** Undo a link: the money in goes back to what it was (joined back into one, if it was split). */

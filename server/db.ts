@@ -863,6 +863,46 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX budget_cover_parts_cover ON budget_cover_parts(cover_id);
   CREATE INDEX budget_cover_parts_from ON budget_cover_parts(from_budget_id);
   `,
+  // v42: where a category came from, and rules applied to past transactions (docs/specs/rules.md). Each posting
+  // records how it got its category: you, a rule (its id, and its pattern at the time in category_basis), how the
+  // same place was filed before (that transaction), Coil's built-in merchant list (the word it recognised), the
+  // payment it pays back, or a bill. NULL means Coil didn't record it (everything categorised before v42). A rule
+  // run changes past postings' categories as one operation, keeping each one's category and source before, so
+  // Undo puts them back. No foreign keys from postings or from changes to postings: the ledger rebuilds a
+  // transaction's postings when it's edited and points the run's changes at the new ones. Only additions.
+  `
+  ALTER TABLE postings ADD COLUMN category_source TEXT CHECK (category_source IS NULL OR category_source IN ('you','rule','history','smart','payback','bill'));
+  ALTER TABLE postings ADD COLUMN category_rule_id INTEGER;
+  ALTER TABLE postings ADD COLUMN category_basis TEXT;
+  ALTER TABLE postings ADD COLUMN category_run_id INTEGER;
+  CREATE TABLE rule_runs (
+    id INTEGER PRIMARY KEY,
+    rule_id INTEGER REFERENCES rules(id) ON DELETE SET NULL,
+    pattern TEXT NOT NULL,
+    match_type TEXT NOT NULL,
+    category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+    from_date TEXT,
+    to_date TEXT,
+    changed INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    undone_at TEXT
+  );
+  CREATE INDEX rule_runs_rule ON rule_runs(rule_id);
+  CREATE TABLE rule_run_changes (
+    id INTEGER PRIMARY KEY,
+    run_id INTEGER NOT NULL REFERENCES rule_runs(id) ON DELETE CASCADE,
+    posting_id INTEGER NOT NULL,
+    transaction_id INTEGER NOT NULL,
+    before_category_id INTEGER,
+    before_source TEXT,
+    before_rule_id INTEGER,
+    before_basis TEXT,
+    before_run_id INTEGER,
+    after_category_id INTEGER NOT NULL
+  );
+  CREATE INDEX rule_run_changes_run ON rule_run_changes(run_id);
+  CREATE INDEX rule_run_changes_posting ON rule_run_changes(posting_id);
+  `,
 ];
 
 export function openDb(file: string): DB {

@@ -5,10 +5,9 @@
 import { type DB, tx } from '../db.ts';
 import { ValidationError } from '../money.ts';
 import { isIsoDate } from '../dates.ts';
-import { createTransaction } from '../ledger.ts';
+import { createTransaction, BY_YOU, type CategoryOrigin } from '../ledger.ts';
 import { addPicture } from '../pictures.ts';
-import { loadRules, suggest } from '../importers/categorise.ts';
-import { smartCategory } from '../importers/smart.ts';
+import { loadRules, categorise } from '../importers/categorise.ts';
 import { linkDocument } from './read.ts';
 
 export interface ReceiptMatch {
@@ -62,11 +61,12 @@ export function saveReceipt(db: DB, documentId: number, input: SaveReceipt): { t
       if (!isIsoDate(c.date)) throw new ValidationError('Fill in the date from the receipt');
       if (!description) throw new ValidationError('Fill in where it was from');
       let categoryId = c.categoryId === undefined || c.categoryId === null ? null : Number(c.categoryId);
+      let origin: CategoryOrigin | null = categoryId === null ? null : BY_YOU;
       if (categoryId === null) {
-        const s = suggest(db, loadRules(db), accountId, description, -amount, c.date as string);
-        categoryId = (s.kind === 'transfer' ? null : s.categoryId) ?? smartCategory(db, description, -amount)?.categoryId ?? null;
+        const s = categorise(db, loadRules(db), { accountId, description, amount: -amount, date: c.date as string }, { only: 'expense' });
+        categoryId = s.categoryId; origin = s.origin;
       }
-      transactionId = createTransaction(db, { date: c.date as string, description, kind: 'expense', postings: [{ accountId, amount: -amount, categoryId }] });
+      transactionId = createTransaction(db, { date: c.date as string, description, kind: 'expense', postings: [{ accountId, amount: -amount, categoryId, origin }] });
       created = true;
     }
     if (input.picture?.data) {

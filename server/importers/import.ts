@@ -2,7 +2,8 @@ import crypto from 'node:crypto';
 import { type DB, tx } from '../db.ts';
 import { ValidationError } from '../money.ts';
 import { isIsoDate } from '../dates.ts';
-import { createTransaction, isLiability, normaliseMerchant, attachImport, movePosting, makeTransfer, undoImportBatch, type Kind } from '../ledger.ts';
+import { createTransaction, isLiability, normaliseMerchant, attachImport, movePosting, makeTransfer, undoImportBatch, BY_YOU, type Kind, type CategoryOrigin } from '../ledger.ts';
+import { categorise, loadRules, type RuleRow } from './categorise.ts';
 import { parseStatement } from './csv.ts';
 import { PRESETS, applyMapping, detectPreset, findHeaderRow, guessMapping, type Mapping, type RawRow } from './presets.ts';
 import { lateArrivals } from '../debts.ts';
@@ -232,6 +233,12 @@ export function commitImport(db: DB, input: CommitInput) {
     let created = 0, matched = 0, skipped = 0, rulesCreated = 0;
     const hashTaken = db.prepare('SELECT 1 FROM postings WHERE account_id = ? AND import_hash = ?');
     const keepSkipped = db.prepare('INSERT INTO import_skipped (batch_id, account_id, date, description, bank_description, amount, hash, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    // Where each new row's category came from, worked out before any row is added (so one row isn't "history" for the next).
+    const rules = loadRules(db);
+    const origins = new Map<CommitRow, CategoryOrigin>();
+    for (const row of input.rows) {
+      if (row.action === 'create' && row.kind !== 'transfer' && row.categoryId != null) origins.set(row, originOfRow(db, rules, input.accountId, row));
+    }
 
     for (const row of input.rows) {
       if (row.action === 'skip') {
@@ -303,7 +310,7 @@ export function commitImport(db: DB, input: CommitInput) {
                 { accountId: row.transferAccountId, amount: -row.amount },
               ];
             })()
-          : [{ accountId: input.accountId, amount: row.amount, categoryId: row.categoryId, importHash: row.hash, bankDescription: row.bankDescription }];
+          : [{ accountId: input.accountId, amount: row.amount, categoryId: row.categoryId, importHash: row.hash, bankDescription: row.bankDescription, origin: origins.get(row) ?? null }];
       // A pay-back is created as plain money in, then linked (which files it with the payment).
       const payback = row.owedId != null && row.kind !== 'transfer' && row.amount > 0;
       const txnId = createTransaction(db, {
@@ -378,8 +385,20 @@ export function listSkipped(db: DB) {
   }));
 }
 
+/**
+ * Where a row's category came from: what Coil suggested for it, if you kept that (the statement's own words or the
+ * name a rule gave it), otherwise your choice in the preview.
+ */
+function originOfRow(db: DB, rules: RuleRow[], accountId: number, row: CommitRow): CategoryOrigin {
+  for (const text of new Set([String(row.bankDescription ?? '').split(' | ')[0], String(row.description ?? '')].filter(Boolean))) {
+    const c = categorise(db, rules, { accountId, description: text, amount: row.amount, date: row.date });
+    if (c.categoryId === row.categoryId && c.kind === row.kind && c.origin) return c.origin;
+  }
+  return BY_YOU;
+}
+
 /** Import a previously skipped row as a transaction (it stays part of its original import, so undo still works). */
-export function restoreSkipped(db: DB, id: number, input: { kind?: Kind; categoryId?: number | null; transferAccountId?: number | null }) {
+export function restoreSkipped(db: DB, id: number, input: { kind?: Kind; categoryId?: number | null; transferAccountId?: number | null; origin?: CategoryOrigin | null }) {
   const s = db.prepare('SELECT * FROM import_skipped WHERE id = ?').get(id) as any;
   if (!s) throw new ValidationError('That row has already been restored or dismissed');
   return tx(db, () => {
@@ -391,7 +410,7 @@ export function restoreSkipped(db: DB, id: number, input: { kind?: Kind; categor
     if (kind === 'transfer' && !input.transferAccountId) throw new ValidationError('Choose which account this transfer is with');
     const postings = kind === 'transfer'
       ? [{ accountId: s.account_id, amount: s.amount, importHash: s.hash, bankDescription: s.bank_description }, { accountId: input.transferAccountId!, amount: -s.amount }]
-      : [{ accountId: s.account_id, amount: s.amount, categoryId: input.categoryId ?? null, importHash: s.hash, bankDescription: s.bank_description }];
+      : [{ accountId: s.account_id, amount: s.amount, categoryId: input.categoryId ?? null, importHash: s.hash, bankDescription: s.bank_description, origin: input.origin === undefined ? BY_YOU : input.origin }];
     const txId = createTransaction(db, { date: s.date, description: s.description, kind, postings, importBatchId: s.batch_id });
     db.prepare('DELETE FROM import_skipped WHERE id = ?').run(id);
     db.prepare('UPDATE import_batches SET created_count = created_count + 1, skipped_count = MAX(0, skipped_count - 1) WHERE id = ?').run(s.batch_id);

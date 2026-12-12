@@ -13,7 +13,7 @@ Inspiration: Arc (https://arc.moi/docs/). Research the relevant Arc pages before
 | 1st | 1 | Intelligent transaction matching | 1 Intelligent automation | **Done** (released in 1.21.42) | [specs/matching.md](specs/matching.md) |
 | 2nd | 2 | Bank notification capture | 1 Intelligent automation | **Done** (released in 1.21.43) | [specs/notifications.md](specs/notifications.md) |
 | 3rd | 3 | Cover overspending | 2 Smarter money management | **Done** (released in 1.21.46) | [specs/covers.md](specs/covers.md) |
-| 4th | 4 | Retroactive categorisation rules | 2 Smarter money management | **Next** | — |
+| 4th | 4 | Retroactive categorisation rules | 2 Smarter money management | **Done** (released in 1.21.47) | [specs/rules.md](specs/rules.md) |
 | 5th | 5 | Subscription merging | 2 Smarter money management | Not started | — |
 | 6th | 6 | Automatic currency conversion | 3 Travel and currencies | Not started | — |
 | 7th | 7 | Trip mode | 3 Travel and currencies | Not started | — |
@@ -371,12 +371,149 @@ New:
 
 ---
 
+## Sprint 4: Retroactive categorisation rules (done)
+
+**Objective.** Let a rule update past transactions as well as new ones, with a preview of what changes and an Undo for the whole update. Say why a transaction has its category, using only what Coil recorded. The full description is in [specs/rules.md](specs/rules.md).
+
+**Research.** Arc applies rules to past transactions. Coil adds three things: a preview of each change, the transactions a rule leaves alone with the reason, and Undo as one operation at any time. Coil also records where each category came from.
+
+**Owner's decisions (2026-12-12):**
+- Older categories with no recorded source are **kept as they are, unticked**, with one click to tick the group.
+- There is no "make this one win" control: conflicts between rules are explained, not resolved.
+- The design preview was approved before the UI was built.
+
+### What was built
+
+- **Where each category came from** is now recorded on every posting:
+  - `category_source` is one of `you`, `rule`, `history`, `smart`, `payback` or `bill`, and NULL means not recorded;
+  - beside it are the rule, the basis (the rule's pattern at the time, the earlier transaction, or the word recognised) and the run.
+  - Every ledger write sets these columns:
+    - `updateTransaction` keeps an unchanged category's source, and a changed one becomes `you`;
+    - `recategorise` and bulk categorise set `you`;
+    - `moveCategory` sets `you` with `movedFrom`;
+    - `refile` sets `payback`;
+    - `splitOff` copies the source;
+    - transfers clear it;
+    - Undo import restores it.
+  - The API never takes a source from the client.
+- **One `categorise()`** (`server/importers/categorise.ts`) serves every route:
+  - statements, with the transfer hint;
+  - both capture paths: Apple Pay, and bank alerts with the late statement;
+  - receipts;
+  - a statement row kept apart;
+  - the suggestion while typing.
+
+  `only` keeps a guess only if its kind fits. A bill's recorded payment is `bill`.
+- **`server/rulepast.ts`:**
+  - `previewPast` sorts transactions into groups: would change, already right, kept, another rule (with why it wins), and can't change. It also reports what a rule takes over, what no longer matches, pay-backs that move, and monthly budgets pushed over or back under. It works by saving and rolling back.
+  - `saveRule` takes `past`.
+  - `undoRun` skips what has changed since.
+  - `ruleRuns` and `whyCategory`.
+  - Filling in from suggested rules is now a run too, so it can be undone.
+- **UI:**
+  - **Past transactions** in the rule dialog: a summary sentence; New ones only / Past ones too; a range (Last 12 months, All time, Choose dates); paged tabs (Would change, Kept with Tick all, Another rule); Before and after; and "Save and change n";
+  - a toast with **Undo**;
+  - **Past changes** in the rule's dialog, with Undo for each;
+  - **Why this category?** under a transaction's category, with Open rule and Undo those n;
+  - Undo in the toast for suggested rules;
+  - new wording in the Rules footer.
+  - The code is in `web/components/RulePast.tsx`, with the wording in `web/ruleWords.ts`.
+
+### Architectural decisions
+
+- **The source is stored on the posting, not worked out afterwards.** "Why" can then never claim more than Coil knows. Older categories say "Coil didn't record how this got its category".
+- **The new posting columns have no foreign keys.** SQLite's DROP COLUMN fails on foreign-key columns (needed for `UNDO_CAPTURES`), and the ledger rebuilds postings on edit. A deleted rule shows as "a rule you've since deleted".
+- **A run stores each posting's full state from before the change.** Undo restores exactly that, and skips what the user has changed since rather than overwriting it.
+- **Kept and Another rule are shown, never acted on silently.** Coil finds and the user confirms.
+
+### Database changes (migration v42, additions only)
+
+- `postings` gains four columns:
+  - `category_source` (CHECK on the six values or NULL);
+  - `category_rule_id`;
+  - `category_basis` (JSON);
+  - `category_run_id`.
+- `rule_runs (id, rule_id → rules ON DELETE SET NULL, pattern, match_type, category_id → categories ON DELETE SET NULL, from_date, to_date, changed, created_at, undone_at)`.
+- `rule_run_changes (id, run_id → rule_runs ON DELETE CASCADE, posting_id, transaction_id, before_category_id, before_source, before_rule_id, before_basis, before_run_id, after_category_id)`.
+- `UNDO_CAPTURES` in `tests/fixtures.ts` drops all of it.
+
+### API
+
+New:
+- `POST /api/rules/preview`;
+- `GET /api/rules/:id/runs`;
+- `POST /api/rules/runs/:id/undo`;
+- `GET /api/transactions/:id/why`.
+
+Changed:
+- `POST` and `PUT /api/rules` accept `past` and return `run`;
+- `GET /api/transactions/:id` adds `categoryWhy`;
+- `POST /api/rules/bulk` adds `runs`.
+
+`POST /api/capture` is untouched.
+
+### Tests
+
+- `tests/category-source.test.ts` (9 tests): each route records the right source:
+  - hand entry, edits, splits and transfers;
+  - import with Undo;
+  - captures, bills, pay-backs, and deleting a category;
+  - the client can't set a source.
+- `tests/rules-past.test.ts` (13 tests):
+  - the groups, and which rule wins and why;
+  - taking over, and no longer matching;
+  - range, exclude and include;
+  - the preview matching what's saved;
+  - budgets and pay-backs;
+  - Undo, including what changed since, and twice;
+  - transfer and rename-only rules refused;
+  - suggested-rule fill-in as runs;
+  - "Why this category?".
+- `tests/rule-words.test.ts` (4 tests): the summary, the range sent to the server, Undo's message, and every "why" sentence.
+- No existing test changed. The full suite passes (532: the 506 before it, plus 26). `npm run build` passes. `npm run typecheck` reports only the two errors that predate Sprint 1.
+- In the browser, on a demo database in a scratch folder (not `data/finance.db`), with some sources seeded:
+  - the rule dialog at 1280, 800 and 393×812, in dark and light mode;
+  - every tab;
+  - Tick all;
+  - saving, the toast's Undo ("12 put back"), and Past changes;
+  - Open rule;
+  - Why this category?, opened with the keyboard;
+  - Hide balances (amounts show as £••••);
+  - no console errors.
+- The preview takes 3–7 ms on the 916-transaction demo.
+
+### Known limitations
+
+- Categories set before 1.21.47 have no recorded source. They show as "Kept · how it was set wasn't recorded", and "why" says so.
+- Before and after covers monthly budgets only, not weekly or yearly ones.
+- Rules that make transfers or only rename can't change past transactions.
+- A rule can't be made to win a conflict from the preview: change the other rule, or its priority, instead.
+- Splits are always kept, because a rule sets one category for the whole transaction.
+
+### State of the work
+
+- Approved by the owner on 2026-12-12 and released as 1.21.47 (tag `v1.21.47`, on `main`). The tag starts `.github/workflows/desktop.yml`.
+- No owner follow-ups are open for Sprint 4. The Sprint 2 follow-ups are still open.
+- **To try it on a demo database:**
+  1. Build one in a scratch folder with `scripts/demo.ts <scratch>/demo.db`.
+  2. All its categories are unrecorded, so give some postings a source first, for example `UPDATE postings SET category_source='smart' WHERE …`.
+  3. Run the server with `FINANCE_DB` pointing at the demo (`coil-sprint4` in `.claude/launch.json` is an example; its scratch path is temporary).
+  4. Make a rule and choose Past ones too.
+
+---
+
 ## Considerations for future sprints
 
 - **Every sprint:** run payments through `compare()` in `server/matching.ts`, never a new amount-and-date query. Record any new kind of match in `match_decisions`, adding columns for new sources. Keep "unsure means it waits and doesn't count" wherever another sighting already counts.
-- **Next up is Sprint 4** (the order is 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8). Plan it first and wait for approval.
-- **Every sprint:** the next migration is v42, and each new table needs its drop in `UNDO_CAPTURES` (`tests/fixtures.ts`). Shared UI added so far: `Compare` (side by side, Captures.tsx), the toast's one action (Undo), and `CoverSheet`'s before-and-after (DESIGN.md › Interaction).
-- **Every sprint since Sprint 2:** a payment can now be seen by up to three sources (Apple Pay, a bank alert, a statement). Code that reads `captures` must ignore second sightings (`same_as IS NOT NULL`) wherever it means "the capture that counts this payment"; `captureCandidates`, `captureOfPosting`, `captureStates` and `latestDecision` show how. The next migration is v42 (v41 is Sprint 3's covers); add its undo to `tests/fixtures.ts`.
+- **Next up is Sprint 5** (Subscription merging; the order is 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8). Plan it first and wait for approval.
+- **Every sprint:** the next migration is **v43**, and each new table or column needs its drop in `UNDO_CAPTURES` (`tests/fixtures.ts`). Shared UI added so far:
+  - `Compare` (side by side, Captures.tsx);
+  - the toast's one action (Undo);
+  - `CoverSheet`'s before-and-after;
+  - Sprint 4's paged preview with Would change / Kept / Another rule tabs (`PastTransactions`, RulePast.tsx).
+
+  See DESIGN.md › Interaction.
+- **Every sprint since Sprint 2:** a payment can now be seen by up to three sources (Apple Pay, a bank alert, a statement). Code that reads `captures` must ignore second sightings (`same_as IS NOT NULL`) wherever it means "the capture that counts this payment"; `captureCandidates`, `captureOfPosting`, `captureStates` and `latestDecision` show how. The next migration is v43 (v42 is Sprint 4's category sources and rule runs); add its undo to `tests/fixtures.ts`.
 - **After Sprint 2:**
   - Captures carry `kind`; Sprint 4's categorisation sources should treat a capture's category the same as a statement row's (one `suggest()` path).
   - Sprint 6: a foreign bank alert already waits with need `pounds` and keeps the original amount in `raw.amount`.
@@ -388,10 +525,12 @@ New:
   - Sprint 4: recategorising past transactions changes budgets' spending in past months. A cover stays as saved; if a source then has less left than it gave, it simply shows as over. That's honest, but Sprint 4's preview should mention budgets it pushes over.
   - Sprint 5: a merged subscription changes nothing for covers (bills sit in fixed categories, outside budgets), but Afford's and the cover suggestion's "bills still to pay inside a budget" both read Plan's `coveredBy`; keep that working.
   - Sprint 6: a foreign purchase's estimated GBP amount counts in budgets now; when it's confirmed at a different amount, a cover made against the estimate stays (it may leave a few pence over or under).
-- **Sprint 4 (rules):**
-  - The categorisation order is rule, then history, then transfer hint, then built-in merchant recognition (`smart.ts`), then pay-back. It lives in `server/importers/classify.ts` and `categorise.ts`, and captures use `suggest()` plus `smartCategory`.
-  - Where a category came from **isn't stored** yet. "Why this category?" needs that recorded first, and must say nothing it can't support.
-  - `rulesuggest.ts` already proposes rules.
+- **After Sprint 4** (rules, `server/rulepast.ts`):
+  - Every categorisation goes through `categorise()` (`server/importers/categorise.ts`) and returns an origin. A new route that sets a category must pass it to the ledger (`PostingInput.origin`). Anything a person does is `BY_YOU`. Never take a source from the client.
+  - Ledger code that rebuilds or moves postings must keep `category_source`, `category_rule_id`, `category_basis` and `category_run_id`, and repoint `rule_run_changes.posting_id` (see `updateTransaction`, `splitOff`).
+  - Sprint 5: merging subscriptions must keep each payment's category and its origin. Recording a bill's payment sets `bill`. If a merge recategorises payments, it should be a run-like undoable operation using the same toast-and-history pattern.
+  - Sprint 6: a converted amount doesn't change a category. A foreign capture that settles still goes through `categorise()` with `only`.
+  - Sprint 8: each receipt item should use `categorise(…, { only: 'expense' })` and keep its origin. `splitOff` copies origins already.
 - **Sprint 5 (subscriptions):**
   - `server/recurring.ts` holds bills and subscriptions, price changes and `autoMatch`. Merchant grouping can reuse `nameKey`/`compareNames` and the `merchant_aliases` idea, kept separate from purchase matching.
 - **Sprint 6 (currency):**

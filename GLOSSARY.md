@@ -161,6 +161,32 @@ _Avoid_: Transfer, move (those move money between accounts), reallocate, Assign 
 The cash in your current accounts that nothing is waiting for before your next pay: available cash, plus income still to come in before then, less what's due (card payments counted once), what's left in your budgets, planned saving and Keep at least. Assigning it to a budget changes the plan; only a recorded transfer moves it.
 _Avoid_: Free to spend (that's the month's income less spending), Buffer (that's the pay's leftover after the plan), spare cash
 
+## Categories
+
+**Rule**:
+"When the description contains this, set this category (or make it a transfer, or rename it)." Rules are checked in order: priority, then longer text, then newer. The first rule that sets a category or a transfer wins.
+_Avoid_: Filter, automation
+
+**Where a category came from**:
+What set a transaction's category, recorded from 1.21.47:
+- you;
+- a rule;
+- like last time (history);
+- a well-known place (smart);
+- money back following its purchase (pay-back);
+- a bill's payment.
+
+Categories set earlier have none recorded, and Coil says so rather than guessing. See docs/specs/rules.md.
+_Avoid_: Confidence, reason (it's a fact Coil kept, not a guess)
+
+**Past changes** (rule run):
+One save of a rule that changed past transactions. Coil keeps what each transaction was before, so the whole change can be undone at once, any time. Undo leaves alone anything you've changed since.
+_Avoid_: Batch, bulk edit
+
+**Kept**:
+A past transaction a rule matches but leaves as it is unless you tick it: you chose its category, it's split, a refund, skipped, a bill's, or its source wasn't recorded.
+_Avoid_: Ignored, excluded (those are the ones you untick)
+
 ## Goals
 
 **Added** (to a goal):

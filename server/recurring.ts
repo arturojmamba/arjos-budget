@@ -454,11 +454,14 @@ export function setPayment(db: DB, recurringId: number, i: PaymentInput) {
       paidDate = i.record.date ?? i.dueDate;
       if (!isIsoDate(paidDate)) throw new ValidationError('Invalid date');
       const base = { date: paidDate, description: r.name, accountId: r.account_id, amount };
-      txnId = createTransaction(db, simpleToPostings(
+      const input = simpleToPostings(
         r.type === 'saving' ? { ...base, kind: 'transfer', toAccountId: r.transfer_account_id }
           : r.type === 'income' ? { ...base, kind: 'income', categoryId: r.category_id }
           : { ...base, kind: 'expense', categoryId: r.category_id },
-      ), { matchBills: false }); // linked to this bill just below
+      );
+      // Its category is the bill's, so that's what "Why this category?" says.
+      const origin = { source: 'bill' as const, basis: { recurringId: r.id, name: r.name } };
+      txnId = createTransaction(db, { ...input, postings: input.postings.map((p) => ({ ...p, origin })) }, { matchBills: false }); // linked to this bill just below
     }
     markPayment(db, recurringId, i.dueDate, { status: 'paid', transactionId: txnId, amount, paidDate });
   });

@@ -5,6 +5,7 @@ import { SuggestedRules, type RuleSuggestion } from '../components/RuleSuggestio
 import { setParams, useRoute } from '../router.ts';
 import { Icon, CatGlyph, CATEGORY_ICONS } from '../components/Icon.tsx';
 import { looksLikeTransfer, shortDate } from '../format.ts';
+import { PastTransactions, PastChanges, newPastChoice, pastScope, usePastPreview, savedToast, useUndoRun, type PastChoice } from '../components/RulePast.tsx';
 
 const COLOURS = ['#16a34a', '#f97316', '#0ea5e9', '#ec4899', '#8b5cf6', '#6366f1', '#eab308', '#b45309', '#14b8a6', '#06b6d4', '#f43f5e', '#3b82f6', '#dc2626', '#059669', '#d946ef', '#64748b'];
 
@@ -259,6 +260,7 @@ const PAGE = 25;
 
 function Rules() {
   const { toast, refresh, categories, accounts } = useApp();
+  const { params } = useRoute();
   const { data: rules, reload } = useData<Rule[]>(() => api.get('/api/rules'), []);
   const { data: suggestions, reload: reloadSuggestions } = useData<RuleSuggestion[]>(() => api.get('/api/rules/suggestions'), []);
   const [editing, setEditing] = useState<Rule | 'new' | null>(null);
@@ -271,6 +273,14 @@ function Rules() {
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [test, setTest] = useState('');
   const [testResult, setTestResult] = useState<{ winner: number | null; matches: number[] } | null>(null);
+  // "Open rule" from a transaction's "Why this category?" lands here with ?rule=<id>.
+  const openId = Number(params.get('rule')) || null;
+  useEffect(() => {
+    if (!openId || !rules) return;
+    const r = rules.find((x) => x.id === openId);
+    if (r) setEditing(r);
+    setParams('/categories', { tab: 'rules' });
+  }, [openId, rules]);
 
   // Test a bank description as you type.
   useEffect(() => {
@@ -395,7 +405,7 @@ function Rules() {
             <button className="btn btn-sm" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>Next <Icon name="chevron-right" size={14} /></button>
           </div>
         )}
-        <p className="muted small rules-foot">Rules are checked from the top: longer, more specific text wins over shorter text. Only new imports are affected; editing a rule doesn't change past transactions.</p>
+        <p className="muted small rules-foot">Rules are checked from the top: longer, more specific text wins over shorter text. A rule changes past transactions only when you choose Past ones too, and that can be undone.</p>
       </Card>
       {editing && <RuleForm rule={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={reloadAll} />}
       {confirmNode}
@@ -404,7 +414,7 @@ function Rules() {
 }
 
 function RuleForm({ rule, onClose, onSaved }: { rule: Rule | null; onClose: () => void; onSaved: () => void }) {
-  const { toast } = useApp();
+  const { toast, categories, meta } = useApp();
   const [pattern, setPattern] = useState(rule?.pattern ?? '');
   const [matchType, setMatchType] = useState(rule?.matchType ?? 'contains');
   const [accountId, setAccountId] = useState<number | null>(rule?.accountId ?? null);
@@ -413,24 +423,46 @@ function RuleForm({ rule, onClose, onSaved }: { rule: Rule | null; onClose: () =
   const [transferAccountId, setTransfer] = useState<number | null>(rule?.transferAccountId ?? null);
   const [renameTo, setRenameTo] = useState(rule?.renameTo ?? '');
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [past, setPast] = useState<PastChoice>(newPastChoice);
+  const [runsVersion, setRunsVersion] = useState(0);
+  const undoRun = useUndoRun();
+
+  const body = {
+    pattern, matchType, accountId, renameTo: renameTo || null, priority: rule?.priority ?? 0,
+    categoryId: action === 'category' ? categoryId : null,
+    transferAccountId: action === 'transfer' ? transferAccountId : null,
+  };
+  // The preview needs a rule that could be saved: some text, and something for it to do.
+  const ready = pattern.trim().length > 0 && (body.categoryId != null || body.transferAccountId != null || !!body.renameTo);
+  const preview = usePastPreview(ready ? { ...body, id: rule?.id ?? null } : null, past, meta.today);
+  const changing = past.on && !!preview?.allowed ? preview.counts.selected : 0;
+  const ruleCategory = categories.find((c) => c.id === body.categoryId)?.name ?? null;
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
+    setBusy(true);
     try {
-      const body = {
-        pattern, matchType, accountId, renameTo: renameTo || null, priority: rule?.priority ?? 0,
-        categoryId: action === 'category' ? categoryId : null,
-        transferAccountId: action === 'transfer' ? transferAccountId : null,
-      };
-      if (rule) await api.put(`/api/rules/${rule.id}`, body); else await api.post('/api/rules', body);
-      toast(rule ? 'Rule saved' : 'Rule created');
+      const withPast = changing > 0 ? { ...body, past: pastScope(past, meta.today) } : body;
+      const r = rule ? await api.put<{ run: { id: number; changed: number } | null }>(`/api/rules/${rule.id}`, withPast)
+        : await api.post<{ run: { id: number; changed: number } | null }>('/api/rules', withPast);
+      if (r.run) toast(...savedToast(r.run.changed, () => undoRun(r.run!.id, onSaved)));
+      else toast(rule ? 'Rule saved' : 'Rule created');
       onSaved();
       onClose();
-    } catch (err: any) { setError(err.message); }
+    } catch (err: any) { setError(err.message); setRunsVersion((v) => v + 1); } finally { setBusy(false); }
   }
 
+  const footer = (
+    <>
+      {changing > 0 && <span className="muted small cover-tally past-tally" aria-live="polite">{changing} past transaction{changing === 1 ? '' : 's'} will change</span>}
+      <span className="spacer" />
+      <button className="btn" onClick={onClose}>Cancel</button>
+      <button className="btn btn-primary" form="rule-form" type="submit" disabled={busy}>{changing > 0 ? `Save and change ${changing}` : 'Save'}</button>
+    </>
+  );
   return (
-    <Modal title={rule ? 'Edit rule' : 'New rule'} onClose={onClose} footer={<><span className="spacer" /><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" form="rule-form" type="submit">Save</button></>}>
+    <Modal title={rule ? 'Edit rule' : 'New rule'} onClose={onClose} footer={footer}>
       <form id="rule-form" className="form" onSubmit={save}>
         <div className="grid-2">
           <Field label="When the description"><select value={matchType} onChange={(e) => setMatchType(e.target.value)}>
@@ -448,7 +480,9 @@ function RuleForm({ rule, onClose, onSaved }: { rule: Rule | null; onClose: () =
           ? <Field label="Category"><CategorySelect value={categoryId} onChange={setCategoryId} noneLabel="Choose a category…" /></Field>
           : <Field label="Other account"><AccountSelect value={transferAccountId} onChange={setTransfer} /></Field>}
         <Field label="Rename to (optional)"><input value={renameTo} onChange={(e) => setRenameTo(e.target.value)} placeholder="Transport for London" /></Field>
-        {error && <p className="form-error">{error}</p>}
+        <PastTransactions preview={ready ? preview : null} choice={past} setChoice={setPast} ruleCategory={ruleCategory} />
+        {rule && <PastChanges ruleId={rule.id} version={runsVersion} />}
+        {error && <p className="form-error" role="alert">{error}</p>}
       </form>
     </Modal>
   );

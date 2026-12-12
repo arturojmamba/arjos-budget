@@ -13,7 +13,7 @@ import { createRecurring, autoMatch } from './recurring.ts';
 import { createAccount } from './admin.ts';
 import { upsertDebt, type DebtType } from './debts.ts';
 import { createGoal } from './goals.ts';
-import { createTransaction, simpleToPostings } from './ledger.ts';
+import { createTransaction, simpleToPostings, BY_YOU } from './ledger.ts';
 import { addDays } from './dates.ts';
 
 export type PlanStatus = 'planned' | 'bought' | 'dropped';
@@ -237,7 +237,9 @@ export function confirmPurchase(db: DB, planId: number, c: ConfirmInput, today =
         startDate: regular[0]?.date ?? null, instalments: debtType === 'pay_in_3' ? Math.max(2, regular.length) : null, provider,
         notes: `From Can I afford it?: ${p.name}`,
       });
-      const t = createTransaction(db, simpleToPostings({ kind: 'expense', date: boughtOn, description: p.name, accountId: debtAccountId, categoryId: p.categoryId ?? null, amount: financedAmount } as any));
+      const bought = simpleToPostings({ kind: 'expense', date: boughtOn, description: p.name, accountId: debtAccountId, categoryId: p.categoryId ?? null, amount: financedAmount } as any);
+      // The category you gave the plan.
+      const t = createTransaction(db, { ...bought, postings: bought.postings.map((x) => ({ ...x, origin: BY_YOU })) });
       created.transactions.push(t);
       // Deposit and arrangement fee: one-off payments from your account, matched when they come in.
       if (deposit) created.recurring.push(oneOff(`${p.name} deposit`, deposit.payment, boughtOn, from!, p.categoryId ?? null, shop));

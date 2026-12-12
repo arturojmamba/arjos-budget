@@ -6,7 +6,8 @@ import { shareMatches } from './shares.ts';
 import { type DB, tx } from './db.ts';
 import { ValidationError } from './money.ts';
 import { addMonths, monthOf, todayIso } from './dates.ts';
-import { normaliseMerchant, recategorise } from './ledger.ts';
+import { normaliseMerchant } from './ledger.ts';
+import { recordFillIn } from './rulepast.ts';
 import { notMoneyBack } from './moneyback.ts';
 import { loadRules, ruleMatches } from './importers/categorise.ts';
 import { rulePatternFor } from './importers/import.ts';
@@ -95,7 +96,7 @@ export function suggestRules(db: DB, opts: { months?: number; minVisits?: number
  * Create rules (pattern → category). With `fillIn`, past transactions those rules
  * catch that have no category yet get it too; ones you've already categorised are left alone.
  */
-export function createRules(db: DB, items: { pattern: string; categoryId: number }[], fillIn = true) {
+export function createRules(db: DB, items: { pattern: string; categoryId: number }[], fillIn = true, onRun?: (runId: number) => void) {
   if (!Array.isArray(items) || !items.length) throw new ValidationError('Choose at least one rule');
   return tx(db, () => {
     let created = 0, filled = 0;
@@ -104,8 +105,10 @@ export function createRules(db: DB, items: { pattern: string; categoryId: number
       if (!cat) throw new ValidationError('Category not found');
       const pattern = String(it.pattern ?? '').trim().toLowerCase();
       if (pattern.length < 3) throw new ValidationError('Patterns need at least 3 characters');
-      if (!db.prepare("SELECT 1 FROM rules WHERE pattern = ? AND account_id IS NULL AND match_type = 'contains'").get(pattern)) {
-        createRule(db, { pattern, categoryId: cat.id });
+      const existing = db.prepare("SELECT id FROM rules WHERE pattern = ? AND account_id IS NULL AND match_type = 'contains'").get(pattern) as { id: number } | undefined;
+      let ruleId = existing?.id;
+      if (!existing) {
+        ruleId = createRule(db, { pattern, categoryId: cat.id });
         created++;
       }
       if (!fillIn) continue;
@@ -114,11 +117,10 @@ export function createRules(db: DB, items: { pattern: string; categoryId: number
          WHERE t.kind = ? AND p.category_id IS NULL AND (SELECT COUNT(*) FROM postings x WHERE x.transaction_id = t.id) = 1
            AND ${notMoneyBack('t.id')}`,
       ).all(cat.kind) as { id: number; description: string }[];
-      for (const o of open) {
-        if (!catches(pattern, o.description)) continue;
-        recategorise(db, { postingId: o.id }, cat.id);
-        filled++;
-      }
+      // Filled in as one run per rule, so the toast's Undo (and the rule's Past changes) can put them back.
+      const ids = open.filter((o) => catches(pattern, o.description)).map((o) => o.id);
+      const run = ids.length ? recordFillIn(db, ruleId!, ids) : null;
+      if (run != null) { onRun?.(run); filled += ids.length; }
     }
     return { created, filled };
   });
