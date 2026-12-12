@@ -1,11 +1,11 @@
 import { PARTS, ScoreAboutButton, ScoreRing, SurpriseNote, type ScoreData } from '../components/score.tsx';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, qs, type Summary, type Plan, type Occurrence, type MonthSpending, type FreeToSpend, type Freshness, type SetupStatus } from '../api.ts';
 import { money, monthLabel, pct, dayMonth, dayShort, relativeDay, shortDate, privateLabel } from '../format.ts';
 import { FreeHero } from '../components/FreeToSpend.tsx';
 import { SetupGuide } from '../components/SetupGuide.tsx';
-import { NEEDS_DONE, notYetSeen } from '../needs.ts';
-import { Badge, Card, Empty, Money, Stat, useApp, useData, Bubble, Progress, usePaged, useFitRows, LoadError } from '../components/ui.tsx';
+import { NEEDS_DONE, fillPages, notYetSeen } from '../needs.ts';
+import { Badge, Card, Empty, Money, Stat, useApp, useData, Bubble, Progress, usePaged, LoadError } from '../components/ui.tsx';
 import { Donut } from '../components/charts.tsx';
 import { GoalStrip, type GoalList } from './Goals.tsx';
 import { amountsHidden as amountsHiddenNow } from '../format.ts';
@@ -197,9 +197,31 @@ function NeedsYou({ uncategorised, due, fresh }: { uncategorised: number; due: D
     needs.push({ key: `goal-${g.id}`, icon: 'check', tone: 'good', what: `${g.name} goal reached`, why: <><Money value={g.saved} /> saved{g.target ? ` of ${money(g.target, { compact: true })}` : ''}</>, action: 'Mark finished', onAct: async () => { await api.put(`/api/goals/${g.id}`, { archived: true }); toast(`${g.name} moved to finished goals`); refresh(); } });
   }
   const ready = !!health && !!goals;
-  // Beside Free to spend: as many as fit its height, then arrows (the Line-Up Rule).
-  const { ref: fitRef, size } = useFitRows(needs.length, 5, { min: 1 });
-  const { rows, pager } = usePaged(needs, size, String(needs.length));
+  // Beside Free to spend: as many as fit its height, then arrows (the Line-Up Rule). Rows differ in
+  // height, so each page is filled from a hidden copy of every row, measured at the card's width.
+  const fitRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLUListElement>(null);
+  const [starts, setStarts] = useState<number[]>([0]);
+  const [page, setPage] = useState(0);
+  const needKeys = needs.map((n) => n.key).join('|');
+  useEffect(() => setPage(0), [needs.length]);
+  useLayoutEffect(() => {
+    const fill = fitRef.current, list = measureRef.current;
+    if (!fill || !list) return;
+    const measure = () => {
+      const next = fillPages([...list.children].map((li) => li.getBoundingClientRect().height),
+        getComputedStyle(fill.parentElement!).contain.includes('size') ? fill.clientHeight : null);
+      setStarts((cur) => (cur.join() === next.join() ? cur : next));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(fill);
+    ro.observe(list);
+    return () => ro.disconnect();
+  }, [ready, needKeys]);
+  const at = Math.min(page, starts.length - 1);
+  const first = starts[at], end = starts[at + 1] ?? needs.length;
+  const rows = needs.slice(first, end);
   // Back from marking a payment paid: say so, and put you on the next thing.
   useEffect(() => {
     if (!ready || !justDone) return;
@@ -215,17 +237,35 @@ function NeedsYou({ uncategorised, due, fresh }: { uncategorised: number; due: D
   if (!ready || needs.length === 0) return null;
   return (
     <Card className="needs-card fit-row" pad={false} title="Needs you" action={<span className="needs-count" aria-label={`${needs.length} things`}>{needs.length}</span>}>
-      <div className="fit-fill" ref={fitRef}>
-      <ul className="needs-list" ref={listRef}>
-        {rows.map((n, i) => (
-          <li key={n.key} data-fit-row className={justDone && i === 0 && rows[0] === needs[0] ? 'needs-next' : ''}>
-            <span className={`needs-icon tone-${n.tone}`} aria-hidden="true"><Icon name={n.icon} size={16} /></span>
-            <span className="needs-text"><span className="needs-what" id={`need-${n.key}`}>{n.what}</span>{n.why && <span className="needs-why">{n.why}</span>}</span>
-            <button className={`btn btn-sm ${n === needs[0] ? 'btn-primary' : ''}`} onClick={n.onAct} aria-label={n.label} aria-describedby={`need-${n.key}`}>{n.action}</button>
-          </li>
-        ))}
-      </ul>
-      {pager}
+      <div className="fit-fill needs-fill" ref={fitRef}>
+        <ul className="needs-list" ref={listRef}>
+          {rows.map((n, i) => (
+            <li key={n.key} className={justDone && i === 0 && first === 0 ? 'needs-next' : ''}>
+              <span className={`needs-icon tone-${n.tone}`} aria-hidden="true"><Icon name={n.icon} size={16} /></span>
+              <span className="needs-text"><span className="needs-what" id={`need-${n.key}`}>{n.what}</span>{n.why && <span className="needs-why">{n.why}</span>}</span>
+              <button className={`btn btn-sm ${n === needs[0] ? 'btn-primary' : ''}`} onClick={n.onAct} aria-label={n.label} aria-describedby={`need-${n.key}`}>{n.action}</button>
+            </li>
+          ))}
+        </ul>
+        {starts.length > 1 && (
+          <nav className="card-pager" aria-label="Pages">
+            <span className="muted small">{first + 1}–{end} of {needs.length}</span>
+            <span className="row">
+              <button className="icon-btn" onClick={() => setPage(at - 1)} disabled={at === 0} aria-label="Previous page"><Icon name="chevron-left" size={16} /></button>
+              <button className="icon-btn" onClick={() => setPage(at + 1)} disabled={at >= starts.length - 1} aria-label="Next page"><Icon name="chevron-right" size={16} /></button>
+            </span>
+          </nav>
+        )}
+        {/* Every row, unseen, so each page can be filled to the card's height. */}
+        <ul className="needs-list needs-measure" ref={measureRef} aria-hidden="true">
+          {needs.map((n) => (
+            <li key={n.key}>
+              <span className="needs-icon" />
+              <span className="needs-text"><span className="needs-what">{n.what}</span>{n.why && <span className="needs-why">{n.why}</span>}</span>
+              <span className="btn btn-sm">{n.action}</span>
+            </li>
+          ))}
+        </ul>
       </div>
     </Card>
   );

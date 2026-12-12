@@ -1,6 +1,6 @@
 # Coil roadmap: eight features inspired by Arc
 
-Status as of 2026-12-12: **Sprints 1 and 2 complete, approved and released (1.21.42 and 1.21.43). Sprint 4 (Retroactive categorisation rules) is next, then Sprint 3.** No sprint has been started after Sprint 2.
+Status as of 2026-12-12: **Sprints 1 and 2 complete, approved and released (1.21.42 and 1.21.43). Sprint 4 (Retroactive categorisation rules) is next, then Sprint 3.** No sprint has been started after Sprint 2. The latest release is 1.21.45 (Overview fixes outside the roadmap, listed under Sprint 2's "State of the work").
 
 **Starting a new conversation?** Read this file top to bottom, then the finished sprints' specs (`docs/specs/matching.md`, `docs/specs/notifications.md`, and `docs/specs/captures.md` for the Apple Pay capture they build on), then DESIGN.md and GLOSSARY.md. Begin the next sprint by planning it (see "How every sprint is run") and waiting for approval.
 
@@ -264,6 +264,14 @@ For significant visual changes, show a responsive preview with representative da
 
 - Approved by the owner on 2026-12-12 and released as 1.21.43 (tag `v1.21.43`, on `main`).
 - Owner's follow-up when ready: send 2–3 redacted alerts (digits masked, wording kept) from each of Lloyds (debit and credit), Amex (Gold and BA), Starling and Revolut. Add each as a test fixture in `tests/notifications.test.ts`, fix the rules if needed, and set `tested: true` in `BANKS` (`server/notifications.ts`). Also check the iOS 27 Shortcut field names on the owner's iPhone (iOS 27.2.1) and correct the steps in `Captures.tsx` (`BankAlertSteps`) and the spec if they differ.
+- The owner set up the bank-alert automations on iOS 27.2.1: one automation per bank app (Lloyds, then copies for Amex, Revolut and Starling), each with the bank's name typed into the Shortcut, because Shortcut Input offered no app-name property. Field names otherwise matched.
+- **Open, not yet resolved:** a Starling transfer to Lloyds registered only on the Lloyds side. Likely cause: Starling puts the amount in the notification's title, and the automation's Match Text looks only at the body. Suggested fix: a Text action "Title Body" before Match Text, and match in that. Also check Settings › iPhone capture › Couldn't use, and that the copied automation's trigger app is Starling. (A move between own accounts waits for the statement either way.)
+- **Open question to the owner:** why alerts Coil has read don't appear in Transactions. Explained: a capture marked "Needs you" waits in Payments to check (Read right?, card not mapped in Cards and accounts, own-account transfer, same payment?); "Awaiting statement" or "Statement confirmed" means it is in Transactions (possibly under the statement's or Apple Pay's name, or on the mapped account); no row at all means it's in Couldn't use. Waiting on which badge the owner sees.
+
+### Releases after Sprint 2 (outside the roadmap)
+
+- **1.21.44:** Needs you on the Overview pages instead of making the top row taller than Free to spend.
+- **1.21.45:** Needs you fills each page using each row's real height (`fillPages` in `web/needs.ts`, measured from a hidden copy of every row), with a slimmer pager, so it no longer shows 2 when 3 fit. The card's list can't scroll (`overflow: clip`), so paging never slides a row under the heading. Tests: `tests/needs-pages.test.ts`.
 
 ---
 
