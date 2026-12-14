@@ -3,6 +3,14 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.49",
+    "date": "2026-12-14",
+    "changes": [
+      "Splitting a purchase that's matched to its statement row no longer upsets the match: undoing that import, or choosing Not the same purchase, takes back only what the statement changed and keeps your split as you made it",
+      "Before this, undoing the import could count more spending than you made (a £40 purchase split £25 and £15 showed £55), and Not the same purchase could be refused"
+    ]
+  },
+  {
     "version": "1.21.48",
     "date": "2026-12-14",
     "changes": [

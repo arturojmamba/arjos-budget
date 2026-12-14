@@ -11,7 +11,7 @@ import {
   reviewLater, unmatch, matchOf, reviewCount,
 } from '../server/captures.ts';
 import { previewImport, commitImport, undoImport } from '../server/importers/import.ts';
-import { createTransaction } from '../server/ledger.ts';
+import { createTransaction, updateTransaction } from '../server/ledger.ts';
 
 // ---------------------------------------------------------------------------
 // The matcher on its own
@@ -305,4 +305,74 @@ test('Review later: still listed, but out of Needs you for now', () => {
   reviewLater(db, { skippedId: s.skippedId });
   assert.equal(reviewCount(db), 0);
   assert.equal(statementReview(db)[0].later, true);
+});
+
+// ---------------------------------------------------------------------------
+// A matched purchase split across categories afterwards (fixed in 1.21.49): the match and the import follow
+// the statement's fingerprint to its new posting, and a tip is taken back off as a difference, never by
+// writing the whole old amount onto one part.
+
+function splitInTwo(db: ReturnType<typeof setup>['db'], txnId: number, parts: number[]) {
+  const p = db.prepare('SELECT account_id, amount FROM postings WHERE transaction_id = ?').get(txnId) as { account_id: number; amount: number };
+  const [a, b] = db.prepare("SELECT id FROM categories WHERE kind = 'expense' AND parent_id IS NULL ORDER BY id LIMIT 2").all() as { id: number }[];
+  const t = db.prepare('SELECT date, description FROM transactions WHERE id = ?').get(txnId) as { date: string; description: string };
+  updateTransaction(db, txnId, { date: t.date, description: t.description, kind: 'expense', postings: [
+    { accountId: p.account_id, amount: -parts[0], categoryId: a.id }, { accountId: p.account_id, amount: -parts[1], categoryId: b.id }] });
+  return [a.id, b.id];
+}
+const partsOf = (db: ReturnType<typeof setup>['db'], txnId: number) =>
+  db.prepare('SELECT amount, category_id FROM postings WHERE transaction_id = ? ORDER BY id').all(txnId).map((p: any) => [p.amount, p.category_id]);
+
+test('regression: undoing an import after splitting the purchase it matched puts back only what the import changed', () => {
+  const { db, send, importRows, spent } = setup();
+  const c = send({ id: 's1', amount: '£40.00', merchant: 'Trattoria Roma', date: '2026-12-05' });
+  const txnId = captureView(db, c.captureId).transactionId!;
+  const { result } = importRows(['06/12/2026,TRATTORIA ROMA,40.00']);
+  assert.equal(result.matched, 1);
+  const [a, b] = splitInTwo(db, txnId, [2500, 1500]);
+  undoImport(db, result.batchId);
+  assert.equal(spent(), 4000, 'was £55: the whole £40 was written back onto the £25 part');
+  assert.deepEqual(partsOf(db, txnId), [[-2500, a], [-1500, b]], 'the split stays as you made it');
+  assert.equal(captureView(db, c.captureId).state, 'awaiting');
+});
+
+test('regression: undoing an import takes a tip back off a split purchase without touching the other part', () => {
+  const { db, send, importRows, spent } = setup();
+  const c = send({ id: 's2', amount: '£40.00', merchant: 'Trattoria Roma', date: '2026-12-05' });
+  const txnId = captureView(db, c.captureId).transactionId!;
+  const { result } = importRows(['06/12/2026,TRATTORIA ROMA,46.00'], (x) => (x.match?.capture ? { action: 'link' } : {}));
+  assert.equal(spent(), 4600);
+  const [a, b] = splitInTwo(db, txnId, [3100, 1500]);
+  undoImport(db, result.batchId);
+  assert.equal(spent(), 4000);
+  assert.deepEqual(partsOf(db, txnId), [[-2500, a], [-1500, b]]);
+});
+
+test('regression: “Not the same purchase” still works after the purchase was split, and adds nothing that wasn’t spent', () => {
+  const { db, send, importRows, purchases, spent } = setup();
+  const c = send({ id: 's3', amount: '£40.00', merchant: 'Trattoria Roma', date: '2026-12-05' });
+  const txnId = captureView(db, c.captureId).transactionId!;
+  send({ id: 's3b', amount: '£3.00', merchant: 'Pret', date: '2026-12-05' });
+  const { result } = importRows(['06/12/2026,TRATTORIA ROMA,46.00'], (x) => (x.match?.capture ? { action: 'link' } : {}));
+  assert.equal(result.matched, 1);
+  const [a, b] = splitInTwo(db, txnId, [3100, 1500]);
+  const r = unmatch(db, txnId);
+  assert.deepEqual(partsOf(db, txnId), [[-2500, a], [-1500, b]], 'the tip comes off the part that carried the statement row');
+  assert.equal(purchases().find((p) => p.id === r.statementTransactionId)!.amount, -4600);
+  assert.equal(spent(), 4000 + 300 + 4600, 'was £15 too much, or refused outright');
+  undoImport(db, result.batchId);
+  assert.equal(spent(), 4300, 'undoing the import afterwards removes only its row');
+});
+
+test('regression: a purchase matched statement first can be split, then split back from its capture', () => {
+  const { db, send, importRows, purchases } = setup();
+  send({ id: 's4x', amount: '£3.00', merchant: 'Pret', date: '2026-12-04' });
+  importRows(['06/12/2026,NANDOS LONDON WC2,24.00']);
+  const c = send({ id: 's4', amount: '£24.00', merchant: "Nando's", date: '2026-12-05' });
+  const imported = captureView(db, c.captureId).transactionId!;
+  splitInTwo(db, imported, [2000, 400]);
+  unmatch(db, imported);
+  assert.equal(captureView(db, c.captureId).state, 'awaiting');
+  assert.equal(purchases().length, 3);
+  assert.equal(purchases().find((p) => p.id === imported)!.amount, -2400);
 });

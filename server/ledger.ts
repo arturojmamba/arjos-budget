@@ -245,6 +245,18 @@ function insertPostings(db: DB, txnId: number, postings: PostingInput[]): number
 }
 
 /**
+ * Records that point at postings by id follow them when a transaction's postings are rebuilt. Two steps
+ * (through negative ids), because a new posting can reuse an old one's id.
+ */
+function repoint(db: DB, table: 'rule_run_changes' | 'match_decisions' | 'import_changes', moves: Map<number, number>) {
+  const moved = [...moves].filter(([from, to]) => from !== to);
+  if (!moved.length) return;
+  const st = db.prepare(`UPDATE ${table} SET posting_id = ? WHERE posting_id = ?`);
+  for (const [from, to] of moved) st.run(-to, from);
+  db.prepare(`UPDATE ${table} SET posting_id = -posting_id WHERE posting_id < 0`).run();
+}
+
+/**
  * Replace a transaction's details and postings. Import hashes on existing
  * postings are kept (matched by account) so re-importing the same CSV still
  * detects duplicates after you edit something.
@@ -282,9 +294,11 @@ export function updateTransaction(db: DB, id: number, input: TransactionInput, o
     // a changed one is yours. Each old posting's origin goes to at most one new posting.
     const originLeft = [...oldPostings];
     const carriedFrom: (number | null)[] = [];
+    const fingerprintFrom: (number | null)[] = [];
     const postings = input.postings.map((p) => {
       const i = left.findIndex((o) => o.account_id === p.accountId && o.import_hash);
       const old = i >= 0 ? left.splice(i, 1)[0] : null;
+      fingerprintFrom.push(old?.id ?? null);
       const bank = oldPostings.find((o) => o.account_id === p.accountId && o.bank_description);
       let origin = p.origin;
       let from: number | null = null;
@@ -302,7 +316,18 @@ export function updateTransaction(db: DB, id: number, input: TransactionInput, o
     });
     const newIds = insertPostings(db, id, postings);
     // A rule's past change follows its posting to the new one, so Undo still finds it.
-    newIds.forEach((nid, k) => { if (carriedFrom[k] != null) db.prepare('UPDATE rule_run_changes SET posting_id = ? WHERE posting_id = ?').run(nid, carriedFrom[k]); });
+    repoint(db, 'rule_run_changes', new Map(newIds.flatMap((nid, k) => (carriedFrom[k] != null ? [[carriedFrom[k]!, nid]] : []))));
+    // A match and an import's changes follow the statement's fingerprint to the posting that now carries it,
+    // so "Not the same purchase" and Undo import still find it after a split. Any other old posting goes to
+    // the first new one on its account.
+    const follow = new Map<number, number>(newIds.flatMap((nid, k) => (fingerprintFrom[k] != null ? [[fingerprintFrom[k]!, nid]] : [])));
+    for (const o of oldPostings) {
+      if (follow.has(o.id)) continue;
+      const k = input.postings.findIndex((p) => p.accountId === o.account_id);
+      if (k >= 0) follow.set(o.id, newIds[k]);
+    }
+    repoint(db, 'match_decisions', follow);
+    repoint(db, 'import_changes', follow);
     syncFor(db, id);
     back?.setAmount(input.postings[0].amount);
   });
@@ -491,7 +516,7 @@ export function attachImport(db: DB, postingId: number, importHash: string, bank
       { id: number; transaction_id: number; import_hash: string | null; bank_description: string | null; amount: number } | undefined;
     if (!p) throw new ValidationError('Transaction not found');
     if (p.import_hash && p.import_hash !== importHash) throw new ValidationError('That transaction was already imported from a statement');
-    record(db, trail, 'attach', p.transaction_id, p.id, { import_hash: p.import_hash, bank_description: p.bank_description, ...(amount !== undefined ? { amount: p.amount } : {}) });
+    record(db, trail, 'attach', p.transaction_id, p.id, { import_hash: p.import_hash, bank_description: p.bank_description, ...(amount !== undefined ? { amount: p.amount, attached: assertPence(amount) } : {}) });
     db.prepare('UPDATE postings SET import_hash = ?, bank_description = ? WHERE id = ?').run(importHash, bankDescription, postingId);
     if (amount !== undefined && amount !== p.amount) {
       db.prepare('UPDATE postings SET amount = ? WHERE id = ?').run(assertPence(amount), postingId);
@@ -504,14 +529,50 @@ export function attachImport(db: DB, postingId: number, importHash: string, bank
  * Take a statement's fingerprint off a posting it was attached to (a match undone on its own), putting back
  * what the posting had before, its amount included. Refused if the posting no longer carries that fingerprint.
  */
-export function detachImport(db: DB, postingId: number, importHash: string, before: { importHash: string | null; bankDescription: string | null; amount?: number }) {
+export function detachImport(db: DB, postingId: number, importHash: string, before: { importHash: string | null; bankDescription: string | null; amount?: number; attached?: number }) {
   tx(db, () => {
     const p = db.prepare('SELECT transaction_id, import_hash FROM postings WHERE id = ?').get(postingId) as { transaction_id: number; import_hash: string | null } | undefined;
     if (!p || p.import_hash !== importHash) throw new ValidationError('That purchase has changed since it was matched: it no longer has that statement row');
+    if (before.amount !== undefined) takeBackAttached(db, postingId, before.amount, before.attached);
     db.prepare('UPDATE postings SET import_hash = ?, bank_description = ? WHERE id = ?').run(before.importHash, before.bankDescription, postingId);
-    if (before.amount !== undefined) db.prepare('UPDATE postings SET amount = ? WHERE id = ?').run(assertPence(before.amount), postingId);
     touch(db, p.transaction_id);
   });
+}
+
+/**
+ * Attaching a statement row can change a purchase's amount to what the card charged (a tip). Taking it off
+ * again takes back only that difference, so a purchase split since keeps its parts: the difference comes off
+ * the part that carries the statement row, or, if that part is too small, the others on its account, largest first.
+ * `attached` is the amount the row set; matches recorded before 1.21.49 don't say, so it's read from the
+ * match, or (a purchase that wasn't split) is what the posting holds now.
+ */
+function takeBackAttached(db: DB, postingId: number, before: number, attached?: number) {
+  const p = db.prepare('SELECT transaction_id, account_id, amount, import_hash FROM postings WHERE id = ?').get(postingId) as
+    { transaction_id: number; account_id: number; amount: number; import_hash: string | null } | undefined;
+  if (!p) return;
+  const parts = db.prepare('SELECT id, amount FROM postings WHERE transaction_id = ? AND account_id = ? ORDER BY ABS(amount) DESC, id').all(p.transaction_id, p.account_id) as { id: number; amount: number }[];
+  let set = attached;
+  if (set === undefined && p.import_hash) {
+    const d = db.prepare('SELECT statement_amount FROM match_decisions WHERE posting_id = ? AND statement_hash = ? ORDER BY id DESC LIMIT 1').get(postingId, p.import_hash) as { statement_amount: number } | undefined;
+    set = d?.statement_amount;
+  }
+  if (set === undefined) {
+    if (parts.length > 1) return; // Can't tell what the row changed: leave the parts as they are rather than guess.
+    set = p.amount;
+  }
+  let delta = assertPence(before) - assertPence(set);
+  if (delta === 0) return;
+  const sign = Math.sign(p.amount) || Math.sign(before);
+  const order = [parts.find((x) => x.id === postingId)!, ...parts.filter((x) => x.id !== postingId)];
+  const st = db.prepare('UPDATE postings SET amount = ? WHERE id = ?');
+  for (const x of order) {
+    // A part keeps its direction and stays above zero; a tip put back on (delta the other way) all goes on the first.
+    const room = Math.sign(delta) === sign ? Infinity : Math.abs(x.amount) - 1;
+    const take = Math.sign(delta) * Math.min(Math.abs(delta), room);
+    if (take !== 0) { st.run(x.amount + take, x.id); delta -= take; }
+    if (delta === 0) return;
+  }
+  throw new ValidationError('The parts of this split are too small to take the statement’s amount back off. Join them back first');
 }
 
 /** Undo an import: put back what it changed (newest first), then delete what it created. */
@@ -522,9 +583,9 @@ export function undoImportBatch(db: DB, batchId: number) {
     for (const c of changes) {
       const b = JSON.parse(c.before);
       if (c.kind === 'attach') {
+        // A capture's amount follows the statement when it's attached (a tip): take that difference back off too.
+        if (Number.isSafeInteger(b.amount)) takeBackAttached(db, c.posting_id, b.amount, Number.isSafeInteger(b.attached) ? b.attached : undefined);
         db.prepare('UPDATE postings SET import_hash = ?, bank_description = ? WHERE id = ?').run(b.import_hash, b.bank_description, c.posting_id);
-        // A capture's amount follows the statement when it's attached (a tip): put it back too.
-        if (Number.isSafeInteger(b.amount)) db.prepare('UPDATE postings SET amount = ? WHERE id = ?').run(b.amount, c.posting_id);
       }
       else if (c.kind === 'move') db.prepare('UPDATE postings SET account_id = ?, import_hash = ?, bank_description = ? WHERE id = ?').run(b.account_id, b.import_hash, b.bank_description, c.posting_id);
       else {

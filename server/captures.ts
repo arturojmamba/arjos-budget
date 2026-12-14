@@ -1002,7 +1002,7 @@ export function unmatch(db: DB, transactionId: number) {
 
     // The capture came first: take the statement's fingerprint (and amount) off it, and add the row on its own.
     const before = JSON.parse(d.before ?? '{}');
-    detachImport(db, d.posting_id, d.statement_hash, { importHash: before.import_hash ?? null, bankDescription: before.bank_description ?? null, amount: Number.isSafeInteger(before.amount) ? before.amount : undefined });
+    detachImport(db, d.posting_id, d.statement_hash, { importHash: before.import_hash ?? null, bankDescription: before.bank_description ?? null, amount: Number.isSafeInteger(before.amount) ? before.amount : undefined, attached: d.statement_amount ?? undefined });
     if (d.batch_id != null) db.prepare("DELETE FROM import_changes WHERE batch_id = ? AND posting_id = ? AND kind = 'attach'").run(d.batch_id, d.posting_id);
     rememberDifferent(db, cap.merchant, d.bank_description);
     const accountId = cap.account_id!;

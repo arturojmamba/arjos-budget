@@ -1,6 +1,6 @@
 # Coil roadmap: eight features inspired by Arc
 
-Status as of 2026-12-14: **Sprints 1–5 complete, approved and released (1.21.42, 1.21.43, 1.21.46, 1.21.47 and 1.21.48). Sprint 6 (Automatic currency conversion) is next and has not been started.** The latest release is 1.21.48 (Sprint 5). 1.21.44 and 1.21.45 were Overview fixes outside the roadmap, listed under Sprint 2's "State of the work".
+Status as of 2026-12-14: **Sprints 1–5 complete, approved and released (1.21.42, 1.21.43, 1.21.46, 1.21.47 and 1.21.48). On 2026-12-14 the owner put Sprints 6, 7 and 8 on hold ("I don't need them for now"); none has been started.** The latest release is 1.21.49, a fix found while planning Sprint 8 (see "Fixes after Sprint 5"). 1.21.44 and 1.21.45 were Overview fixes outside the roadmap, listed under Sprint 2's "State of the work".
 
 **Starting a new conversation?** Read this file top to bottom, then the finished sprints' specs (Sprint 1 `docs/specs/matching.md`, Sprint 2 `docs/specs/notifications.md`, Sprint 3 `docs/specs/covers.md`, Sprint 4 `docs/specs/rules.md`, Sprint 5 `docs/specs/subscriptions.md`, and `docs/specs/captures.md` for the Apple Pay capture Sprints 1 and 2 build on), then DESIGN.md and GLOSSARY.md. Begin the next sprint by planning it (see "How every sprint is run") and waiting for approval.
 
@@ -560,6 +560,13 @@ New: `GET /api/recurring/merges`, `POST /api/recurring/merges/preview`, `POST /a
 - No owner follow-ups are open for Sprint 5. The Sprint 2 follow-ups are still open.
 - Releasing: `package.json`'s version and the top entry of `web/changelog.ts` change together (a test checks it); the next release is 1.21.49.
 - **To try it:** build a demo in a scratch folder with `scripts/demo.ts <scratch>/demo.db` (run it with `--import tsx`), start the server with `FINANCE_DB` pointing at it (`coil-sprint5` in `.claude/launch.json`; its scratch path is temporary), and open Bills and income.
+
+---
+
+## Fixes after Sprint 5 (outside the roadmap)
+
+- **Splitting a matched purchase no longer breaks its match** (found 2026-12-14 while planning Sprint 8, which the owner then decided not to do for now). After a purchase matched to its statement row was split with Split across categories, Undo import wrote the whole old amount onto one part (a £40 purchase split £25/£15 showed £55 spent), and "Not the same purchase" was refused or added £15 nobody spent. Cause: `updateTransaction` rebuilds postings, but `match_decisions.posting_id` and `import_changes.posting_id` kept the old ids, and the undo set an absolute amount. Fix in `server/ledger.ts`: `repoint` makes both (and `rule_run_changes`) follow the fingerprint to the new posting, safely when SQLite reuses an id; `takeBackAttached` takes back only the tip, as a difference. New attaches record the amount they set (`attached`). No migration. Details in `docs/specs/matching.md`. Tests: 4 regression tests in `tests/matching.test.ts`; the full suite passes (552).
+- Released as 1.21.49 (tag `v1.21.49`, on `main`) with the owner's approval on 2026-12-14. The next release is 1.21.50.
 
 ---
 
