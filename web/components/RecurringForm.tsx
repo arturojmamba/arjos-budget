@@ -1,19 +1,27 @@
 import React, { useState } from 'react';
-import { api, type Recurring, type RecurringType, type Frequency } from '../api.ts';
+import { api, type MergeRequest, type Recurring, type RecurringType, type Frequency } from '../api.ts';
 import { FREQUENCY_LABELS, money, parseAmount, penceToInput, shortDate } from '../format.ts';
 import { AccountSelect, Badge, CategorySelect, Field, Modal, MoreOptions, Segmented, StepHeader, StepPane, useSteps, useApp, useConfirm } from './ui.tsx';
 import { Icon } from './Icon.tsx';
+import { MergeHistory } from './Merge.tsx';
 
 export interface RecurringDraft {
   oneOff?: boolean;
   name?: string; type?: RecurringType; amount?: number; variable?: boolean; frequency?: Frequency; startDate?: string;
   accountId?: number; categoryId?: number | null; transferAccountId?: number | null; matchPattern?: string | null;
+  /** Other descriptions it's paid as, each on its account. */
+  names?: { pattern: string; accountId: number }[];
 }
+interface NameDraft { pattern: string; accountId: number | null }
 
 const STEPS = ['What it is', 'When', 'Extras (optional)'];
 const TYPE_TITLE: Record<RecurringType, string> = { bill: 'New bill', subscription: 'New subscription', saving: 'New saving or debt payment', income: 'New income' };
 
-export function RecurringForm({ item, draft, onClose }: { item?: Recurring | null; draft?: RecurringDraft; onClose: () => void }) {
+export function RecurringForm({ item, draft, onClose, others = [], onMerge }: {
+  item?: Recurring | null; draft?: RecurringDraft; onClose: () => void;
+  /** Bills and subscriptions it could be merged with (Merge with…). */
+  others?: Recurring[]; onMerge?: (r: MergeRequest) => void;
+}) {
   const { meta, accounts, categories, refresh, toast } = useApp();
   const [confirm, confirmNode] = useConfirm();
   const src = item ?? draft ?? {};
@@ -30,6 +38,7 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
   const [categoryId, setCategoryId] = useState<number | null>(src.categoryId ?? null);
   const [transferAccountId, setTransfer] = useState<number | null>(src.transferAccountId ?? null);
   const [matchPattern, setMatch] = useState(src.matchPattern ?? '');
+  const [names, setNames] = useState<NameDraft[]>((item?.names ?? draft?.names ?? []).map((n) => ({ pattern: n.pattern, accountId: n.accountId })));
   const [notes, setNotes] = useState(item?.notes ?? '');
   const [active, setActive] = useState(item?.active ?? true);
   const [tab, setTab] = useState<'details' | 'history'>('details');
@@ -66,6 +75,7 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
       categoryId: type === 'saving' ? null : categoryId,
       transferAccountId: type === 'saving' ? transferAccountId : null,
       matchPattern: matchPattern.trim() || null, notes: notes.trim() || null, active,
+      ...(shareable ? { names: names.filter((n) => n.pattern.trim()).map((n) => ({ pattern: n.pattern.trim(), accountId: n.accountId ?? accountId })) } : {}),
     };
     const shareBody: { id?: number; name: string; amount: number; accountId: number | null; matchPattern: string | null }[] = [];
     if (shareable) {
@@ -150,6 +160,8 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
             <Field label="Bank description contains" hint={type === 'saving' ? 'Leave blank to match any transfer between these accounts.' : `How Coil spots the payment. Blank uses "${name || 'the name'}".`}>
               <input value={matchPattern} onChange={(e) => setMatch(e.target.value)} placeholder={type === 'income' ? 'ACME LTD' : 'NETFLIX'} />
             </Field>
+            {shareable && frequency !== 'once' && <PaidAs names={names} setNames={setNames} accountId={accountId} />}
+            {item && shareable && onMerge && others.some((o) => o.id !== item.id) && <MergeWith item={item} others={others.filter((o) => o.id !== item.id)} onMerge={onMerge} />}
             {type === 'income' && frequency !== 'once' && (
               <p className="form-note">A bonus paid with your salary shows as extra that month. Paid separately, categorise it as {categories.find((c) => c.role === 'bonus')?.name ?? 'Bonuses'}.</p>
             )}
@@ -200,7 +212,7 @@ export function RecurringForm({ item, draft, onClose }: { item?: Recurring | nul
           </> : <>
             {whatFields}
             {whenFields}
-            <MoreOptions open={!!item && (item.variable || !!item.matchPattern || item.shares.length > 0 || !!item.contractEnd || (!item.oneOff && !!item.endDate) || !!item.notes || !item.active)}>{extraFields}</MoreOptions>
+            <MoreOptions open={!!item && (item.variable || !!item.matchPattern || item.names.length > 0 || item.shares.length > 0 || !!item.contractEnd || (!item.oneOff && !!item.endDate) || !!item.notes || !item.active)}>{extraFields}</MoreOptions>
           </>}
           {error && <p className="form-error">{error}</p>}
         </form>
@@ -261,9 +273,55 @@ function SharedWith({ shares, setShares, total }: {
   );
 }
 
+/**
+ * Other bank descriptions this is paid as, each on its account: when a subscription changes its name on the
+ * statement, or moves to another card (docs/specs/subscriptions.md). A description only matches on its own account.
+ */
+function PaidAs({ names, setNames, accountId }: { names: NameDraft[]; setNames: (n: NameDraft[]) => void; accountId: number | null }) {
+  const { accounts } = useApp();
+  const set = (i: number, patch: Partial<NameDraft>) => setNames(names.map((n, j) => (j === i ? { ...n, ...patch } : n)));
+  const add = () => setNames([...names, { pattern: '', accountId }]);
+  if (!names.length) {
+    return <button type="button" className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={add}><Icon name="plus" size={14} /> It's also paid under another description or card</button>;
+  }
+  return (
+    <fieldset className="share-box">
+      <legend>Also paid as</legend>
+      <p className="muted small">Other descriptions on your statements, each on the account it's paid from. Payments under them count as this, once.</p>
+      {names.map((n, i) => (
+        <div key={i} className="share-row paid-as-row">
+          <input aria-label="Bank description contains" value={n.pattern} onChange={(e) => set(i, { pattern: e.target.value })} placeholder="NETFLIX INTERNATIONAL" />
+          <select aria-label="Paid from" value={n.accountId ?? ''} onChange={(e) => set(i, { accountId: Number(e.target.value) })}>
+            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+          <button type="button" className="icon-btn" aria-label={`Remove ${n.pattern || 'description'}`} onClick={() => setNames(names.filter((_, j) => j !== i))}><Icon name="x" size={16} /></button>
+        </div>
+      ))}
+      <div className="row gap"><button type="button" className="btn btn-sm" onClick={add}><Icon name="plus" size={14} /> Add another</button></div>
+    </fieldset>
+  );
+}
+
+/** Merge another bill or subscription into this one by hand; the sheet shows what it does first. */
+function MergeWith({ item, others, onMerge }: { item: Recurring; others: Recurring[]; onMerge: (r: MergeRequest) => void }) {
+  const [other, setOther] = useState<number | ''>('');
+  return (
+    <Field label="Merge with another" hint="When two of these are really one subscription. You'll see what changes first.">
+      <div className="row gap merge-with">
+        <select value={other} onChange={(e) => setOther(e.target.value ? Number(e.target.value) : '')} aria-label={`Merge ${item.name} with`}>
+          <option value="">Choose…</option>
+          {others.map((o) => <option key={o.id} value={o.id}>{o.name} · {o.accountName}</option>)}
+        </select>
+        <button type="button" className="btn btn-sm" disabled={other === ''} onClick={() => other !== '' && onMerge({ into: item.id, from: other })}>Review</button>
+      </div>
+    </Field>
+  );
+}
+
 function History({ item }: { item: Recurring }) {
   return (
     <div className="form">
+      <MergeHistory item={item} />
       {item.shareCycles.length > 0 && <ShareGrid item={item} />}
       {item.priceChanges.length > 0 && (
         <div className="price-changes">
@@ -298,7 +356,8 @@ function historyRule(item: Recurring): string {
   if (item.isDebt) return `Every repayment to ${item.transferAccountName}, as Accounts lists it.`;
   if (item.type === 'saving' && !item.matchPattern) return `Every transfer from ${item.accountName} to ${item.transferAccountName}.`;
   if (item.variable) return 'Only payments linked to it show here: its amount varies, so its name alone could match other charges.';
-  return `Every payment ${item.type === 'income' ? 'into' : 'from'} ${item.accountName} that matches "${item.matchPattern || item.name}"${item.type === 'income' ? ' and is at least half its usual amount' : ' at about its usual amount'}, including ones from before you added it.`;
+  const also = item.names.length ? `, or "${item.names.map((n) => n.pattern).join('", "')}" on ${[...new Set(item.names.map((n) => n.accountName))].join(' or ')}` : '';
+  return `Every payment ${item.type === 'income' ? 'into' : 'from'} ${item.accountName} that matches "${item.matchPattern || item.name}"${also}${item.type === 'income' ? ' and is at least half its usual amount' : ' at about its usual amount'}, including ones from before you added it.`;
 }
 
 /** Who paid you back, per due date. */

@@ -3,6 +3,16 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.48",
+    "date": "2026-12-14",
+    "changes": [
+      "Coil spots a subscription that turns up under another description or card, like a streaming service that moved from your credit card to your current account, and counts it once instead of showing it overdue",
+      "Review before merging: price now, total paid, next payment, every price change and every payment with what changed, then what it does to Bills still to pay and Free to spend",
+      "Separate plans from one provider stay apart, and Coil says why; mark any suggestion Not the same",
+      "Add another description by hand in a subscription's More options, or merge two you track; undo a merge from the message or later from its History. Nothing in Transactions changes"
+    ]
+  },
+  {
     "version": "1.21.47",
     "date": "2026-12-12",
     "changes": [

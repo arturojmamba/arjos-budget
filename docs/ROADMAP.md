@@ -1,8 +1,8 @@
 # Coil roadmap: eight features inspired by Arc
 
-Status as of 2026-12-12: **Sprints 1, 2 and 3 complete, approved and released (1.21.42, 1.21.43 and 1.21.46). Sprint 4 (Retroactive categorisation rules) is next and has not been started.** The latest release is 1.21.46 (Sprint 3). 1.21.44 and 1.21.45 were Overview fixes outside the roadmap, listed under Sprint 2's "State of the work".
+Status as of 2026-12-14: **Sprints 1–5 complete, approved and released (1.21.42, 1.21.43, 1.21.46, 1.21.47 and 1.21.48). Sprint 6 (Automatic currency conversion) is next and has not been started.** The latest release is 1.21.48 (Sprint 5). 1.21.44 and 1.21.45 were Overview fixes outside the roadmap, listed under Sprint 2's "State of the work".
 
-**Starting a new conversation?** Read this file top to bottom, then the finished sprints' specs (Sprint 1 `docs/specs/matching.md`, Sprint 2 `docs/specs/notifications.md`, Sprint 3 `docs/specs/covers.md`, and `docs/specs/captures.md` for the Apple Pay capture Sprints 1 and 2 build on), then DESIGN.md and GLOSSARY.md. Begin the next sprint by planning it (see "How every sprint is run") and waiting for approval.
+**Starting a new conversation?** Read this file top to bottom, then the finished sprints' specs (Sprint 1 `docs/specs/matching.md`, Sprint 2 `docs/specs/notifications.md`, Sprint 3 `docs/specs/covers.md`, Sprint 4 `docs/specs/rules.md`, Sprint 5 `docs/specs/subscriptions.md`, and `docs/specs/captures.md` for the Apple Pay capture Sprints 1 and 2 build on), then DESIGN.md and GLOSSARY.md. Begin the next sprint by planning it (see "How every sprint is run") and waiting for approval.
 
 This file is the source of truth for the roadmap, for how each sprint is run, and for what each finished sprint left behind. It's written so a new conversation can carry on without the one that wrote it. Each finished sprint also has its own spec in `docs/specs/`.
 
@@ -14,7 +14,7 @@ Inspiration: Arc (https://arc.moi/docs/). Research the relevant Arc pages before
 | 2nd | 2 | Bank notification capture | 1 Intelligent automation | **Done** (released in 1.21.43) | [specs/notifications.md](specs/notifications.md) |
 | 3rd | 3 | Cover overspending | 2 Smarter money management | **Done** (released in 1.21.46) | [specs/covers.md](specs/covers.md) |
 | 4th | 4 | Retroactive categorisation rules | 2 Smarter money management | **Done** (released in 1.21.47) | [specs/rules.md](specs/rules.md) |
-| 5th | 5 | Subscription merging | 2 Smarter money management | Not started | — |
+| 5th | 5 | Subscription merging | 2 Smarter money management | **Done** (released in 1.21.48) | [specs/subscriptions.md](specs/subscriptions.md) |
 | 6th | 6 | Automatic currency conversion | 3 Travel and currencies | Not started | — |
 | 7th | 7 | Trip mode | 3 Travel and currencies | Not started | — |
 | 8th | 8 | Itemised receipt scanning | 4 Intelligent receipts | Not started | — |
@@ -502,18 +502,80 @@ Changed:
 
 ---
 
+## Sprint 5: Subscription merging (done)
+
+**Objective.** Find a bill or subscription that turns up under several descriptions or accounts, show what merging would change, and count it once. The full description is in [specs/subscriptions.md](specs/subscriptions.md).
+
+**Owner's decisions (2026-12-13, with the plan):**
+- Scope is bills and subscriptions, not income or savings.
+- No new Needs you row: suggestions live in Bills and income › Found in your transactions.
+- The demo gains Streamix moving card, name and price, and a second CloudNest plan.
+
+### What was built
+
+- **One-subscription test** (`server/streams.ts`, pure): names agree (Sprint 1's `compareNames` and aliases), frequency matches, at most one charge in the same period, prices within max(50%, £1), no alternating amounts. It says why not. A summary gives price changes, account moves, gaps and the next payment.
+- **Names on accounts:** `recurring_names` holds extra "paid as" descriptions, each on an account. `isItsPayment`, `candidates`, `autoMatch` and `unlinkedBillSpending` use them.
+- **Merging** (`server/merges.ts`):
+  - two kinds: a new name for an item (an untracked stream whose names agree and whose payments fit the item's price), and two items (the one paid latest is kept; the other gets `merged_into`, goes inactive and keeps its payments);
+  - preview by save and roll back, with the figures it changes;
+  - Undo that skips what changed since, and puts back the name and price;
+  - Not the same, stored by pair.
+- **Merged items count once:** `listRecurring` leaves them out; `occurrences` shows only their paid due dates, under the kept name; History includes them.
+- **Suggestions:** new items gathered across descriptions (`groupPayments`), with `keys` and `names`; a tracked item no longer hides another plan from the same provider at a different price; `resumes` spots an ended item starting again.
+- **UI:** Found in your transactions (replaces Not tracked yet), `MergeSheet`, History › Merged with Undo, More options › Also paid as, Merge with another. Wording is in `web/mergeWords.ts`.
+
+### Architectural decisions
+
+- **A merge adds names; it never moves money or rewrites links.** Payments stay linked to the item that was paid, so Undo is exact and Payments history stays true. No ledger writes, no recategorising; payment state is still written only by `recurring.ts`.
+- **A name belongs to an account.** "NETFLIX" on the card doesn't claim a NETFLIX payment on a joint account.
+- **Coil keeps separate plans apart by default.** Two prices side by side, each at most once a period, are two subscriptions. The test explains itself in the sheet.
+
+### Database changes (migration v43, additions only)
+
+- `recurring.merged_into`.
+- `recurring_merges`, `recurring_names`, `recurring_merge_links`, `recurring_merge_dismissed` (details in the spec).
+- `UNDO_CAPTURES` in `tests/fixtures.ts` drops all of it.
+
+### API
+
+New: `GET /api/recurring/merges`, `POST /api/recurring/merges/preview`, `POST /api/recurring/merges`, `POST /api/recurring/merges/:id/undo`, `POST /api/recurring/merges/dismiss`. Changed: `GET /api/recurring` (`names`, `merges`, no merged items), `POST`/`PUT /api/recurring` (`names`), suggestions (`keys`, `names`, `resumes`; dismiss takes `keys`). `POST /api/capture` is untouched.
+
+### Tests
+
+- `tests/merges.test.ts` (13 tests): the pure test and summary; a names merge (still to pay counted twice → once, preview equals save, ledger unchanged, Undo including the price); two items (kept latest, rename, past months under the kept name); Apple's separate plans, including tracking one still suggesting the other; grouping across descriptions and Not regular hiding all of them; resume; Not the same; Undo skipping changes made since; guards (sharing, self, income, merged twice, delete gives the other back); a name added by hand on its own account; a variable bill not offered; fares at set prices not split into plans.
+- `tests/merge-words.test.ts` (3 tests): every sentence the sheet and toast use.
+- No existing test changed. The full suite passes (548). `npm run build` passes. `npm run typecheck` reports only the two errors that predate Sprint 1.
+- In the browser, on a demo database in a scratch folder (not `data/finance.db`): Found in your transactions, the sheet, Merge (Bills still to pay £137.49 › £126.50, as previewed), the toast's Undo (figures back exactly), History › Merged with Undo, Also paid as, Merge with another (with the two-subscriptions warning), at 1280, 800 and 393×852, dark and light, opened with the keyboard, Hide balances (£••••), no console errors.
+
+### Known limitations
+
+- Income and savings can't be merged; shared items can't be merged away until sharing is removed.
+- A merge doesn't recategorise payments in different categories.
+- New names are suggested only for fixed-amount items; variable bills can be merged by hand.
+- A description used on two accounts needs adding once per account.
+
+### State of the work
+
+- Approved by the owner on 2026-12-14 and released as 1.21.48 (tag `v1.21.48`, on `main`). The tag starts `.github/workflows/desktop.yml`.
+- No owner follow-ups are open for Sprint 5. The Sprint 2 follow-ups are still open.
+- Releasing: `package.json`'s version and the top entry of `web/changelog.ts` change together (a test checks it); the next release is 1.21.49.
+- **To try it:** build a demo in a scratch folder with `scripts/demo.ts <scratch>/demo.db` (run it with `--import tsx`), start the server with `FINANCE_DB` pointing at it (`coil-sprint5` in `.claude/launch.json`; its scratch path is temporary), and open Bills and income.
+
+---
+
 ## Considerations for future sprints
 
 - **Every sprint:** run payments through `compare()` in `server/matching.ts`, never a new amount-and-date query. Record any new kind of match in `match_decisions`, adding columns for new sources. Keep "unsure means it waits and doesn't count" wherever another sighting already counts.
-- **Next up is Sprint 5** (Subscription merging; the order is 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8). Plan it first and wait for approval.
-- **Every sprint:** the next migration is **v43**, and each new table or column needs its drop in `UNDO_CAPTURES` (`tests/fixtures.ts`). Shared UI added so far:
+- **Next up is Sprint 6** (Automatic currency conversion; the order is 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8). Plan it first and wait for approval.
+- **Every sprint:** the next migration is **v44**, and each new table or column needs its drop in `UNDO_CAPTURES` (`tests/fixtures.ts`). Shared UI added so far:
   - `Compare` (side by side, Captures.tsx);
   - the toast's one action (Undo);
   - `CoverSheet`'s before-and-after;
-  - Sprint 4's paged preview with Would change / Kept / Another rule tabs (`PastTransactions`, RulePast.tsx).
+  - Sprint 4's paged preview with Would change / Kept / Another rule tabs (`PastTransactions`, RulePast.tsx);
+  - Sprint 5's `MergeSheet` (figures, paged history with marks, before and after) and `MergeHistory`.
 
   See DESIGN.md › Interaction.
-- **Every sprint since Sprint 2:** a payment can now be seen by up to three sources (Apple Pay, a bank alert, a statement). Code that reads `captures` must ignore second sightings (`same_as IS NOT NULL`) wherever it means "the capture that counts this payment"; `captureCandidates`, `captureOfPosting`, `captureStates` and `latestDecision` show how. The next migration is v43 (v42 is Sprint 4's category sources and rule runs); add its undo to `tests/fixtures.ts`.
+- **Every sprint since Sprint 2:** a payment can now be seen by up to three sources (Apple Pay, a bank alert, a statement). Code that reads `captures` must ignore second sightings (`same_as IS NOT NULL`) wherever it means "the capture that counts this payment"; `captureCandidates`, `captureOfPosting`, `captureStates` and `latestDecision` show how. The next migration is v44 (v43 is Sprint 5's subscription merges); add its undo to `tests/fixtures.ts`.
 - **After Sprint 2:**
   - Captures carry `kind`; Sprint 4's categorisation sources should treat a capture's category the same as a statement row's (one `suggest()` path).
   - Sprint 6: a foreign bank alert already waits with need `pounds` and keeps the original amount in `raw.amount`.
@@ -531,8 +593,11 @@ Changed:
   - Sprint 5: merging subscriptions must keep each payment's category and its origin. Recording a bill's payment sets `bill`. If a merge recategorises payments, it should be a run-like undoable operation using the same toast-and-history pattern.
   - Sprint 6: a converted amount doesn't change a category. A foreign capture that settles still goes through `categorise()` with `only`.
   - Sprint 8: each receipt item should use `categorise(…, { only: 'expense' })` and keep its origin. `splitOff` copies origins already.
-- **Sprint 5 (subscriptions):**
-  - `server/recurring.ts` holds bills and subscriptions, price changes and `autoMatch`. Merchant grouping can reuse `nameKey`/`compareNames` and the `merchant_aliases` idea, kept separate from purchase matching.
+- **After Sprint 5** (subscriptions, `server/merges.ts`, `server/streams.ts`):
+  - A bill or subscription can have several names, each on an account. Anything that asks "is this payment that bill's?" must use `isItsPayment` / `paidAs`, not `match_pattern` alone.
+  - Items with `merged_into` are inactive but their paid due dates still show. Lists of items should filter `merged_into IS NULL`; month figures go through `occurrences`, which handles them.
+  - Sprint 6: a subscription billed in another currency will vary slightly in GBP; `priceStep` allows max(50%, £1), but a foreign price should be compared in its own currency once Sprint 6 records it.
+  - Sprint 7: a trip's subscriptions are unaffected; trips shouldn't create bills.
 - **Sprint 6 (currency):**
   - Captures in another currency currently wait with need `pounds`, and the original is kept in `captures.raw`.
   - `compare()` refuses to match across currencies, so confirming a GBP estimate will be a match on the original amount and currency.

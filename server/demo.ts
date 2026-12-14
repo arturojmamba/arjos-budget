@@ -85,10 +85,15 @@ export async function buildDemo(db: DB, today = todayIso()): Promise<void> {
     bill(1, 'OAKLET LETTINGS RENT', 95000, cat('Rent / Housing'));
     if (ym <= '2027-01') bill(2, 'MIDTOWN COUNCIL TAX', 12800, cat('Bills & Utilities'));
     bill(3, 'FITHUB MEMBERSHIP', 3500, cat('Health & Fitness'));
-    bill(9, 'STREAMIX.COM', 1099, cat('Subscriptions'), card);
+    // Streamix moved to the debit card in October and shows there under another name, at a new price: Bills finds
+    // it's the same subscription and offers to merge (docs/specs/subscriptions.md).
+    if (ym < '2026-10') bill(9, 'STREAMIX.COM', 1099, cat('Subscriptions'), card);
+    else bill(10, 'STREAMIX INTERNATIONAL', 1199, cat('Subscriptions'), current);
     bill(11, 'TUNEBOX FAMILY', 1799, cat('Subscriptions'), card);
     bill(12, 'BRIGHTWATT ENERGY', ym >= '2026-10' ? 8600 : 7400, energy);
     bill(14, 'CLOUDNEST STORAGE', 249, cat('Subscriptions'), card);
+    // A second CloudNest plan on the same description: two subscriptions from one provider, never merged.
+    if (ym >= '2026-06') bill(20, 'CLOUDNEST STORAGE', 799, cat('Subscriptions'), card);
     bill(18, 'FIBRELINE BROADBAND', 3000, phone);
     bill(20, 'CLEARSTREAM WATER', 3600, cat('Bills & Utilities'));
     bill(22, 'SKYWAVE MOBILE', 1800, phone);

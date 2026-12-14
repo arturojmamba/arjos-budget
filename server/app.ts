@@ -67,6 +67,7 @@ import { addPicture, deletePicture, pictureData } from './pictures.ts';
 import { receive, keyFromHeader, createKey, revokeKey, listKeys, listCaptures, captureView, completeCapture, dismissCapture, mapCard, unmapCard, listCards, statementReview, settleStatementRow, captureMatches, matchCapture, settleDuplicate, reviewLater, matchOf, unmatch, sourceStatus, setSource, tryNotice, sightingMatches, matchSighting, seenByOf } from './captures.ts';
 import { BANKS, listLayouts, forgetLayout, listFailures, deleteFailure } from './notifications.ts';
 import { coverOptions, previewCover, coverOverspend, undoCover, coverHistory } from './covers.ts';
+import { mergeSuggestions, previewMerge, mergeRecurring, undoMerge, dismissMerge } from './merges.ts';
 import { spendingExplorer, cutBack, habits, budgetRecord, cashFlow, compareDrivers, weekly } from './insights.ts';
 
 type Handler = (ctx: { db: DB; params: Record<string, string>; query: URLSearchParams; body: any; session?: string; setCookie: (c: string) => void }) => unknown;
@@ -445,7 +446,18 @@ route('DELETE', '/api/recurring/:id', ({ db, params }) => { deleteRecurring(db, 
 route('POST', '/api/recurring/:id/payment', ({ db, params, body }) => { setPayment(db, id(params), body); return { ok: true }; });
 route('PUT', '/api/recurring/:id/shares', ({ db, params, body }) => saveShares(db, id(params), body?.shares ?? []));
 route('GET', '/api/recurring/suggestions', ({ db }) => suggestRecurring(db));
-route('POST', '/api/recurring/suggestions/dismiss', ({ db, body }) => { dismissSuggestion(db, (body as any)?.key); return { ok: true }; });
+route('POST', '/api/recurring/suggestions/dismiss', ({ db, body }) => {
+  // A suggestion found under several descriptions is dismissed under each, so none of them comes back.
+  const keys = Array.isArray((body as any)?.keys) ? (body as any).keys : [(body as any)?.key];
+  for (const k of keys) dismissSuggestion(db, k);
+  return { ok: true };
+});
+// One subscription under several descriptions (docs/specs/subscriptions.md).
+route('GET', '/api/recurring/merges', ({ db }) => mergeSuggestions(db));
+route('POST', '/api/recurring/merges/preview', ({ db, body }) => previewMerge(db, body ?? {}));
+route('POST', '/api/recurring/merges', ({ db, body }) => mergeRecurring(db, body ?? {}));
+route('POST', '/api/recurring/merges/:id/undo', ({ db, params }) => undoMerge(db, id(params)));
+route('POST', '/api/recurring/merges/dismiss', ({ db, body }) => { dismissMerge(db, (body as any)?.a, (body as any)?.b); return { ok: true }; });
 route('GET', '/api/upcoming', ({ db, query }) => {
   const today = todayIso();
   const month = query.get('month');

@@ -68,6 +68,18 @@ _Avoid_: Last import, synced to, up to date
 Payments not paid or skipped from today on, plus overdue ones from the last 31 days. Every screen that forecasts or lists what's due uses it. Income whose date has passed counts as arrived.
 _Avoid_: Upcoming (that's only the ones not yet due), outstanding
 
+**Paid as**:
+A description a bill or subscription also turns up under, on one account (STREAMIX INTERNATIONAL on Everyday Current). Payments under it count as that item's. Added by a merge or by hand in More options › Also paid as.
+_Avoid_: Alias (that's Sprint 1's merchant alias, for matching purchases), nickname
+
+**Merge** (of subscriptions):
+Telling Coil two descriptions, or two items, are one subscription so it counts once. It adds a Paid as name, or ends the other item and shows its payments under the one kept. Nothing in Transactions changes, and it can be undone at any time. See docs/specs/subscriptions.md.
+_Avoid_: Combine, join, dedupe
+
+**One subscription**:
+Coil's test for a merge: the names agree, the frequency matches, they're never both charged in the same period more than once, and the price moves by at most half (or £1). Separate plans from one provider fail it, and Coil says why.
+_Avoid_: Same merchant (one provider can have several subscriptions)
+
 ## Payments from your iPhone
 
 **Capture**:

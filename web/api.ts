@@ -165,6 +165,45 @@ export interface Recurring {
   priceChanges: { date: string; from: number; to: number }[]; lastChange: { date: string; from: number; to: number } | null;
   oneOff: boolean; extras: { date: string; expected: number; amount: number; extra: number }[]; extrasThisYear: number;
   shares: RecurringShare[]; sharedBack: number; yourShare: number; monthlyNet: number; shareCycles: ShareCycle[];
+  /** Other descriptions it's paid as, each on its account (docs/specs/subscriptions.md). */
+  names: PaidAsName[];
+  /** Merges into it, newest first. */
+  merges: MergeRecord[];
+}
+export interface PaidAsName { id?: number; pattern: string; accountId: number; accountName?: string; mergeId?: number | null }
+export interface MergeRecord { id: number; fromId: number | null; fromName: string | null; names: string[]; linked: number; createdAt: string; undoneAt: string | null }
+export interface MergeRequest { into: number; from?: number | null; names?: { pattern: string; accountId: number }[] | null; name?: string | null }
+/** Payments Coil thinks are one subscription with something you track (GET /api/recurring/merges). */
+export interface MergeSuggestion {
+  key: string; a: string; b: string; kind: 'items' | 'names'; request: MergeRequest;
+  into: { id: number; name: string; accountName: string; active: boolean };
+  from: { id: number; name: string; accountName: string; active: boolean } | null;
+  names: { pattern: string; description: string; accountId: number; accountName: string }[];
+  count: number; total: number; first: string; last: string; otherAccount: boolean; resumed: boolean;
+}
+export interface MergeFigures { regular: number; billsRemaining: number; everyday: number; free: number }
+export interface MergePayment { transactionId: number; date: string; amount: number; accountId: number; accountName: string; description: string }
+/** What merging would do (POST /api/recurring/merges/preview). */
+export interface MergePreview {
+  request: MergeRequest;
+  kept: { id: number; name: string };
+  merged: { id: number; name: string; active: boolean } | null;
+  nameChoices: string[];
+  linked: number;
+  warning: string | null;
+  before: MergeFigures; after: MergeFigures;
+  item: {
+    id: number; name: string; frequency: Frequency;
+    names: { pattern: string; accountId: number; accountName: string; count: number; first: string | null; last: string | null }[];
+    payments: MergePayment[];
+    categories: { name: string; n: number }[];
+    summary: {
+      count: number; total: number; first: string | null; last: string | null; current: number | null; frequency: Frequency; next: string | null;
+      priceChanges: { date: string; from: number; to: number }[];
+      moves: { date: string; fromAccountId: number; toAccountId: number }[];
+      gaps: { from: string; to: string }[];
+    };
+  };
 }
 export interface RecurringShare { id?: number; name: string; matchPattern: string | null; amount: number; accountId: number | null }
 export interface ShareCycle { dueDate: string; matched: boolean; paidCount: number; received: number; people: { shareId: number; name: string; expected: number; paid: number; paidDate: string | null; forgotten: boolean }[] }
@@ -219,6 +258,12 @@ export interface Suggestion {
   key: string; source: 'pattern' | 'category'; schedule: 'fixed' | 'last_working_day';
   name: string; matchPattern: string; type: RecurringType; amount: number; variable: boolean; frequency: Frequency; startDate: string;
   accountId: number; accountIsCard: boolean; categoryId: number | null; categoryName: string | null; count: number; lastDate: string;
+  /** Every key it was found under (Not regular dismisses them all). */
+  keys: string[];
+  /** Other descriptions it was found under, each on its account. */
+  names: { pattern: string; description: string; accountId: number; count: number }[];
+  /** A cancelled item it looks like the return of. */
+  resumes: { id: number; name: string } | null;
 }
 export interface IsaAllowance {
   taxYear: string; start: string; end: string; allowance: number; used: number; remaining: number;

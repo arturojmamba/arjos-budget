@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { api, qs, type Occurrence, type Plan, type Recurring, type Suggestion } from '../api.ts';
+import { api, qs, type MergeRequest, type MergeSuggestion, type Occurrence, type Plan, type Recurring, type Suggestion } from '../api.ts';
 import { amountsHidden as amountsHiddenNow } from '../format.ts';
 import { FREQUENCY_LABELS, privateLabel, addMonths, dayMonth, money, monthLabel, pct, relativeDay, shortDate } from '../format.ts';
 import { Badge, Bubble, Card, Empty, Modal, Money, Stat, useApp, useData, useFitRows, usePaged, usePageAdd, clickableRow, LoadError, useConfirm } from '../components/ui.tsx';
@@ -9,6 +9,8 @@ import { dueView, inOut, longDay, stepDate } from '../billsCalendar.ts';
 import { RecurringForm, type RecurringDraft } from '../components/RecurringForm.tsx';
 import { goBack, navigate, useRoute } from '../router.ts';
 import { NEEDS_DONE, notYetSeen } from '../needs.ts';
+import { MergeSheet } from '../components/Merge.tsx';
+import { suggestionDetail, suggestionTitle } from '../mergeWords.ts';
 
 const TYPE_ICON: Record<string, string> = { bill: 'bolt', subscription: 'repeat', saving: 'piggy-bank', income: 'briefcase' };
 const TYPE_COLOUR: Record<string, string> = { bill: SERIES.bills.colour, subscription: SERIES.subscriptions.colour, saving: SERIES.savings.colour, income: SERIES.income.colour };
@@ -32,6 +34,8 @@ export function Bills() {
   const dueRef = useRef<HTMLDivElement>(null);
   const { data: plan, error: planError } = useData<Plan>(() => api.get(`/api/plan${qs({ month: meta.currentMonth })}`), []);
   const { data: suggestions } = useData<Suggestion[]>(() => api.get('/api/recurring/suggestions'), []);
+  const { data: merges } = useData<MergeSuggestion[]>(() => api.get('/api/recurring/merges'), []);
+  const [merging, setMerging] = useState<{ request: MergeRequest; dismiss?: { a: string; b: string } | null } | null>(null);
   const [editing, setEditing] = useState<{ item?: Recurring; draft?: RecurringDraft } | null>(null);
   usePageAdd('Add bill', () => setEditing({}));
   const [paying, setPaying] = useState<Occurrence | null>(null);
@@ -91,7 +95,10 @@ export function Bills() {
           <span>{ending.map((i) => `${i.name}'s contract ${endsIn(i.contractDays!)}`).join(' · ')}. Prices usually go up afterwards: compare deals, or ask for a better one.</span>
         </div>
       )}
-      {suggestions && suggestions.length > 0 && <Untracked suggestions={suggestions} onEdit={(s) => setEditing({ draft: s })} />}
+      {((suggestions?.length ?? 0) + (merges?.length ?? 0)) > 0 && (
+        <Found suggestions={suggestions ?? []} merges={merges ?? []} onEdit={(s) => setEditing({ draft: s })}
+          onMerge={(request, dismiss) => setMerging({ request, dismiss })} />
+      )}
 
       <div className="grid-main">
         <div className="bills-due" ref={dueRef}>
@@ -167,7 +174,10 @@ export function Bills() {
         <Card><Empty icon="repeat" title="Track your regular payments">Add rent, council tax, utilities, subscriptions, your salary and regular savings. Payments are matched to your transactions automatically.</Empty></Card>
       )}
 
-      {editing && <RecurringForm item={editing.item} draft={editing.draft} onClose={() => setEditing(null)} />}
+      {editing && <RecurringForm item={editing.item} draft={editing.draft} onClose={() => setEditing(null)}
+        others={items.filter((i) => i.active && (i.type === 'bill' || i.type === 'subscription'))}
+        onMerge={(request) => { setEditing(null); setMerging({ request }); }} />}
+      {merging && <MergeSheet request={merging.request} dismiss={merging.dismiss} onClose={() => setMerging(null)} />}
       {paying && <PaymentModal o={paying} onClose={() => setPaying(null)} />}
       {reviewing && <SubscriptionReview items={items.filter((i) => i.type === 'subscription' && i.active && !i.oneOff)} onClose={() => setReviewing(false)} />}
     </div>
@@ -438,50 +448,82 @@ function PaymentModal({ o, onClose }: { o: Occurrence; onClose: () => void }) {
 }
 
 /**
- * Payments in your transactions that look regular but aren't tracked: anything in a Fixed category
- * (subscriptions, bills, rent) or regular pay like salary, and anything that repeats on a schedule.
- * Add tracks it in one click, filled in from the transaction; Edit first opens the form; Not regular
- * hides it for good.
+ * What Coil found in your transactions (docs/specs/subscriptions.md), in one card:
+ * - payments that look like one subscription with something you track (another description, another card, or two
+ *   items that are one): Review opens the merge sheet; Not the same keeps them apart for good;
+ * - payments that look regular but aren't tracked: anything in a Fixed category, regular pay, or anything that repeats,
+ *   grouped across the descriptions one subscription is paid as. Add tracks it in one click; Edit first opens the
+ *   form; Not regular hides it for good.
  */
-function Untracked({ suggestions, onEdit }: { suggestions: Suggestion[]; onEdit: (s: Suggestion) => void }) {
+type FoundRow = { kind: 'merge'; m: MergeSuggestion } | { kind: 'new'; s: Suggestion };
+function Found({ suggestions, merges, onEdit, onMerge }: {
+  suggestions: Suggestion[]; merges: MergeSuggestion[]; onEdit: (s: Suggestion) => void;
+  onMerge: (r: MergeRequest, dismiss?: { a: string; b: string } | null) => void;
+}) {
   const { accounts, refresh, toast } = useApp();
   const [busy, setBusy] = useState<string | null>(null);
-  const { rows, pager } = usePaged(suggestions, 5, String(suggestions.length));
+  const all: FoundRow[] = [...merges.map((m) => ({ kind: 'merge' as const, m })), ...suggestions.map((s) => ({ kind: 'new' as const, s }))];
+  const { rows, pager } = usePaged(all, 5, String(all.length));
   async function add(s: Suggestion) {
     setBusy(s.key);
     try {
-      await api.post('/api/recurring', {
+      const r = await api.post<{ id: number }>('/api/recurring', {
         name: s.name, type: s.type, amount: s.amount, variable: s.variable, frequency: s.frequency, startDate: s.startDate,
         schedule: s.schedule, accountId: s.accountId, categoryId: s.categoryId, matchPattern: s.matchPattern,
+        names: s.names.map((n) => ({ pattern: n.pattern, accountId: n.accountId })),
       });
       toast(`${s.name} is now tracked in ${s.type === 'income' ? 'Income' : s.type === 'subscription' ? 'Subscriptions' : 'Bills'}`);
       refresh();
+      // It looks like one you cancelled coming back: offer to bring that one's history, with the preview first.
+      if (s.resumes) onMerge({ into: r.id, from: s.resumes.id });
     } catch (e: any) { toast(e.message, 'error'); } finally { setBusy(null); }
   }
   async function dismiss(s: Suggestion) {
-    await api.post('/api/recurring/suggestions/dismiss', { key: s.key });
+    await api.post('/api/recurring/suggestions/dismiss', { keys: s.keys?.length ? s.keys : [s.key] });
     toast(`${s.name} won't be suggested again`);
     refresh();
   }
+  async function notSame(m: MergeSuggestion) {
+    try {
+      await api.post('/api/recurring/merges/dismiss', { a: m.a, b: m.b });
+      toast("Kept apart. Coil won't suggest these together again");
+      refresh();
+    } catch (e: any) { toast(e.message, 'error'); }
+  }
   return (
-    <Card title={`Not tracked yet (${suggestions.length})`} pad={false}
-      action={<span className="muted small">Found in your transactions</span>}>
+    <Card title={`Found in your transactions (${all.length})`} pad={false}
+      action={<span className="muted small">Coil finds, you confirm</span>}>
       <ul className="untracked">
-        {rows.map((s) => (
-          <li key={s.key}>
-            <Bubble colour={TYPE_COLOUR[s.type]} icon={TYPE_ICON[s.type]} size={32} />
+        {rows.map((row) => row.kind === 'merge' ? (
+          <li key={row.m.key}>
+            <Bubble colour={TYPE_COLOUR.subscription} icon="link" size={32} />
             <span className="grow">
-              <strong>{s.name}</strong>
+              <strong>{suggestionTitle(row.m)}</strong>
+              <span className="muted small">{suggestionDetail(row.m)}</span>
+            </span>
+            <span className="untracked-actions">
+              <button className="btn btn-sm btn-primary" onClick={() => onMerge(row.m.request, { a: row.m.a, b: row.m.b })}
+                aria-label={`Review merging ${row.m.kind === 'items' ? row.m.from!.name : row.m.names[0].description} into ${row.m.into.name}`}>Review</button>
+              <button className="link-btn small" onClick={() => notSame(row.m)}>Not the same</button>
+            </span>
+          </li>
+        ) : (
+          <li key={row.s.key}>
+            <Bubble colour={TYPE_COLOUR[row.s.type]} icon={TYPE_ICON[row.s.type]} size={32} />
+            <span className="grow">
+              <strong>{row.s.name}</strong>
               <span className="muted small">
-                {s.type === 'income' ? 'Income' : s.type === 'subscription' ? 'Subscription' : 'Bill'} · {FREQUENCY_LABELS[s.frequency].toLowerCase()}{s.schedule === 'last_working_day' ? ', last working day' : ''}
-                {' · '}{s.count > 1 ? `${s.count} payments` : `paid ${shortDate(s.lastDate)}`} · {accounts.find((a) => a.id === s.accountId)?.name}{s.categoryName ? ` · ${s.categoryName}` : ''}
+                {row.s.type === 'income' ? 'Income' : row.s.type === 'subscription' ? 'Subscription' : 'Bill'} · {FREQUENCY_LABELS[row.s.frequency].toLowerCase()}{row.s.schedule === 'last_working_day' ? ', last working day' : ''}
+                {' · '}{row.s.count > 1 ? `${row.s.count} payments` : `paid ${shortDate(row.s.lastDate)}`} · {accounts.find((a) => a.id === row.s.accountId)?.name}{row.s.categoryName ? ` · ${row.s.categoryName}` : ''}
+                {row.s.names?.length ? ` · also paid as ${row.s.names.map((n) => `${n.description}${n.accountId !== row.s.accountId ? ` on ${accounts.find((a) => a.id === n.accountId)?.name ?? 'another account'}` : ''}`).join(', ')}` : ''}
+                {row.s.resumes ? ` · looks like ${row.s.resumes.name} back again` : ''}
               </span>
             </span>
-            <span className={`money ${s.type === 'income' ? 'amt-in' : ''}`}>{s.variable ? '~' : ''}{money(s.amount)}</span>
+            <span className={`money ${row.s.type === 'income' ? 'amt-in' : ''}`}>{row.s.variable ? '~' : ''}{money(row.s.amount)}</span>
             <span className="untracked-actions">
-              <button className="btn btn-sm btn-primary" onClick={() => add(s)} disabled={busy === s.key}><Icon name="plus" size={14} /> Add</button>
-              <button className="btn btn-sm" onClick={() => onEdit(s)}>Edit first</button>
-              <button className="link-btn small" onClick={() => dismiss(s)}>Not regular</button>
+              <button className="btn btn-sm btn-primary" onClick={() => add(row.s)} disabled={busy === row.s.key}><Icon name="plus" size={14} /> Add</button>
+              <button className="btn btn-sm" onClick={() => onEdit(row.s)}>Edit first</button>
+              <button className="link-btn small" onClick={() => dismiss(row.s)}>Not regular</button>
             </span>
           </li>
         ))}

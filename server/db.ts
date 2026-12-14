@@ -903,6 +903,50 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX rule_run_changes_run ON rule_run_changes(run_id);
   CREATE INDEX rule_run_changes_posting ON rule_run_changes(posting_id);
   `,
+  // v43: one subscription under several bank descriptions (docs/specs/subscriptions.md). A bill or subscription can be
+  // paid as more than one description, each on its own account (recurring_names). Merging two items keeps the one
+  // paid most recently; the other is marked merged_into it (no foreign key, so tests can drop the column) and stops,
+  // its payments staying linked to it so no transaction changes between bill and everyday spending. Each merge keeps
+  // what it changed so Undo can put it back: the item's name and the other's state before, and every payment the kept
+  // item gained through the new names (recurring_merge_links). "Not the same subscription" is kept apart from purchase
+  // matching's merchant_aliases. Only additions.
+  `
+  ALTER TABLE recurring ADD COLUMN merged_into INTEGER;
+  CREATE TABLE recurring_merges (
+    id INTEGER PRIMARY KEY,
+    into_id INTEGER NOT NULL REFERENCES recurring(id) ON DELETE CASCADE,
+    from_id INTEGER,
+    before TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    undone_at TEXT
+  );
+  CREATE INDEX recurring_merges_into ON recurring_merges(into_id);
+  CREATE TABLE recurring_names (
+    id INTEGER PRIMARY KEY,
+    recurring_id INTEGER NOT NULL REFERENCES recurring(id) ON DELETE CASCADE,
+    pattern TEXT NOT NULL,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    merge_id INTEGER REFERENCES recurring_merges(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (recurring_id, pattern, account_id)
+  );
+  CREATE INDEX recurring_names_r ON recurring_names(recurring_id);
+  CREATE TABLE recurring_merge_links (
+    id INTEGER PRIMARY KEY,
+    merge_id INTEGER NOT NULL REFERENCES recurring_merges(id) ON DELETE CASCADE,
+    recurring_id INTEGER NOT NULL,
+    due_date TEXT NOT NULL,
+    transaction_id INTEGER NOT NULL
+  );
+  CREATE INDEX recurring_merge_links_merge ON recurring_merge_links(merge_id);
+  CREATE TABLE recurring_merge_dismissed (
+    id INTEGER PRIMARY KEY,
+    a TEXT NOT NULL,
+    b TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (a, b)
+  );
+  `,
 ];
 
 export function openDb(file: string): DB {
