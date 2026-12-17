@@ -14,7 +14,7 @@
  *
  * Bundled to dist-electron/main.mjs by scripts/build-desktop.mjs.
  */
-import { app, BrowserWindow, Menu, Notification, Tray, dialog, safeStorage, shell, nativeTheme, powerMonitor, systemPreferences } from 'electron';
+import { app, BrowserWindow, Menu, Notification, Tray, dialog, safeStorage, shell, nativeTheme, powerMonitor } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -342,12 +342,6 @@ if (!app.requestSingleInstanceLock()) {
           const r = await updater.install();
           if (r.ok) setTimeout(() => { quitting = true; app.quit(); }, 300);
           return r;
-        },
-      } : undefined,
-      touchId: process.platform === 'darwin' ? {
-        available: () => { try { return systemPreferences.canPromptTouchID(); } catch { return false; } },
-        prompt: async (reason: string) => {
-          try { win?.show(); await systemPreferences.promptTouchID(reason); return true; } catch { return false; }
         },
       } : undefined,
       notifications: {

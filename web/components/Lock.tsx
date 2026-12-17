@@ -1,11 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { BrandMark } from './BrandMark.tsx';
 import { api } from '../api.ts';
 import { Icon } from './Icon.tsx';
 
 interface LockStatus {
   enabled: boolean; locked: boolean; length: number | null; wait: number; idleMinutes: number | null;
-  name: string; avatar: string | null; accent: string; theme: string; touchId: boolean; desktop: boolean;
+  name: string; avatar: string | null; accent: string; theme: string; desktop: boolean;
 }
 
 /** Shows the lock screen until the passcode is entered; the app itself loads only after that. */
@@ -70,7 +70,6 @@ function LockScreen({ status, onUnlocked }: { status: LockStatus; onUnlocked: ()
   const [busy, setBusy] = useState(false);
   const [help, setHelp] = useState(false);
   const length = status.length ?? 4;
-  const triedTouch = useRef(false);
 
   useEffect(() => {
     const r = document.documentElement;
@@ -90,11 +89,6 @@ function LockScreen({ status, onUnlocked }: { status: LockStatus; onUnlocked: ()
     } finally { setBusy(false); }
   }, [busy, onUnlocked]);
 
-  const touch = useCallback(async () => {
-    try { await api.post('/api/lock/touchid', {}); onUnlocked(); } catch (e: any) { if (!/cancel/i.test(e.message)) setError(e.message); }
-  }, [onUnlocked]);
-  // Offer Touch ID straight away on Macs that have it.
-  useEffect(() => { if (status.touchId && !triedTouch.current) { triedTouch.current = true; touch(); } }, [status.touchId, touch]);
 
   const press = useCallback((d: string) => {
     setError(null);
@@ -131,15 +125,14 @@ function LockScreen({ status, onUnlocked }: { status: LockStatus; onUnlocked: ()
         </div>
         <div className="lock-pad">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => <button key={d} onClick={() => press(d)} disabled={busy}>{d}</button>)}
-          {status.touchId ? <button className="lock-aux" onClick={touch} aria-label="Use Touch ID" title="Use Touch ID"><Icon name="fingerprint" size={24} /></button> : <span />}
+          <span />
           <button onClick={() => press('0')} disabled={busy}>0</button>
           <button className="lock-aux" onClick={back} aria-label="Delete" disabled={!code}><Icon name="backspace" size={20} /></button>
         </div>
         <button className="link-btn lock-forgot" onClick={() => setHelp((h) => !h)}>Forgot passcode?</button>
         {help && (
           <p className="lock-help">
-            {status.touchId ? 'Use Touch ID to get in, then change it in Settings → Passcode. ' : ''}
-            Otherwise, quit the app and delete <code>lock.json</code> from the app's data folder
+            Quit the app and delete <code>lock.json</code> from the app's data folder
             ({status.desktop ? 'on a Mac: ~/Library/Application Support/Ledger/data; on Windows: %APPDATA%\\Ledger\\data' : 'the data folder next to finance.db'}), then open it again. Your money data isn't touched.
           </p>
         )}

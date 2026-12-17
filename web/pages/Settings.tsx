@@ -156,7 +156,7 @@ function PasscodeCard() {
   );
   return (
     <Card title="Passcode lock" action={meta.lockEnabled ? <Badge tone="good"><Icon name="lock" size={14} /> On</Badge> : <Badge>Off</Badge>}>
-      <p className="muted">When it's on, the app opens on a lock screen with your picture and name, and nothing loads until the passcode is entered. It asks every time the app starts, and locks itself when you haven't used it for a while{meta.desktop?.platform === 'darwin' ? '. Touch ID works too on Macs that have it' : ''}.</p>
+      <p className="muted">When it's on, the app opens on a lock screen with your picture and name, and nothing loads until the passcode is entered. It asks every time the app starts, and locks itself when you haven't used it for a while.</p>
       {meta.lockEnabled && (
         <div className="idle-setting"><Field label="Lock after no use for" hint="Typing, clicking, scrolling or moving the mouse in the app counts as use.">
           <select value={meta.lockIdleMinutes ?? 15} onChange={(e) => setIdle(Number(e.target.value))} style={{ maxWidth: 220 }}>

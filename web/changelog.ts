@@ -3,6 +3,13 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.50",
+    "date": "2026-12-17",
+    "changes": [
+      "Touch ID (and unlocking with an Apple Watch through the same Mac prompt) no longer unlocks Coil: the lock screen asks for your passcode only"
+    ]
+  },
+  {
     "version": "1.21.49",
     "date": "2026-12-14",
     "changes": [

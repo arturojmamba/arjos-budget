@@ -105,7 +105,7 @@ export class Lock {
     return this.startSession();
   }
 
-  /** A session without a passcode (after Touch ID, or right after setting the passcode). */
+  /** A session without asking for the passcode again (right after it was entered or set). */
   startSession(): string {
     const token = crypto.randomBytes(32).toString('base64url');
     this.sessions.set(token, this.now());

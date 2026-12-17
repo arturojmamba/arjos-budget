@@ -114,8 +114,6 @@ export interface DesktopHost {
     setAuto(on: boolean): void;
     openManual(): void;
   };
-  /** Touch ID on Macs that have it: unlock without typing the passcode. */
-  touchId?: { available(): boolean; prompt(reason: string): Promise<boolean> };
   /** System notifications and opening at login. */
   notifications?: {
     supported(): boolean;
@@ -132,7 +130,7 @@ let desktop: DesktopHost | null = null;
 // ---------- Passcode lock ----------
 let lock: Lock | null = null;
 /** The only calls that answer while the app is locked. */
-const OPEN_WHILE_LOCKED = new Set(['GET /api/lock/status', 'POST /api/lock/unlock', 'POST /api/lock/touchid']);
+const OPEN_WHILE_LOCKED = new Set(['GET /api/lock/status', 'POST /api/lock/unlock']);
 
 /**
  * "Try with demo data": a browser that has started the demo gets the fictional household (server/demo.ts),
@@ -152,20 +150,12 @@ route('GET', '/api/lock/status', ({ db, session }) => {
     enabled: !!lock?.enabled, locked: !!lock && !lock.isUnlocked(session), length: lock?.length ?? null, wait: lock?.waitSeconds() ?? 0,
     idleMinutes: lock?.enabled ? lock.idleMinutes : null, idleChoices: IDLE_CHOICES,
     name: p.name, avatar: p.avatar, accent: getAppearance(db).accent, theme: getAppearance(db).theme,
-    touchId: !!lock?.enabled && !!desktop?.touchId?.available(), desktop: !!desktop,
+    desktop: !!desktop,
   };
 });
 route('POST', '/api/lock/unlock', ({ body, setCookie }) => {
   if (!lock?.enabled) return { ok: true };
   setCookie(sessionCookie(lock.unlock(body?.passcode)));
-  return { ok: true };
-});
-route('POST', '/api/lock/touchid', async ({ db, setCookie }) => {
-  if (!lock?.enabled) return { ok: true };
-  if (!desktop?.touchId?.available()) throw new ValidationError('Touch ID is not available');
-  const name = 'Coil';
-  if (!(await desktop.touchId.prompt(`unlock ${name}`))) throw new ValidationError('Touch ID was cancelled');
-  setCookie(sessionCookie(lock.startSession()));
   return { ok: true };
 });
 // Pings from the app while you use it (typing, clicking, scrolling), pushing the automatic lock back.
