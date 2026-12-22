@@ -207,6 +207,7 @@ route('PUT', '/api/settings', ({ db, body }) => {
     if (!Number.isInteger(n) || n < 0 || n > 10) throw new ValidationError('Days must be between 0 and 10');
     setSetting(db, 'rollforward_days', String(n));
   }
+  if (body.idleCashReminder !== undefined) setSetting(db, 'idle_cash_reminder', body.idleCashReminder === true ? '1' : '0');
   return { ok: true };
 });
 

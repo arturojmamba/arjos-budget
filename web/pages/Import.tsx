@@ -190,6 +190,8 @@ export function Import() {
   }
 
   const toImport = rows.filter((r) => r.action !== 'skip' && r.status !== 'error');
+  // Every row is already in Coil: importing it still records how far the statement goes, so it isn't asked for again.
+  const nothingNew = toImport.length === 0 && rows.some((r) => r.status === 'duplicate') && rows.every((r) => r.status === 'duplicate');
   const problems = toImport.filter((r) => r.action === 'create' && r.kind === 'transfer' && !r.transferAccountId);
   const uncategorised = toImport.filter((r) => r.action === 'create' && r.kind !== 'transfer' && !r.categoryId);
 
@@ -354,8 +356,8 @@ export function Import() {
             </label>
             <span className="spacer" />
             {uncategorised.length > 0 && <span className="muted small" title="You can categorise these later">{uncategorised.length} without a category</span>}
-            <button className="btn btn-primary" disabled={busy || toImport.length === 0} onClick={commit}>
-              <Icon name="check" size={16} /> Import {toImport.length} row{toImport.length === 1 ? '' : 's'}
+            <button className="btn btn-primary" disabled={busy || (toImport.length === 0 && !nothingNew)} onClick={commit}>
+              <Icon name="check" size={16} /> {nothingNew ? 'Nothing new, mark as imported' : `Import ${toImport.length} row${toImport.length === 1 ? '' : 's'}`}
             </button>
           </div>
           {error && <p className="form-error">{error}</p>}

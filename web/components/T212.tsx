@@ -61,8 +61,11 @@ const TONE = { ok: 'good', denied: 'warn', error: 'bad', unavailable: 'neutral',
 const WORD = { ok: 'Working', denied: 'No permission', error: 'Problem', unavailable: 'Not offered', never: 'Not synced yet' } as const;
 
 export function T212Card() {
-  const { meta } = useApp();
-  const { status, sync, reset } = useT212();
+  const { meta, refresh, toast } = useApp();
+  const { status, sync, reset, reload } = useT212();
+  const remind = async (on: boolean) => {
+    try { await api.put('/api/settings', { idleCashReminder: on }); await reload(); refresh(); } catch (e: any) { toast(e.message, 'error'); }
+  };
   const [confirm, confirmNode] = useConfirm();
   const askReset = async () => {
     if (await confirm('This clears everything downloaded from Trading 212: orders, dividends, deposits and withdrawals, holdings, pies and the daily values the sync recorded. Then it downloads your history again using your saved API key. A backup is saved first. Values you typed in yourself and your bank transactions are kept. Use this if the wrong API key was ever used.', { label: 'Reset and re-sync', danger: true })) reset();
@@ -116,6 +119,12 @@ export function T212Card() {
         </tbody>
       </table>
       <p className="muted small">The first sync reads your whole history, a page at a time within Trading 212's limits, so it can take a few minutes. After that only new items are fetched.</p>
+      {status && status.accountId !== null && (
+        <label className="check">
+          <input type="checkbox" checked={status.idleCashReminder} onChange={(e) => remind(e.target.checked)} />
+          <span>Remind me about uninvested cash<br /><span className="muted small">When £25 or more has sat in the account for a week.</span></span>
+        </label>
+      )}
       <div className="row gap wrap t212-account">
         <span className="muted small grow">
           {status?.accountNumber ? <>Synced with Trading 212 account ending <strong>{status.accountNumber.slice(-4)}</strong>. A key for a different account is refused, so its data can't mix with yours.</> : 'The account number is recorded on the next sync.'}

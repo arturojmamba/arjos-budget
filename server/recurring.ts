@@ -9,11 +9,11 @@
 import { coverage } from './freshness.ts';
 import { interestCategoryId } from './monthfigures.ts';
 import { type DB, tx, getSetting, setSetting } from './db.ts';
-import { incomeMonth } from './paycycle.ts';
+import { EARLY_PAY_DAYS, EARLY_PAY_SHARE, fundedMonth, incomeMonth, yourPay } from './paycycle.ts';
 import { ValidationError, assertPence } from './money.ts';
 import { addDays, addMonths, daysBetween, daysInMonth, isIsoDate, monthOf, onDay, todayIso } from './dates.ts';
 import { lastWorkingDay } from './calendar.ts';
-import { createTransaction, deleteTransaction, normaliseMerchant, simpleToPostings, isLiability } from './ledger.ts';
+import { countEarlyPay, createTransaction, deleteTransaction, normaliseMerchant, simpleToPostings, isLiability } from './ledger.ts';
 import { listShares, shareCycles } from './shares.ts';
 import { syncBillShares, dropBillShare } from './owed.ts';
 import { aliasesFrom, compareNames } from './matching.ts';
@@ -346,8 +346,8 @@ function fitsAmount(r: RecurringRow, c: Candidate, expected: number): boolean {
  * - no `due`: any date, leaving out only those linked to another item (history).
  * - `anyAccount`: paid from any account, or from none (a debt repaid in cash or in kind).
  */
-function candidates(db: DB, r: RecurringRow, o: { due?: string; anyAccount?: boolean } = {}): Candidate[] {
-  const [from, to] = o.due ? [addDays(o.due, -MATCH_BEFORE), addDays(o.due, MATCH_AFTER)] : ['0000-01-01', '9999-12-31'];
+function candidates(db: DB, r: RecurringRow, o: { due?: string; anyAccount?: boolean; before?: number } = {}): Candidate[] {
+  const [from, to] = o.due ? [addDays(o.due, -(o.before ?? MATCH_BEFORE)), addDays(o.due, MATCH_AFTER)] : ['0000-01-01', '9999-12-31'];
   const free = o.due ? `NOT ${paidAPayment()}`
     : `NOT EXISTS (SELECT 1 FROM recurring_payments rp WHERE rp.transaction_id = t.id AND rp.recurring_id <> ${Number(r.id)})`;
   const any = o.anyAccount ? 1 : 0;
@@ -406,7 +406,10 @@ export function autoMatch(db: DB, onlyId?: number, today = todayIso()) {
   const items = (onlyId
     ? db.prepare('SELECT * FROM recurring WHERE id = ? AND active = 1').all(onlyId)
     : db.prepare('SELECT * FROM recurring WHERE active = 1').all()) as unknown as RecurringRow[];
+  const payId = yourPay(db, today)?.id;
   for (const r of items) {
+    // Your pay can land well before its payday (December's), in the same month.
+    const before = r.id === payId ? EARLY_PAY_DAYS : MATCH_BEFORE;
     tx(db, () => {
       // dueDates() enforces the start itself; look back a month so a last-working-day date before the picked day is included.
       const earliest = addDays(r.start_date, -31);
@@ -416,11 +419,12 @@ export function autoMatch(db: DB, onlyId?: number, today = todayIso()) {
       // Marked paid by hand, with no transaction: link the matching one once it's imported, so it isn't
       // counted twice (once as a paid bill, again as everyday spending).
       const handMarked = new Set(rows.filter((x) => x.status === 'paid' && x.transaction_id == null).map((x) => x.due_date));
-      for (const due of dueDates(r, from, addDays(today, MATCH_BEFORE))) {
+      for (const due of dueDates(r, from, addDays(today, before))) {
         if (done.has(due) && !handMarked.has(due)) continue;
         const expected = expectedAmount(db, r.id, due) ?? r.amount;
-        const list = candidates(db, r, { due })
+        const list = candidates(db, r, { due, before })
           .filter((c) => isItsPayment(db, r, c) && fitsAmount(r, c, expected))
+          .filter((c) => daysBetween(c.date, due) <= MATCH_BEFORE || (monthOf(c.date) === monthOf(due) && c.amount >= expected * EARLY_PAY_SHARE))
           .sort((a, b) => Math.abs(daysBetween(due, a.date)) - Math.abs(daysBetween(due, b.date)) || Math.abs(a.amount - expected) - Math.abs(b.amount - expected));
         const best = list[0];
         if (!best && !handMarked.has(due)) continue;
@@ -623,6 +627,9 @@ function writePayment(db: DB, recurringId: number, due: string, state: PaymentSt
   }
   db.prepare("INSERT INTO recurring_payments (recurring_id, due_date, status, transaction_id, amount, paid_date) VALUES (?, ?, 'paid', ?, ?, ?)")
     .run(recurringId, due, state.transactionId, state.amount, state.paidDate);
+  if (state.transactionId != null && state.paidDate < due && monthOf(state.paidDate) === monthOf(due) && yourPay(db)?.id === recurringId) {
+    countEarlyPay(db, state.transactionId, fundedMonth(db, due));
+  }
   recordPlanInterest(db, recurringId, due, state.paidDate);
 }
 
@@ -643,6 +650,29 @@ export function repairOutsideInterest(db: DB): number {
     for (const p of paid) recordPlanInterest(db, p.recurring_id, p.due_date, p.paid_date ?? p.due_date);
     setSetting(db, 'outside_interest_repaired', '1');
     return count() - before;
+  });
+}
+
+/**
+ * Once, after updating: pay from the last month or so that landed early was counted in the month it landed.
+ * Moves it to the month its payday funds. Returns how many moved.
+ */
+export function repairEarlyPay(db: DB, today = todayIso()): number {
+  if (getSetting(db, 'early_pay_repaired', '') === '1') return 0;
+  return tx(db, () => {
+    const rows = db.prepare(
+      `SELECT t.id, t.date, t.period, p.account_id, p.category_id, p.amount FROM transactions t JOIN postings p ON p.transaction_id = t.id
+       WHERE t.kind = 'income' AND t.date BETWEEN ? AND ? GROUP BY t.id HAVING COUNT(*) = 1`,
+    ).all(addDays(today, -31), today) as { id: number; date: string; period: string; account_id: number; category_id: number | null; amount: number }[];
+    let n = 0;
+    for (const t of rows) {
+      const month = incomeMonth(db, t.date, { categoryIds: [t.category_id], landed: { amount: t.amount, accountId: t.account_id, transactionId: t.id } });
+      if (t.period !== monthOf(t.date) || month === t.period) continue;
+      countEarlyPay(db, t.id, month);
+      n++;
+    }
+    setSetting(db, 'early_pay_repaired', '1');
+    return n;
   });
 }
 

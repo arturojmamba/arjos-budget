@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { testDb } from './fixtures.ts';
+import { setSetting } from '../server/db.ts';
 import { syncTrading212Full, syncStatus, uninvestedCash, parseOrder, parsePosition, T212Client, resetTrading212, t212AccountNumber, type T212Fetch } from '../server/t212.ts';
 import { setValuation } from '../server/investments.ts';
 import { healthChecks } from '../server/health.ts';
@@ -154,6 +155,9 @@ test('uninvested cash nudge after a week', () => {
   const snap = (daysAgo: number, free: number) => setValuation(db, isa, addDays(today, -daysAgo), 500000, 'trading212', { freeCash: free });
   snap(10, 1000);
   for (const d of [8, 5, 2, 0]) snap(d, 12000);
+  assert.equal(uninvestedCash(db, isa, today)!.nudge, false, 'off unless asked for');
+  assert.ok(!healthChecks(db, today).some((h) => h.id === 'idle-cash'));
+  setSetting(db, 'idle_cash_reminder', '1');
   const c = uninvestedCash(db, isa, today)!;
   assert.equal(c.amount, 12000);
   assert.equal(c.days, 8);

@@ -297,7 +297,7 @@ function TransactionFormInner({ transaction, onClose, defaults, onOpen }: {
                 pending={pendingPictures} onPendingChange={setPendingPictures} />
               <span className="field-hint">Receipts, or anything else worth keeping with it.</span>
             </div>
-            {!locked && <Field label="Counts towards" hint="Salary paid in the last few days of a month automatically counts towards the next month.">
+            {!locked && <Field label="Counts towards" hint="Your pay automatically counts towards the next month when it lands in the last few days of a month, or up to two weeks early for a payday in those days.">
               <select value={period} onChange={(e) => setPeriod(e.target.value)}>
                 <option value="">Automatic</option>
                 {[-1, 0, 1].map((n) => {

@@ -42,6 +42,8 @@ There are also four smaller problems:
 - **One rule for which month income counts towards:** income landing in the last few days of a month funds the next month when it's your pay or its category is marked "counts next month if paid late". Transactions, Bills' expected income and the pay cycle all use it.
 - **Paydays use Bills' own date rule** for your pay's payment dates, instead of a copy.
 
+- **Pay that lands early is still its payday's** (added 2026-12-22: December's pay came before Christmas and counted in December, on top of November's). Up to 14 days before the payday, in the same month, in your pay's category and account, and at least 80% of the usual amount, it funds the month the payday would have. It isn't taken as early when another income in that category is due about then, or when something else already paid that payday. Bills links it to the payday, so that pay isn't expected again, and the pay cycle starts the day it landed. Payday's ticks and log stay under the usual date. A month chosen under Counts towards always wins. On the first start after updating, pay from the last 31 days is moved (`repairEarlyPay`); linking also reaches earlier early paydays from the past year or so. Not covered: a payday early in a month whose pay lands in the month before. Tests: `tests/early-pay.test.ts`.
+
 ## Steps
 
 1. **Your pay, its paydays and the funded month in the pay module.**

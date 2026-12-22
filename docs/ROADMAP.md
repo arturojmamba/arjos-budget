@@ -1,6 +1,6 @@
 # Coil roadmap: eight features inspired by Arc
 
-Status as of 2026-12-14: **Sprints 1–5 complete, approved and released (1.21.42, 1.21.43, 1.21.46, 1.21.47 and 1.21.48). On 2026-12-14 the owner put Sprints 6, 7 and 8 on hold ("I don't need them for now"); none has been started.** The latest release is 1.21.50 (see "Fixes after Sprint 5"). 1.21.44 and 1.21.45 were Overview fixes outside the roadmap, listed under Sprint 2's "State of the work".
+Status as of 2026-12-14: **Sprints 1–5 complete, approved and released (1.21.42, 1.21.43, 1.21.46, 1.21.47 and 1.21.48). On 2026-12-14 the owner put Sprints 6, 7 and 8 on hold ("I don't need them for now"); none has been started.** The latest release is 1.21.51 (see "Fixes after Sprint 5"). 1.21.44 and 1.21.45 were Overview fixes outside the roadmap, listed under Sprint 2's "State of the work".
 
 **Starting a new conversation?** Read this file top to bottom, then the finished sprints' specs (Sprint 1 `docs/specs/matching.md`, Sprint 2 `docs/specs/notifications.md`, Sprint 3 `docs/specs/covers.md`, Sprint 4 `docs/specs/rules.md`, Sprint 5 `docs/specs/subscriptions.md`, and `docs/specs/captures.md` for the Apple Pay capture Sprints 1 and 2 build on), then DESIGN.md and GLOSSARY.md. Begin the next sprint by planning it (see "How every sprint is run") and waiting for approval.
 
@@ -567,7 +567,12 @@ New: `GET /api/recurring/merges`, `POST /api/recurring/merges/preview`, `POST /a
 
 - **Splitting a matched purchase no longer breaks its match** (found 2026-12-14 while planning Sprint 8, which the owner then decided not to do for now). After a purchase matched to its statement row was split with Split across categories, Undo import wrote the whole old amount onto one part (a £40 purchase split £25/£15 showed £55 spent), and "Not the same purchase" was refused or added £15 nobody spent. Cause: `updateTransaction` rebuilds postings, but `match_decisions.posting_id` and `import_changes.posting_id` kept the old ids, and the undo set an absolute amount. Fix in `server/ledger.ts`: `repoint` makes both (and `rule_run_changes`) follow the fingerprint to the new posting, safely when SQLite reuses an id; `takeBackAttached` takes back only the tip, as a difference. New attaches record the amount they set (`attached`). No migration. Details in `docs/specs/matching.md`. Tests: 4 regression tests in `tests/matching.test.ts`; the full suite passes (552).
 - Released as 1.21.49 (tag `v1.21.49`, on `main`) with the owner's approval on 2026-12-14.
-- **1.21.50 (2026-12-17): Touch ID unlock removed** at the owner's request ("remove apple watch, touch id feature"). The lock screen takes the passcode only; `POST /api/lock/touchid`, the status's `touchId` and the desktop host's `touchId` are gone. Coil never had a separate Apple Watch feature: a Mac's Touch ID prompt is where a paired Watch could approve. The next release is 1.21.51.
+- **1.21.50 (2026-12-17): Touch ID unlock removed** at the owner's request ("remove apple watch, touch id feature"). The lock screen takes the passcode only; `POST /api/lock/touchid`, the status's `touchId` and the desktop host's `touchId` are gone. Coil never had a separate Apple Watch feature: a Mac's Touch ID prompt is where a paired Watch could approve.
+- **1.21.51 (2026-12-22): early pay, statement reminders, uninvested cash.**
+  - Your pay landing up to 14 days before its payday (December's) funds the month that payday would have, pays its Bills item and starts the pay cycle: `docs/specs/your-pay.md`, `tests/early-pay.test.ts`. `repairEarlyPay` moves pay already recorded, once.
+  - Needs you no longer asks for a statement imported in the last week (`importDue`, `server/freshness.ts`), unless it was an old one, ending more than 14 days before the import. A file with nothing new can be marked as imported.
+  - The uninvested cash reminder is off unless turned on in Settings, Trading 212 (setting `idle_cash_reminder`): the owner keeps cash there on purpose and invests it weekly.
+  - The next release is 1.21.52.
 
 ---
 

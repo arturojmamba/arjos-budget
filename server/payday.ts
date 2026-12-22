@@ -14,7 +14,7 @@ import { type DB, tx } from './db.ts';
 import { NEEDS_CATEGORY } from './queries.ts';
 import { ValidationError, assertPence, perMonth } from './money.ts';
 import { addDays, addMonths, daysInMonth, isIsoDate, monthOf, todayIso } from './dates.ts';
-import { yourPay, paydayIn, paydayOnOrBefore, payCycle, cycleFrom, fundedMonth } from './paycycle.ts';
+import { yourPay, paydayIn, paydayOnOrBefore, payCycle, cycleFrom, fundedByPayday } from './paycycle.ts';
 import { expectedOn, listRecurring } from './recurring.ts';
 import { plan as planFor, movedInto } from './plan.ts';
 import { savedInto } from './monthfigures.ts';
@@ -32,15 +32,18 @@ export function currentCycle(db: DB, today = todayIso()): string {
   return paydayOnOrBefore(db, today);
 }
 
+/** What a payday's ticks and log are kept under: its usual date, so they stay put when the pay turns out to land early. */
+const keptUnder = (db: DB, cycle: string) => (isIsoDate(cycle) ? paydayIn(monthOf(cycle), yourPay(db)) : cycle);
+
 function checks(db: DB, cycle: string): Map<string, string> {
-  return new Map((db.prepare('SELECT key, at FROM payday_checks WHERE cycle = ?').all(cycle) as { key: string; at: string }[]).map((r) => [r.key, r.at]));
+  return new Map((db.prepare('SELECT key, at FROM payday_checks WHERE cycle = ?').all(keptUnder(db, cycle)) as { key: string; at: string }[]).map((r) => [r.key, r.at]));
 }
 
 export function setCheck(db: DB, cycle: string, key: string, done: boolean) {
   if (!isIsoDate(cycle)) throw new ValidationError('Unknown payday');
   if (typeof key !== 'string' || !/^[a-z0-9:_-]{1,80}$/i.test(key)) throw new ValidationError('Unknown step');
-  if (done) db.prepare('INSERT OR IGNORE INTO payday_checks (cycle, key) VALUES (?, ?)').run(cycle, key);
-  else db.prepare('DELETE FROM payday_checks WHERE cycle = ? AND key = ?').run(cycle, key);
+  if (done) db.prepare('INSERT OR IGNORE INTO payday_checks (cycle, key) VALUES (?, ?)').run(keptUnder(db, cycle), key);
+  else db.prepare('DELETE FROM payday_checks WHERE cycle = ? AND key = ?').run(keptUnder(db, cycle), key);
 }
 
 
@@ -60,7 +63,7 @@ export function payday(db: DB, cycleIn?: string | null, today = todayIso()) {
   const recorded = s ? db.prepare(
     `SELECT rp.amount, rp.paid_date AS date, t.description FROM recurring_payments rp LEFT JOIN transactions t ON t.id = rp.transaction_id
      WHERE rp.recurring_id = ? AND rp.status = 'paid' AND rp.due_date BETWEEN ? AND ?`,
-  ).get(s.id, addDays(cycle, -5), addDays(cycle, 5)) as { amount: number; date: string; description: string } | undefined : undefined;
+  ).get(s.id, addDays(paydayIn(monthOf(cycle), s), -5), addDays(paydayIn(monthOf(cycle), s), 5)) as { amount: number; date: string; description: string } | undefined : undefined;
   const found = recorded ?? (db.prepare(
     `SELECT p.amount, t.date, t.description FROM postings p JOIN transactions t ON t.id = p.transaction_id
      WHERE t.kind = 'income' AND t.date BETWEEN ? AND ? ${s?.category_id ? 'AND p.category_id = ?' : ''} ${s ? 'AND p.account_id = ?' : ''}
@@ -158,11 +161,11 @@ export function payday(db: DB, cycleIn?: string | null, today = todayIso()) {
   const items = (db.prepare('SELECT id, text FROM payday_items ORDER BY sort_order, id').all() as { id: number; text: string }[])
     .map((i) => ({ ...i, done: done.has(`item:${i.id}`) }));
 
-  const log = db.prepare('SELECT completed_at FROM payday_logs WHERE cycle = ?').get(cycle) as { completed_at: string } | undefined;
+  const log = db.prepare('SELECT completed_at FROM payday_logs WHERE cycle = ?').get(keptUnder(db, cycle)) as { completed_at: string } | undefined;
   const movesDone = moves.length > 0 && moves.every((m) => m.status === 'done' || m.status === 'skipped');
   const stepDone: Record<string, boolean> = Object.fromEntries(STEPS.map((k) => [k, done.has(k) || (k === 'moves' && movesDone)]));
   return {
-    cycle, next, previous: pc.previous, period, nextPeriod: fundedMonth(db, next), closing, today,
+    cycle, next, previous: pc.previous, period, nextPeriod: fundedByPayday(db, next), closing, today,
     progress: pc.progress,
     daysSince: Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${cycle}T12:00:00Z`)) / 86400000),
     daysToNext: Math.round((Date.parse(`${next}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86400000),
@@ -178,11 +181,11 @@ export function payday(db: DB, cycleIn?: string | null, today = todayIso()) {
 export function paydayStatus(db: DB, today = todayIso()) {
   const cycle = currentCycle(db, today);
   const c = checks(db, cycle);
-  const log = db.prepare('SELECT completed_at FROM payday_logs WHERE cycle = ?').get(cycle) as { completed_at: string } | undefined;
+  const log = db.prepare('SELECT completed_at FROM payday_logs WHERE cycle = ?').get(keptUnder(db, cycle)) as { completed_at: string } | undefined;
   const days = Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${cycle}T12:00:00Z`)) / 86400000);
   const items = (db.prepare('SELECT COUNT(*) AS n FROM payday_items').get() as { n: number }).n;
   return {
-    cycle, period: fundedMonth(db, cycle), daysSince: days,
+    cycle, period: fundedByPayday(db, cycle), daysSince: days,
     stepsDone: STEPS.filter((k) => c.has(k)).length, stepsTotal: STEPS.length + 1 + items,
     completedAt: log?.completed_at ?? null,
     // Show the nudge for the first ten days after payday, until it's done.
@@ -193,7 +196,7 @@ export function paydayStatus(db: DB, today = todayIso()) {
 /** Set limits for the month this pay funds (monthly budgets) without touching earlier months. */
 export function setPaydayBudgets(db: DB, cycle: string, limits: Record<string, number>) {
   if (!isIsoDate(cycle)) throw new ValidationError('Unknown payday');
-  const start = `${fundedMonth(db, paydayIn(monthOf(cycle), yourPay(db)))}-01`;
+  const start = `${fundedByPayday(db, cycle)}-01`;
   tx(db, () => {
     for (const [id, amount] of Object.entries(limits ?? {})) {
       const pence = assertPence(amount, 'Limit');
@@ -211,12 +214,12 @@ export function setPaydayBudgets(db: DB, cycle: string, limits: Record<string, n
 export function completePayday(db: DB, cycle: string, today = todayIso()) {
   const r = payday(db, cycle, today);
   const snapshot = { pay: r.pay.actual ?? r.pay.expected, plan: { bills: r.plan.bills.total, debts: r.plan.debts.total, savings: r.plan.savings.total, budgets: r.plan.budgets.total, buffer: r.plan.buffer }, moves: r.moves.map((m) => ({ title: m.title, amount: m.amount, status: m.status })) };
-  db.prepare('INSERT INTO payday_logs (cycle, period, snapshot) VALUES (?, ?, ?) ON CONFLICT(cycle) DO UPDATE SET snapshot = excluded.snapshot, completed_at = datetime(\'now\')').run(r.cycle, r.period, JSON.stringify(snapshot));
+  db.prepare('INSERT INTO payday_logs (cycle, period, snapshot) VALUES (?, ?, ?) ON CONFLICT(cycle) DO UPDATE SET snapshot = excluded.snapshot, completed_at = datetime(\'now\')').run(keptUnder(db, r.cycle), r.period, JSON.stringify(snapshot));
   return { ok: true };
 }
 
 export function reopenPayday(db: DB, cycle: string) {
-  db.prepare('DELETE FROM payday_logs WHERE cycle = ?').run(cycle);
+  db.prepare('DELETE FROM payday_logs WHERE cycle = ?').run(keptUnder(db, cycle));
 }
 
 /** Past paydays: what you planned and what actually happened in that month. */

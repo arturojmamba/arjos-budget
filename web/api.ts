@@ -235,7 +235,7 @@ export interface FreeToSpend extends MonthFree {
 /** How current each account is (server/freshness.ts). */
 export interface AccountFreshness {
   id: number; name: string; type: string; source: 'import' | 'manual' | 'none';
-  importedOn: string | null; coversTo: string | null; lastEntry: string | null; balanceOnly: boolean; behind: number | null;
+  importedOn: string | null; coversTo: string | null; lastEntry: string | null; balanceOnly: boolean; behind: number | null; due: boolean;
 }
 export interface Freshness { today: string; accounts: AccountFreshness[]; oldest: AccountFreshness | null; behind: AccountFreshness[] }
 /** Set up Coil: the first-run guide (server/setup.ts). */
@@ -278,6 +278,7 @@ export interface T212Status {
   configured: boolean; environment: 'live' | 'demo'; accountId: number | null; running: boolean; step: string | null; lastRunError: string | null;
   endpoints: T212Endpoint[];
   cash: { amount: number; asOf: string; since: string | null; days: number; nudge: boolean } | null;
+  idleCashReminder: boolean;
 }
 
 /** A purchase money in could refund (GET /api/refund-candidates). */

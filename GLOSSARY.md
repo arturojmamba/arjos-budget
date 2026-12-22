@@ -35,7 +35,7 @@ Income in the Bonuses category or one under it (found by its role, so renaming i
 _Avoid_: Extra (that's Plan's word for anything above what's expected)
 
 **Payday**:
-The date your pay lands: the last working day of the month (bank holidays included) or a fixed day of the month.
+The date your pay lands: the last working day of the month (bank holidays included) or a fixed day of the month. Pay that lands early (up to two weeks before, in the same month, for about the usual amount) is still that payday's: the pay cycle starts the day it landed.
 _Avoid_: Cycle (in the code this used to mean the payday date), pay date
 
 **Pay cycle**:
@@ -43,7 +43,7 @@ The stretch from one payday to the next. The pace rings measure time through it.
 _Avoid_: Cycle on its own, pay period
 
 **Funded month**:
-The month a payday pays for. Pay that lands in the last few days of a month (Settings → Budgeting, 5 by default) funds the next month; otherwise it funds the month it lands in.
+The month a payday pays for. Pay that lands in the last few days of a month (Settings → Budgeting, 5 by default) funds the next month; otherwise it funds the month it lands in. Pay that lands early funds the month its usual payday would have.
 _Avoid_: Period (in the code this is the funded month), budget month
 
 ## Bills and income
@@ -61,7 +61,7 @@ A payment from an imported account whose due date is after the latest statement'
 _Avoid_: Missing, pending
 
 **Covers to**:
-The last date on an imported statement (its latest row, even one skipped as a duplicate), not the day you imported it. Spending after it isn't in your figures yet.
+The last date on an imported statement (its latest row, even one skipped as a duplicate), not the day you imported it. Spending after it isn't in your figures yet. A statement a week or more behind is asked for again, unless you imported it in the last week.
 _Avoid_: Last import, synced to, up to date
 
 **Still to pay**:

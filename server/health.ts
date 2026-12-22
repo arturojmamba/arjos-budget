@@ -89,7 +89,7 @@ export function healthChecks(db: DB, today = todayIso()): HealthIssue[] {
   const unc = debts.filter((d) => uncountedRepayments(db, d.id).length > 0);
   if (unc.length) out.push({ id: 'uncounted', level: 'info', title: `Repayments to check on ${unc.map((u) => u.name).join(', ')}`, detail: "They're dated on or before the day you set the amount owed. Decide whether they should come off.", link: '/debts', linkLabel: 'Debts' });
 
-  // Cash sitting in Trading 212 for a week or more isn't working for you.
+  // Cash sitting in Trading 212 for a week or more, if you've asked to be told.
   const t212 = syncedAccounts(db)[0];
   const idle = t212 ? uninvestedCash(db, t212, today) : null;
   if (idle?.nudge) out.push({ id: 'idle-cash', level: 'info', title: `${formatPence(idle.amount)} uninvested in Trading 212`, detail: `It's been sitting as cash for ${idle.days} days. Invest it or move it, if it isn't meant to be there.`, link: '/accounts', linkLabel: 'Accounts' });

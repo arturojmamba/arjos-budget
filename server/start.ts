@@ -11,7 +11,7 @@ import { openDb, backup, type DB } from './db.ts';
 import { createApp, type DesktopHost } from './app.ts';
 import { syncedAccounts, trading212Config } from './investments.ts';
 import { syncTrading212Full } from './t212.ts';
-import { autoMatch, repairOutsideInterest } from './recurring.ts';
+import { autoMatch, repairEarlyPay, repairOutsideInterest } from './recurring.ts';
 import { recordReached } from './goals.ts';
 import { backupAndCopy } from './backupcopy.ts';
 import { repairRepaymentDates } from './debts.ts';
@@ -90,6 +90,7 @@ export async function startServer(o: StartOptions): Promise<Running> {
     timers.push(setInterval(() => { try { dailyBackup(); } catch { /* next time */ } }, 6 * 60 * 60 * 1000));
     try { const n = repairRepaymentDates(db); if (n) log(`Moved ${n} debt repayment${n === 1 ? '' : 's'} in Bills and income to the debt's payment date`); } catch (e: any) { log(`Repayment dates: ${e.message}`); }
     try { const n = repairOutsideInterest(db); if (n) log(`Split out the interest on ${n} repayment${n === 1 ? '' : 's'} paid outside your accounts`); } catch (e: any) { log(`Repayment interest: ${e.message}`); }
+    try { const n = repairEarlyPay(db); if (n) log(`Counted ${n} early payday${n === 1 ? '' : 's'} towards the month it pays for`); } catch (e: any) { log(`Early pay: ${e.message}`); }
     // Bill matching runs after every change to transactions. It also looks a few days ahead of today, so a
     // payment entered ahead of its date is matched as that date comes round: at start, and when the day changes.
     // Goals reached since the last check are recorded then too (the year review lists them).

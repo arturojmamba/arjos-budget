@@ -3,6 +3,15 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.51",
+    "date": "2026-12-22",
+    "changes": [
+      "Paid early, as in December? Pay that lands up to two weeks before your usual payday now counts for the month that payday pays for. Bills marks it paid, and Payday and the next month's Free to spend open straight away. Early pay you've already recorded is moved for you",
+      "A statement you imported in the last week isn't asked for again, however long ago its last transaction was, and one with nothing new on it can be marked as imported",
+      "Coil no longer reminds you about uninvested cash in Trading 212 unless you turn that on in Settings, Trading 212"
+    ]
+  },
+  {
     "version": "1.21.50",
     "date": "2026-12-17",
     "changes": [

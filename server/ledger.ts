@@ -180,10 +180,12 @@ function validate(db: DB, input: TransactionInput) {
  * Work out the reporting month. Income landing late in a month funds the next one when it's
  * your pay, or its category is marked "counts next month if paid late" (see paycycle.ts).
  */
-export function resolvePeriod(db: DB, input: TransactionInput): string {
+export function resolvePeriod(db: DB, input: TransactionInput, id: number | null = null): string {
   if (input.period) return input.period;
   if (input.kind !== 'income') return monthOf(input.date);
-  return incomeMonth(db, input.date, { categoryIds: input.postings.filter((p) => p.amount > 0).map((p) => p.categoryId) });
+  const amount = input.postings.reduce((n, p) => n + p.amount, 0);
+  return incomeMonth(db, input.date, { categoryIds: input.postings.filter((p) => p.amount > 0).map((p) => p.categoryId),
+    landed: { amount, accountId: input.postings[0].accountId, transactionId: id } });
 }
 
 export function normaliseMerchant(description: string): string {
@@ -282,7 +284,7 @@ export function updateTransaction(db: DB, id: number, input: TransactionInput, o
       .prepare(`SELECT id, account_id, import_hash, bank_description, category_id, ${ORIGIN_COLS} FROM postings WHERE transaction_id = ?`)
       .all(id) as { id: number; account_id: number; import_hash: string | null; bank_description: string | null; category_id: number | null;
         category_source: string | null; category_rule_id: number | null; category_basis: string | null; category_run_id: number | null }[];
-    const period = resolvePeriod(db, input);
+    const period = resolvePeriod(db, input, id);
     db.prepare(
       "UPDATE transactions SET date = ?, period = ?, description = ?, merchant = ?, kind = ?, notes = ?, updated_at = datetime('now') WHERE id = ?",
     ).run(input.date, period, input.description.trim(), normaliseMerchant(input.description), input.kind, input.notes?.trim() || null, id);
@@ -671,6 +673,16 @@ export function joinBack(db: DB, intoId: number, partId: number) {
     db.prepare('UPDATE postings SET amount = amount + (SELECT SUM(amount) FROM postings WHERE transaction_id = ?) WHERE transaction_id = ?').run(partId, intoId);
     deleteTransaction(db, partId);
   });
+}
+
+/**
+ * Pay linked to a payday it landed ahead of counts in the month that payday funds. Only when it still counts
+ * where it landed: a month you chose stays.
+ */
+export function countEarlyPay(db: DB, id: number, month: string) {
+  const t = txnRow(db, id);
+  if (t.kind !== 'income' || t.period !== monthOf(t.date) || t.period === month) return;
+  db.prepare("UPDATE transactions SET period = ?, updated_at = datetime('now') WHERE id = ?").run(month, id);
 }
 
 /** Leave transactions without a category for now (skip), or count them as needing one again. All or none. */

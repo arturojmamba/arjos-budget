@@ -235,3 +235,27 @@ test('on a brand-new database the guide sets up the starter Current account inst
   const after = db.prepare("SELECT name, anchor_balance, anchor_date FROM accounts WHERE type = 'current'").all();
   assert.deepEqual(after.map((a: any) => [a.name, a.anchor_balance, a.anchor_date]), [['Harbour Current', 124050, today]]);
 });
+
+test('a statement you imported in the last week isn’t asked for again, however long ago its last transaction was', () => {
+  const { db, northbank } = household();
+  const add = (date: string, importedAt: string, status = 'new') => {
+    const { batchId } = commitImport(db, { accountId: northbank, rows: [row(0, date, 'QUICKBITE', 2129, status === 'duplicate' ? 'skip' : 'create', status)] });
+    db.prepare('UPDATE import_batches SET imported_at = ? WHERE id = ?').run(importedAt, batchId);
+  };
+  const behind = (today: string) => freshness(db, today).behind.map((a) => a.name);
+  add('2026-12-15', '2026-12-16 09:00:00');
+  assert.deepEqual(behind('2026-12-22'), []);
+  assert.deepEqual(behind('2026-12-23'), ['Northbank Current'], 'a week after the import');
+  add('2026-11-30', '2026-12-23 09:00:00');
+  assert.deepEqual(behind('2026-12-23'), ['Northbank Current'], 'importing an older statement changes nothing');
+  add('2026-12-15', '2026-12-23 10:00:00', 'duplicate');
+  assert.deepEqual(behind('2026-12-23'), [], 'the same rows again: nothing new, but checked today');
+  assert.equal(freshness(db, '2026-12-23').oldest!.coversTo, '2026-12-15', 'it still says how far it goes');
+});
+
+test('importing only an old statement still leaves the account behind', () => {
+  const { db, northbank } = household();
+  const { batchId } = commitImport(db, { accountId: northbank, rows: [row(0, '2026-11-30', 'QUICKBITE', 2129)] });
+  db.prepare("UPDATE import_batches SET imported_at = '2026-12-22 09:00:00' WHERE id = ?").run(batchId);
+  assert.deepEqual(freshness(db, '2026-12-22').behind.map((a) => a.name), ['Northbank Current']);
+});

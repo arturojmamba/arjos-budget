@@ -538,6 +538,7 @@ export function syncStatus(db: DB, config: T212Config | null) {
       return { key: e.key, label: e.label, permission: e.permission, status: r?.status ?? 'never', message: r?.message ?? null, lastOkAt: r?.last_ok_at ?? null, lastTryAt: r?.last_try_at ?? null, items: r?.items ?? 0 };
     }),
     cash: accountId ? uninvestedCash(db, accountId) : null,
+    idleCashReminder: idleCashReminder(db),
   };
 }
 
@@ -545,11 +546,14 @@ export function syncStatus(db: DB, config: T212Config | null) {
 export const IDLE_CASH_MIN = 2500;
 /** How long cash has to sit before we mention it. */
 export const IDLE_CASH_DAYS = 7;
+/** Whether you want to be told (Settings, Trading 212). */
+export const idleCashReminder = (db: DB) => getSetting(db, 'idle_cash_reminder', '0') === '1';
 
 /**
  * Cash sitting in the account that isn't invested, and for how long, from the
  * daily snapshots. `since` is the first day of the current run of days with
- * at least IDLE_CASH_MIN free.
+ * at least IDLE_CASH_MIN free. The nudge is off unless you ask for it in Settings: cash can be there on
+ * purpose, earning interest until it's invested.
  */
 export function uninvestedCash(db: DB, accountId: number, today = todayIso()) {
   const snaps = db.prepare(
@@ -568,5 +572,5 @@ export function uninvestedCash(db: DB, accountId: number, today = todayIso()) {
     since = s.date;
   }
   const days = latest >= IDLE_CASH_MIN ? Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${since}T12:00:00Z`)) / 86400000) : 0;
-  return { amount: latest, asOf: snaps[0].date, since: latest >= IDLE_CASH_MIN ? since : null, days, nudge: latest >= IDLE_CASH_MIN && days >= IDLE_CASH_DAYS };
+  return { amount: latest, asOf: snaps[0].date, since: latest >= IDLE_CASH_MIN ? since : null, days, nudge: idleCashReminder(db) && latest >= IDLE_CASH_MIN && days >= IDLE_CASH_DAYS };
 }
