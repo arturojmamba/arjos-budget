@@ -33,7 +33,7 @@ Status: done, 2026-12-12 (1.21.43), approved by the owner. Sprint 2 of the autom
   When the matcher says `same`, the later capture joins the first one's purchase (`same_as`) and adds nothing. When it's `unsure`, the later capture waits (`seen`) with both side by side. Joining is checked **before** the layout question: it adds nothing to what counts, so an alert in a new layout still joins without asking. Each match is recorded in `match_decisions` with `other_capture_id`.
 - **Every order of arrival works:** Apple Pay, alert and statement, in all six orders, give one purchase confirmed by the statement, and both captures point at it. The capture that counts the payment is the one the statement attaches to (`same_as IS NULL`); a second sighting is never a statement candidate.
 - **"Not the same payment"** on the purchase splits the latest match: a second sighting gets a purchase of its own. Splitting a statement-first match moves a second sighting along with its capture. Undoing an import re-settles both captures in order, so they find each other again.
-- **Each source can be switched off** (Settings › iPhone capture › What your iPhone sends). What it sends is answered `sent: yes` (so the phone's waiting file empties) but nothing is kept. The empty test still works.
+- **Each source can be switched off** (Settings › iPhone › What your iPhone sends). What it sends is answered `sent: yes` (so the phone's waiting file empties) but nothing is kept. The empty test still works.
 - **Quiet unless it needs you.** The reply has `notify: yes|no`. An alert Coil used is `no`, so you don't get a second notification for a payment your bank just told you about. Anything that needs you, and every Apple Pay capture (as before), is `yes`. No reply ever includes an amount.
 
 ## Where
@@ -55,7 +55,7 @@ Status: done, 2026-12-12 (1.21.43), approved by the owner. Sprint 2 of the autom
 
 ## The Shortcut (iOS 27)
 
-The steps are in Settings › iPhone capture › When it sends › Bank alerts, filled in with this Mac's address and the key:
+The steps are in Settings › iPhone › Setup steps, key and test › When it sends › Bank alerts, filled in with this Mac's address and the key:
 
 1. **Automation › + › Notification**, choose one banking app, Run Immediately, Notify When Run off. Make one automation per app.
 2. **If** Body contains `code` / `declined` / `verify` / `password` → **Stop This Shortcut**.
@@ -71,7 +71,7 @@ The names Shortcuts gives the trigger and its fields (Title, Body) come from thi
 
 ## Testing
 
-- **Simulated** (no phone): Settings › iPhone capture › **Try a bank alert** reads pasted text and says what Coil would do, saving nothing. `tests/notifications.test.ts` covers parsing, every order of arrival, transfers, income, privacy and switching sources off. All alerts in it are invented for a made-up bank.
+- **Simulated** (no phone): Settings › iPhone › **Try a bank alert** reads pasted text and says what Coil would do, saving nothing. `tests/notifications.test.ts` covers parsing, every order of arrival, transfers, income, privacy and switching sources off. All alerts in it are invented for a made-up bank.
 - **On the iPhone** (the real test):
   1. Tap Send to Coil for the connection test.
   2. Make a small card payment without Apple Pay.

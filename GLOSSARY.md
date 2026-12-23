@@ -43,7 +43,7 @@ The stretch from one payday to the next. The pace rings measure time through it.
 _Avoid_: Cycle on its own, pay period
 
 **Funded month**:
-The month a payday pays for. Pay that lands in the last few days of a month (Settings → Budgeting, 5 by default) funds the next month; otherwise it funds the month it lands in. Pay that lands early funds the month its usual payday would have.
+The month a payday pays for. Pay that lands in the last few days of a month (Settings → General, 5 by default) funds the next month; otherwise it funds the month it lands in. Pay that lands early funds the month its usual payday would have.
 _Avoid_: Period (in the code this is the funded month), budget month
 
 ## Bills and income
@@ -87,7 +87,7 @@ One payment your iPhone sent to Coil as it happened: an Apple Pay purchase (merc
 _Avoid_: Sync, feed (nothing is pulled from the bank)
 
 **Source**:
-Where a capture came from: Apple Pay, or Bank notifications. Each can be switched off on its own in Settings › iPhone capture; what a switched-off source sends is turned away and not kept. A statement import and a hand-entered payment are sightings too, but not captures.
+Where a capture came from: Apple Pay, or Bank notifications. Each can be switched off on its own in Settings › iPhone; what a switched-off source sends is turned away and not kept. A statement import and a hand-entered payment are sightings too, but not captures.
 _Avoid_: Channel, integration
 
 **Bank alert**:
@@ -95,7 +95,7 @@ A banking app's notification about a payment, sent by an iPhone Shortcut (iOS 27
 _Avoid_: Push, SMS, notification (on its own, that's one Coil shows you)
 
 **Layout**:
-The shape of a bank's alert with its amount, name and numbers taken out ("you spent £… at … with your card ending #"). The first alert in a layout Coil hasn't seen from that app waits for you to say it was read right; after that, alerts in that layout count on their own. Forget one in Settings › iPhone capture.
+The shape of a bank's alert with its amount, name and numbers taken out ("you spent £… at … with your card ending #"). The first alert in a layout Coil hasn't seen from that app waits for you to say it was read right; after that, alerts in that layout count on their own. Forget one in Settings › iPhone.
 _Avoid_: Template, format (Coil claims no bank's format: it learns layouts from you)
 
 **Second sighting**:
@@ -103,7 +103,7 @@ A capture of a payment another capture already counts: Apple Pay and the bank's 
 _Avoid_: Duplicate, copy
 
 **Payments to check**:
-The list of captures and statement rows Coil couldn't settle on its own, each with why and the answers it needs (on Import and in Settings › iPhone capture; Needs you links to it). Until 1.21.43, "Apple Pay to check".
+The list of captures and statement rows Coil couldn't settle on its own, each with why and the answers it needs (on Import and in Settings › iPhone; Needs you links to it). Until 1.21.43, "Apple Pay to check".
 
 **Awaiting statement**:
 A captured purchase no imported statement has confirmed yet. Importing the card's statement links the statement row to it when it's the **Same purchase** (same amount and names that agree, within 4 days after it, 1 before), and it becomes **Statement confirmed**: one purchase, keeping its category, notes and pictures. A name Coil doesn't know, a tip, or two captures that could both be the row go to Payments to check instead of guessing.
@@ -118,7 +118,7 @@ Splitting a match Coil or you made: each becomes its own purchase again, yours k
 _Avoid_: Unlink (that's for money back), unmerge
 
 **Capture key**:
-The key a Shortcut sends with each capture. It can add captures and nothing else, works while Coil is locked, and can be revoked in Settings › iPhone capture. One key serves both sources. Coil keeps only its fingerprint.
+The key a Shortcut sends with each capture. It can add captures and nothing else, works while Coil is locked, and can be revoked in Settings › iPhone. One key serves both sources. Coil keeps only its fingerprint.
 _Avoid_: Token, password, API key
 
 ## Cards and debts

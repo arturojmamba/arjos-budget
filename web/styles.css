@@ -1145,9 +1145,9 @@ kbd { font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding
 .health-list li .grow { display: flex; flex-direction: column; gap: 2px; }
 .health-list li.health-warn > svg { color: var(--warn-text); }
 .health-list li.health-info > svg { color: var(--info, var(--accent)); }
-.restore { margin-top: 12px; }
 .backup-copy { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
 .backup-copy h3 { font-size: 15px; margin: 0 0 4px; }
+.backup-copy .row { margin-top: 12px; }
 .backup-copy .badge { margin-right: 8px; }
 .backup-copy p.small { margin-bottom: 12px; }
 @media (max-width: 760px) {
@@ -1250,6 +1250,15 @@ kbd { font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding
 .settings-tab span:first-of-type { flex: 1; }
 .settings-dot { min-width: 20px; height: 20px; padding: 0 8px; border-radius: 10px; background: var(--warn); color: #fff; font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; }
 .settings-body { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.settings-stack { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.settings-stack > .card.card { margin: 0; }
+.settings-body [id] { scroll-margin-top: 84px; }
+.pref-first { margin-top: 12px; border-top: 1px solid var(--border); }
+.pref-row > form { flex: none; flex-wrap: nowrap; }
+.pref-row input.input-days[type='number'] { width: 72px; }
+.settings-body .hint-box { margin: 12px 0; }
+.settings-note { margin: 12px 0 0; }
+.settings-body .card > .more-toggle { margin-top: 8px; }
 .settings-head h2 { margin: 0; font-size: 22px; letter-spacing: var(--track-title); }
 .settings-head p { margin: 2px 0 0; }
 .appearance-preview { margin-top: 16px; padding: 16px; border-radius: var(--radius-sm); background: var(--surface-2); display: flex; flex-direction: column; gap: 12px; }
@@ -1681,7 +1690,10 @@ html:has(.picture-viewer) { overflow: hidden; }
 @media (max-width: 640px) { .perf-bar { width: 60px; } }
 .btn-danger-outline { color: var(--bad-text); border-color: color-mix(in srgb, var(--bad) 45%, var(--border)); }
 .btn-danger-outline:hover:not(:disabled) { background: color-mix(in srgb, var(--bad) 10%, transparent); }
-.t212-account { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); align-items: center; }
+.t212-foot { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.t212-foot p { margin: 0 0 8px; }
+.t212-reads { margin-bottom: 4px; }
+.pref-row:has(+ .t212-foot) { border-bottom: 0; }
 
 /* Reports: this week */
 .week-bar { position: relative; display: block; height: 6px; margin-top: 8px; border-radius: 3px; background: var(--track); }
@@ -1719,7 +1731,6 @@ html:has(.picture-viewer) { overflow: hidden; }
 .profile-row { display: flex; align-items: center; gap: 8px; }
 .profile-row .profile-chip { flex: 1; min-width: 0; }
 .lock-now { flex-shrink: 0; }
-.idle-setting { margin: 16px 0 16px; }
 
 /* Updates */
 .update-banner { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; padding: 12px 16px; border-radius: 10px;
@@ -1736,7 +1747,9 @@ html:has(.picture-viewer) { overflow: hidden; }
 .settings-credit { display: flex; align-items: center; gap: 8px; margin: 16px 0 0; padding: 12px 12px 0; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-2); }
 .settings-credit strong { font-family: var(--brand-font); font-weight: 600; color: var(--text); font-size: 14px; }
 .brand-mark-sm { width: 20px; height: 20px; display: block; flex-shrink: 0; }
+/* The credit is under the sections; on a narrow screen they're a row, so About & updates carries it. */
 @media (max-width: 860px) { .settings-credit { display: none; } }
+@media (min-width: 861px) { .settings-body .about-credit { display: none; } }
 .about-credit { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
 @media (max-width: 1100px) {
   .fit-row { contain: none; min-height: 0; }

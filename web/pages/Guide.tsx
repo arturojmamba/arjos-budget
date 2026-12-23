@@ -89,13 +89,13 @@ const PAGES: { name: string; to: string; icon: string; what: string; tips: strin
       'Show recent imports lists what you brought in, and lets you undo an import.'] },
   { name: 'Categories', to: '/categories', icon: 'tag', what: 'The categories and subcategories your money is sorted into, and the rules that sort it.',
     tips: ['Drag to reorder. Every picker uses this order.', 'Mark income that sometimes arrives a few days early as "counts next month if paid late".'] },
-  { name: 'Settings', to: '/settings', icon: 'settings', what: 'Profile, appearance, privacy, passcode, notifications, budgeting months, Trading 212, data and updates.',
+  { name: 'Settings', to: '/settings', icon: 'settings', what: 'Your name, appearance and paydays, privacy, your iPhone, notifications, Trading 212, data and updates.',
     tips: ['Data has health checks, a Back up now button and restore. Coil backs up every day and keeps the last 30.', 'Turn on Keep a copy off this computer to put each backup in iCloud Drive or another folder you choose as well.', 'Press H anywhere to hide or show amounts.'] },
 ];
 
 const FAQ: { q: string; a: React.ReactNode }[] = [
   { q: 'What does "day-to-day spending" mean?', a: <>Everything you spend except fixed costs: the categories marked Fixed, such as rent, bills and subscriptions. It's the part you can change week to week, so Reports and Budgets look at it on its own. Change what counts as fixed under <Go to="/categories">Categories</Go>.</> },
-  { q: 'Why does my salary count towards next month?', a: <>You're paid on the last working day, so pay that lands in the last few days of a month funds the next one. October's payday pays for November. You can change this in <Go to="/settings?tab=budgeting">Settings, under Budgeting</Go>.</> },
+  { q: 'Why does my salary count towards next month?', a: <>You're paid on the last working day, so pay that lands in the last few days of a month funds the next one. October's payday pays for November. You can change this in <Go to="/settings?tab=budgeting">Settings, under General</Go>.</> },
   { q: 'A balance is wrong. What do I do?', a: <>Usually a statement is missing. Import it, or open the account under <Go to="/accounts">Accounts</Go> and set the balance on a date from your bank statement.</> },
   { q: 'How often should I import?', a: <>Every week or two is plenty. Before payday is a good habit, so the Payday steps see the whole month.</> },
   { q: 'Where is my data?', a: <>In one file on this computer, never online. See <Go to="/settings?tab=data">Settings, under Data</Go> for where it is, backups and export. If you turn it on there, a copy of each backup also goes to iCloud Drive or a folder you choose.</> },

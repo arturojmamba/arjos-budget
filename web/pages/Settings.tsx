@@ -1,8 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { DemoCard } from '../components/Demo.tsx';
 import { api, APP_NAME, type Appearance } from '../api.ts';
 import { applyAppearance, Avatar } from '../App.tsx';
-import { Badge, Card, Field, Segmented, Toggle, useApp, useConfirm, useData, usePaged, usePageAdd } from '../components/ui.tsx';
+import { Badge, Card, Field, MoreOptions, Segmented, Toggle, useApp, useConfirm, useData, usePaged, usePageAdd } from '../components/ui.tsx';
 import { navigate, setParams, useRoute } from '../router.ts';
 import { Icon } from '../components/Icon.tsx';
 import { T212Card } from '../components/T212.tsx';
@@ -10,40 +10,54 @@ import { CaptureSetup } from '../components/Captures.tsx';
 import { AboutCard } from '../components/Updates.tsx';
 import { Guide } from './Guide.tsx';
 import { RELEASES } from '../changelog.ts';
+import { SETTINGS_TABS, settingsPlace } from '../settingsTabs.ts';
 import { BrandMark } from '../components/BrandMark.tsx';
 import { money, shortDate } from '../format.ts';
 
-type TabKey = 'profile' | 'appearance' | 'display' | 'lock' | 'devices' | 'applepay' | 'notifications' | 'budgeting' | 'trading212' | 'data' | 'about' | 'whatsnew' | 'guide';
-const TABS: { key: TabKey; label: string; icon: string; hint: string }[] = [
-  { key: 'profile', label: 'Profile', icon: 'heart', hint: 'Your name and picture' },
-  { key: 'appearance', label: 'Appearance', icon: 'sparkles', hint: 'Light or dark, and the accent colour' },
-  { key: 'display', label: 'Numbers & privacy', icon: 'eye', hint: 'Pence, start page and hiding amounts' },
-  { key: 'lock', label: 'Passcode', icon: 'lock', hint: 'Ask for a passcode when the app opens' },
-  { key: 'devices', label: 'Other devices', icon: 'phone', hint: 'Open Coil from your phone through Tailscale' },
-  { key: 'applepay', label: 'iPhone capture', icon: 'wallet', hint: 'Payments your iPhone sends as they happen: Apple Pay and your banks’ alerts' },
-  { key: 'notifications', label: 'Notifications', icon: 'bell', hint: 'Bills, payday, your week and budgets' },
-  { key: 'budgeting', label: 'Budgeting', icon: 'calendar', hint: 'How months and paydays line up' },
-  { key: 'trading212', label: 'Trading 212', icon: 'trending-up', hint: 'Sync status and permissions' },
-  { key: 'data', label: 'Data', icon: 'archive', hint: 'Health checks, backups, export and demo data' },
-  { key: 'about', label: 'About & updates', icon: 'info', hint: 'Version and updates' },
-  { key: 'whatsnew', label: "What's new", icon: 'file', hint: 'Every version, what changed and when' },
-  { key: 'guide', label: 'Guide', icon: 'book', hint: 'How to set Coil up and use every page' },
-];
+/** Bring a card to the top, and keep it there while the cards above it load, until you scroll yourself. */
+function holdCard(id: string): () => void {
+  const el = document.getElementById(id);
+  const body = el?.closest('.settings-body');
+  if (!el || !body) return () => {};
+  const seen = new ResizeObserver(() => el.scrollIntoView({ block: 'start' }));
+  const stop = () => { seen.disconnect(); window.clearTimeout(timer); for (const e of ['wheel', 'touchstart', 'pointerdown', 'keydown']) window.removeEventListener(e, stop); };
+  const timer = window.setTimeout(stop, 1500);
+  for (const e of ['wheel', 'touchstart', 'pointerdown', 'keydown']) window.addEventListener(e, stop, { passive: true });
+  seen.observe(body); // also runs once straight away
+  return stop;
+}
 
 export function Settings() {
   usePageAdd(null);
   const { params } = useRoute();
-  const raw = params.get('tab') as TabKey | null;
-  const tab: TabKey = TABS.some((t) => t.key === raw) ? raw! : 'profile';
+  const { tab, card } = settingsPlace(params.get('tab'));
   const health = useData(() => api.get<unknown[]>('/api/health'), []);
   const issues = health.data?.length ?? 0;
-  const current = TABS.find((t) => t.key === tab)!;
+  const current = SETTINGS_TABS.find((t) => t.key === tab)!;
+  const nav = useRef<HTMLElement>(null);
+  const first = useRef(true);
+
+  // On a phone the sections are a row that scrolls sideways: keep the open one in view.
+  useEffect(() => {
+    const on = nav.current?.querySelector<HTMLElement>('.settings-tab.on');
+    if (nav.current && on) nav.current.scrollLeft = on.offsetLeft - (nav.current.clientWidth - on.offsetWidth) / 2;
+  }, [tab]);
+
+  // A link to one card goes to it; another section starts at its top. Coming back keeps the place you left.
+  useEffect(() => {
+    const opening = first.current;
+    first.current = false;
+    if (opening && window.history.state?.scrollY) return;
+    if (card) return holdCard(card);
+    if (!opening) window.scrollTo(0, 0);
+  }, [tab, card]);
+
   return (
     <div className="page settings-page">
-      <nav className="settings-tabs" role="tablist" aria-label="Settings sections">
-        {TABS.map((t) => (
+      <nav ref={nav} className="settings-tabs" role="tablist" aria-label="Settings sections">
+        {SETTINGS_TABS.map((t) => (
           <button key={t.key} role="tab" aria-selected={t.key === tab} className={`settings-tab ${t.key === tab ? 'on' : ''}`}
-            onClick={() => setParams('/settings', { tab: t.key === 'profile' ? null : t.key })}>
+            onClick={() => setParams('/settings', { tab: t.key === 'general' ? null : t.key })}>
             <Icon name={t.icon} size={16} />
             <span>{t.label}</span>
             {t.key === 'data' && issues > 0 && <span className="settings-dot" aria-label={`${issues} to look at`}>{issues}</span>}
@@ -56,18 +70,13 @@ export function Settings() {
           <h2>{current.label}</h2>
           <p className="muted">{current.hint}</p>
         </header>
-        {tab === 'profile' && <ProfileCard />}
-        {tab === 'appearance' && <AppearanceCard />}
-        {tab === 'display' && <DisplayCard />}
-        {tab === 'lock' && <PasscodeCard />}
-        {tab === 'devices' && <DevicesCard />}
-        {tab === 'applepay' && <CaptureSetup />}
+        {tab === 'general' && <><ProfileCard /><LookCards /><div id="budgeting"><BudgetingCard /></div></>}
+        {tab === 'privacy' && <><PasscodeCard /><AmountsCard /></>}
+        {tab === 'iphone' && <><DevicesCard /><div id="capture" className="settings-stack"><CaptureSetup /></div></>}
         {tab === 'notifications' && <NotificationsCard />}
-        {tab === 'budgeting' && <BudgetingCard />}
         {tab === 'trading212' && <T212Card />}
         {tab === 'data' && <><HealthPanel /><DataCard /><DemoCard /></>}
-        {tab === 'about' && <AboutCard />}
-        {tab === 'whatsnew' && <WhatsNew />}
+        {tab === 'about' && <><AboutCard /><div id="whatsnew"><WhatsNew /></div></>}
         {tab === 'guide' && <Guide />}
       </section>
     </div>
@@ -83,7 +92,8 @@ function DevicesCard() {
   const { data, reload } = useData<{ hosts: string[] }>(() => api.get('/api/devices'), []);
   const [add, setAdd] = useState('');
   const [busy, setBusy] = useState(false);
-  const hosts = data?.hosts ?? [];
+  if (!data) return <Card title="Open Coil on your phone"><p className="muted">Loading…</p></Card>;
+  const hosts = data.hosts;
   const port = window.location.port || '45454';
   async function save(next: string[], said: string) {
     setBusy(true);
@@ -91,14 +101,26 @@ function DevicesCard() {
     catch (err: any) { toast(err.message, 'error'); }
     finally { setBusy(false); }
   }
+  const steps = (
+    <ol className="devices-steps small">
+      <li>On this computer, run <code>tailscale serve --bg {port}</code>. It shows an address ending in <code>.ts.net</code>.</li>
+      <li>Allow that address below.</li>
+      <li>Open it on your phone, signed in to the same Tailscale account.</li>
+    </ol>
+  );
+  const form = (
+    <form className="row gap devices-add" onSubmit={(e) => { e.preventDefault(); if (add.trim()) save([...hosts, add], 'Address allowed'); }}>
+      <Field label="Allow an address" hint="Only addresses on a network only your devices can reach, like Tailscale.">
+        <input id="device-address" value={add} onChange={(e) => setAdd(e.target.value)} placeholder="my-mac.tail1234.ts.net" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+      </Field>
+      <button className="btn" disabled={busy || !add.trim()}>Allow</button>
+    </form>
+  );
   return (
-    <Card title="Other devices">
-      <p className="muted">Coil only runs on this computer, and normally only this computer can open it. To use it on your phone, pass it through Tailscale and allow its address here. Coil has to be open on this computer for that to work.</p>
-      <ol className="devices-steps small">
-        <li>On this computer, run <code>tailscale serve --bg {port}</code>. It shows an address ending in <code>.ts.net</code>.</li>
-        <li>Allow that address below.</li>
-        <li>Open it on your phone, signed in to the same Tailscale account.</li>
-      </ol>
+    <Card title="Open Coil on your phone">
+      <p className="muted">{hosts.length > 0
+        ? 'These addresses can open Coil through Tailscale, on your phone or another device, while Coil is open on this computer.'
+        : 'Normally only this computer can open Coil. To use it on your phone or another device, pass it through Tailscale and allow its address here. Coil has to be open on this computer for that to work.'}</p>
       {!meta.lockEnabled && (
         <p className="hint-box hint-warn"><Icon name="lock" size={16} />
           <span>Anyone on your Tailscale network can open an allowed address. <button type="button" className="link-btn" onClick={() => setParams('/settings', { tab: 'lock' })}>Turn on a passcode</button> so it asks first.</span></p>
@@ -111,12 +133,7 @@ function DevicesCard() {
           ))}
         </ul>
       )}
-      <form className="row gap devices-add" onSubmit={(e) => { e.preventDefault(); if (add.trim()) save([...hosts, add], 'Address allowed'); }}>
-        <Field label="Allow an address" hint="Only addresses on a network only your devices can reach, like Tailscale.">
-          <input value={add} onChange={(e) => setAdd(e.target.value)} placeholder="my-mac.tail1234.ts.net" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
-        </Field>
-        <button className="btn" disabled={busy || !add.trim()}>Allow</button>
-      </form>
+      {hosts.length > 0 ? <MoreOptions label="Allow another address">{steps}{form}</MoreOptions> : <>{steps}{form}</>}
     </Card>
   );
 }
@@ -156,21 +173,14 @@ function PasscodeCard() {
   );
   return (
     <Card title="Passcode lock" action={meta.lockEnabled ? <Badge tone="good"><Icon name="lock" size={14} /> On</Badge> : <Badge>Off</Badge>}>
-      <p className="muted">When it's on, the app opens on a lock screen with your picture and name, and nothing loads until the passcode is entered. It asks every time the app starts, and locks itself when you haven't used it for a while.</p>
-      {meta.lockEnabled && (
-        <div className="idle-setting"><Field label="Lock after no use for" hint="Typing, clicking, scrolling or moving the mouse in the app counts as use.">
-          <select value={meta.lockIdleMinutes ?? 15} onChange={(e) => setIdle(Number(e.target.value))} style={{ maxWidth: 220 }}>
-            {[15, 30, 45, 60, 75, 90, 0].map((m) => <option key={m} value={m}>{idleLabel(m)}{m === 15 ? ' (default)' : ''}</option>)}
-          </select>
-        </Field></div>
-      )}
+      <p className="muted">Coil opens on a lock screen and loads nothing until the passcode is entered. It asks each time the app starts, and again when you haven't used it for a while.</p>
       {mode === 'idle' ? (
         <div className="row gap wrap">
           {meta.lockEnabled ? (
             <>
-              <button className="btn btn-primary" onClick={() => window.dispatchEvent(new Event('ledger-lock-now'))}><Icon name="lock" size={16} /> Lock now</button>
+              <button className="btn" onClick={() => window.dispatchEvent(new Event('ledger-lock-now'))}><Icon name="lock" size={16} /> Lock now</button>
               <button className="btn" onClick={() => setMode('change')}>Change passcode</button>
-              <button className="btn btn-danger-outline" onClick={() => setMode('off')}>Turn off</button>
+              <button className="link-btn tone-bad" onClick={() => setMode('off')}>Turn off passcode</button>
             </>
           ) : <button className="btn btn-primary" onClick={() => setMode('set')}><Icon name="lock" size={16} /> Set a passcode</button>}
         </div>
@@ -187,7 +197,15 @@ function PasscodeCard() {
           </div>
         </form>
       )}
-      <p className="muted small" style={{ marginTop: 16 }}>The passcode is stored only as a scrambled hash in <code>lock.json</code>, next to your data file, and isn't included in backups. If you forget it, quit the app and delete that file. This keeps people out of the app. It doesn't encrypt the data file itself.</p>
+      {meta.lockEnabled && (
+        <div className="pref-row pref-first">
+          <div><strong>Lock after no use for</strong><span className="muted small">Typing, clicking, scrolling or moving the mouse in the app counts as use.</span></div>
+          <select value={meta.lockIdleMinutes ?? 15} onChange={(e) => setIdle(Number(e.target.value))} aria-label="Lock after no use for">
+            {[15, 30, 45, 60, 75, 90, 0].map((m) => <option key={m} value={m}>{idleLabel(m)}{m === 15 ? ' (default)' : ''}</option>)}
+          </select>
+        </div>
+      )}
+      <p className="muted small settings-note">Forgotten it? Quit the app and delete <code>lock.json</code>, next to your data file. It holds only a scrambled form of the passcode and isn't in backups. The passcode keeps people out of the app; it doesn't encrypt the data file.</p>
     </Card>
   );
 }
@@ -203,13 +221,14 @@ function BudgetingCard() {
     } catch (e: any) { toast(e.message, 'error'); }
   }
   return (
-    <Card title="Monthly budget period">
+    <Card title="Paydays and months">
       <p className="muted">Months follow the calendar. Because you're paid on the last working day, salary that lands in the last few days of a month counts towards the <em>next</em> month, so October's payday funds November. Your pay landing up to two weeks before that payday, as in December, counts the same way.</p>
-      <div className="row gap end">
-        <Field label="Days before month end" hint='0 turns this off. Applies to your pay, meaning your biggest monthly income in Bills and income, and to income whose category is marked "Counts next month if paid late".'>
-          <input type="number" min={0} max={10} value={days} onChange={(e) => setDays(e.target.value)} />
-        </Field>
-        <button className="btn" onClick={saveDays} disabled={days === String(meta.settings.rollforwardDays)}>Save</button>
+      <div className="pref-row pref-first">
+        <div><strong>Days before month end</strong><span className="muted small">0 turns this off. Applies to your pay, meaning your biggest monthly income in Bills and income, and to income whose category is marked "Counts next month if paid late".</span></div>
+        <form className="row gap" onSubmit={(e) => { e.preventDefault(); saveDays(); }}>
+          <input className="input-days" type="number" min={0} max={10} value={days} onChange={(e) => setDays(e.target.value)} aria-label="Days before month end" />
+          <button className="btn" disabled={days === String(meta.settings.rollforwardDays)}>Save</button>
+        </form>
       </div>
     </Card>
   );
@@ -342,7 +361,8 @@ function Restore() {
     reload();
   }
   return (
-    <div className="restore">
+    <div className="backup-copy">
+      <h3>Restore a backup</h3>
       {status?.pending ? (
         meta.desktop ? (
           <p className="hint-box"><Icon name="info" size={16} /><span>A backup is ready to restore. Your current data is saved to the <code>backups</code> folder first. <button className="btn btn-sm btn-primary" onClick={() => api.post('/api/desktop/relaunch', {})}>Restart now</button> <button className="link-btn" onClick={cancel}>Cancel</button></span></p>
@@ -350,7 +370,7 @@ function Restore() {
           <p className="hint-box"><Icon name="info" size={16} /><span>A backup is ready to restore. <strong>Stop the app and run <code>npm start</code> again</strong> to finish. Your current data is saved to <code>data/backups</code> first. <button className="link-btn" onClick={cancel}>Cancel</button></span></p>
         )
       ) : (
-        <p className="muted small">To restore, choose a backup file (from {meta.desktop ? 'the backups folder' : <code>data/backups</code>} or one you downloaded). <button className="link-btn" onClick={() => input.current?.click()}>Restore from a backup…</button></p>
+        <p className="muted">Replaces what's in Coil with a backup file, from {meta.desktop ? 'the backups folder' : <code>data/backups</code>} or one you downloaded. What you have now is backed up first. <button className="link-btn" onClick={() => input.current?.click()}>Choose a backup…</button></p>
       )}
       <input ref={input} type="file" accept=".db,.sqlite,application/vnd.sqlite3" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) pick(f); e.target.value = ''; }} />
       {confirmNode}
@@ -397,7 +417,7 @@ function NotificationsCard() {
   );
   return (
     <>
-      <Card title="Reminders and alerts" action={s.enabled ? <Badge tone="good"><Icon name="bell" size={14} /> On</Badge> : <Badge>Off</Badge>}>
+      <Card title="Reminders and alerts">
         <div className="pref-row">
           <div><strong>Send notifications</strong><span className="muted small">They arrive while {appName} is running, even with its window closed. If the computer was asleep, you get anything you missed when it wakes, once.</span></div>
           <Toggle checked={s.enabled} onChange={(v) => save({ enabled: v })} label="Send notifications" />
@@ -506,7 +526,7 @@ function squareImage(f: File, size: number): Promise<string> {
   });
 }
 
-/** Appearance settings with instant apply and save. */
+/** Appearance settings with instant apply and save. Use it once per section: each use keeps its own copy. */
 function useAppearance() {
   const { meta, refresh, toast } = useApp();
   const [a, setA] = useState<Appearance>(meta.appearance);
@@ -533,35 +553,24 @@ function AppearancePreview() {
   );
 }
 
-function DisplayCard() {
+function AmountsCard() {
   const { a, set } = useAppearance();
   return (
-    <>
-      <Card title="Numbers">
-        <div className="pref-row">
-          <div><strong>Show pence</strong><span className="muted small">Off shows whole pounds, e.g. £1,235 instead of £1,234.56. Amounts are still stored to the penny.</span></div>
-          <Toggle checked={a.showPence} onChange={(v) => set('showPence', v)} label="Show pence" />
-        </div>
-        <div className="pref-row">
-          <div><strong>Open on</strong><span className="muted small">The page you see when you open the app.</span></div>
-          <select value={a.startPage} onChange={(e) => set('startPage', e.target.value)} aria-label="Start page">{START_PAGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-        </div>
-      </Card>
-      <Card title="Privacy">
-        <div className="pref-row">
-          <div><strong>Start with amounts hidden</strong><span className="muted small">Handy if people can see your screen. Press H, or the eye button, to show them.</span></div>
-          <Toggle checked={a.startHidden} onChange={(v) => set('startHidden', v)} label="Start with amounts hidden" />
-        </div>
-      </Card>
-    </>
+    <Card title="Amounts on screen">
+      <div className="pref-row">
+        <div><strong>Start with amounts hidden</strong><span className="muted small">Handy if people can see your screen. Press H, or the eye button, to show them.</span></div>
+        <Toggle checked={a.startHidden} onChange={(v) => set('startHidden', v)} label="Start with amounts hidden" />
+      </div>
+    </Card>
   );
 }
 
-function AppearanceCard() {
+/** How Coil looks, then how it shows amounts and where it opens. */
+function LookCards() {
   const { a, set } = useAppearance();
   return (
     <>
-    <Card title="Theme and colour">
+    <div id="appearance"><Card title="Theme and colour">
       <div className="pref-row">
         <div><strong>Theme</strong><span className="muted small">System follows your computer's light or dark setting.</span></div>
         <Segmented value={a.theme} onChange={(v) => set('theme', v)} options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
@@ -576,18 +585,28 @@ function AppearanceCard() {
         </div>
       </div>
       <AppearancePreview />
-    </Card>
+    </Card></div>
+    <div id="display"><Card title="Pence and start page">
+      <div className="pref-row">
+        <div><strong>Show pence</strong><span className="muted small">Off shows whole pounds, e.g. £1,235 instead of £1,234.56. Amounts are still stored to the penny.</span></div>
+        <Toggle checked={a.showPence} onChange={(v) => set('showPence', v)} label="Show pence" />
+      </div>
+      <div className="pref-row">
+        <div><strong>Open on</strong><span className="muted small">The page you see when you open the app.</span></div>
+        <select value={a.startPage} onChange={(e) => set('startPage', e.target.value)} aria-label="Start page">{START_PAGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+      </div>
+    </Card></div>
     </>
   );
 }
 
-/** Every version, newest first, ten at a time. */
+/** Every version, newest first, five at a time. */
 function WhatsNew() {
   const { meta } = useApp();
-  const { rows, pager } = usePaged(RELEASES, 10, 'releases');
+  const { rows, pager } = usePaged(RELEASES, 5, 'releases');
   const installed = meta.desktop?.version ?? null;
   return (
-    <Card>
+    <Card title="What's new">
       <ol className="releases">
         {rows.map((r) => (
           <li key={r.version}>

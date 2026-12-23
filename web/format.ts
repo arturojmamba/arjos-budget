@@ -4,7 +4,7 @@
 let hidden = false;
 export function setAmountsHidden(v: boolean) { hidden = v; }
 export function amountsHidden() { return hidden; }
-/** Whole pounds only (£1,234) when pence are switched off in Settings → Appearance. */
+/** Whole pounds only (£1,234) when pence are switched off in Settings → General. */
 let pence = true;
 export function setShowPence(v: boolean) { pence = v; }
 /** A label that would reveal good/bad (e.g. "Over budget") is replaced by a neutral one while amounts are hidden. */

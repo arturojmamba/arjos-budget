@@ -5,7 +5,7 @@
  * Every screen and rule that needs a payday asks here; nothing else works one out.
  *   - Your pay: the biggest active monthly income in Bills and income.
  *   - Payday: the last working day (bank holidays included) or a fixed day of the month.
- *   - Funded month: pay in the last few days of a month (Settings → Budgeting, 5 by default)
+ *   - Funded month: pay in the last few days of a month (Settings → General, 5 by default)
  *     funds the next month; otherwise it funds the month it lands in.
  *   - Paid early (December's pay before Christmas): it's still that month's payday, so it funds what
  *     the payday would have, and the cycle starts the day it landed (EARLY_PAY_DAYS).

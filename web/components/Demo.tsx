@@ -61,12 +61,12 @@ export function DemoCard() {
   const run = async (f: () => Promise<void>) => { setBusy(true); try { await f(); } catch (e: any) { toast(e.message, 'error'); setBusy(false); } };
   return (
     <Card title="Try with demo data">
-      <p className="muted">Look around Coil with a made-up household: a year of transactions, bills, budgets, goals, a credit card and a Trading 212 ISA. It’s built fresh in memory, only for this browser. Your own data, backups and Trading 212 aren’t touched, and Coil’s passcode still applies.</p>
+      <p className="muted">Look around Coil with a made-up household and a year of its transactions, bills, budgets and goals. It’s only in this browser, and your own data, backups and Trading 212 aren’t touched. Coil’s passcode still applies.</p>
       <div className="row gap wrap">
         {on ? <>
           <button className="btn btn-primary" disabled={busy} onClick={() => run(leaveDemo)}>Leave the demo</button>
           <button className="btn" disabled={busy} onClick={() => run(startDemo)}>Start again</button>
-        </> : <button className="btn btn-primary" disabled={busy} onClick={() => run(startDemo)}><Icon name="sparkles" size={16} /> Try with demo data</button>}
+        </> : <button className="btn" disabled={busy} onClick={() => run(startDemo)}><Icon name="sparkles" size={16} /> Try with demo data</button>}
       </div>
     </Card>
   );

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type T212Status } from '../api.ts';
 import { money, timeAgo } from '../format.ts';
-import { Badge, Card, Field, useApp, useConfirm } from './ui.tsx';
+import { Badge, Card, Field, MoreOptions, Toggle, useApp, useConfirm } from './ui.tsx';
 import { Icon } from './Icon.tsx';
 
 /** Trading 212 sync status, with "Sync now" that runs in the background and polls until done. */
@@ -84,6 +84,10 @@ export function T212Card() {
 
   const errs = (status?.endpoints ?? []).filter((e) => e.status === 'error' && e.message);
   const shared = errs.length >= 2 && errs.every((e) => e.message === errs[0].message) ? errs[0].message : null;
+  const endpoints = status?.endpoints ?? [];
+  const working = endpoints.filter((e) => e.status === 'ok').length;
+  // Everything reading as it should is one line; anything else opens the list so you see what.
+  const look = endpoints.some((e) => e.status !== 'ok' && e.status !== 'unavailable');
   const last = status?.endpoints.map((e) => e.lastTryAt).filter(Boolean).sort().pop() ?? null;
   return (
     <Card title="Sync" action={
@@ -100,38 +104,34 @@ export function T212Card() {
       {status?.accountId === null && <p className="tone-bad small">No account is set to sync. Edit your ISA under Accounts and tick "Get the value from Trading 212".</p>}
       {status?.lastRunError && !status.running ? <p className="form-error">{status.lastRunError}</p>
         : shared && !status?.running && <p className="form-error">{shared}</p>}
-      {status?.cash && status.cash.amount > 0 && (
-        <p className={`small ${status.cash.nudge ? 'tone-warn' : 'muted'}`}>
-          {money(status.cash.amount)} uninvested cash{status.cash.nudge ? `, sitting there for ${status.cash.days} days` : ''}.
-        </p>
+      {endpoints.length > 0 && (
+        <MoreOptions key={String(look)} open={look} label={`What it reads: ${working} of ${endpoints.length} working`}>
+          <div className="t212-reads">
+          <table className="t212-perms">
+            <thead><tr><th>What</th><th>Key permission</th><th>Status</th><th className="num">Items</th></tr></thead>
+            <tbody>
+              {endpoints.map((e) => (
+                <tr key={e.key} title={e.message ?? undefined}>
+                  <td>{e.label}{e.message && e.status !== 'ok' && !(shared && e.message === shared) && <div className="muted small">{e.status === 'denied' ? 'Create a new key with this permission ticked.' : e.message}</div>}</td>
+                  <td className="muted small">{e.permission}</td>
+                  <td><Badge tone={TONE[e.status]}>{WORD[e.status]}</Badge>{e.lastOkAt && <div className="muted small">{e.status === 'ok' ? '' : 'worked '}{timeAgo(e.lastOkAt)}</div>}</td>
+                  <td className="num">{e.status === 'never' ? '–' : e.items.toLocaleString('en-GB')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+            <p className="muted small">The first sync reads your whole history, a page at a time within Trading 212's limits, so it can take a few minutes. After that only new items are fetched.</p>
+          </div>
+        </MoreOptions>
       )}
-      <table className="t212-perms">
-        <thead><tr><th>What</th><th>Key permission</th><th>Status</th><th className="num">Items</th></tr></thead>
-        <tbody>
-          {(status?.endpoints ?? []).map((e) => (
-            <tr key={e.key} title={e.message ?? undefined}>
-              <td>{e.label}{e.message && e.status !== 'ok' && !(shared && e.message === shared) && <div className="muted small">{e.status === 'denied' ? 'Create a new key with this permission ticked.' : e.message}</div>}</td>
-              <td className="muted small">{e.permission}</td>
-              <td><Badge tone={TONE[e.status]}>{WORD[e.status]}</Badge>{e.lastOkAt && <div className="muted small">{e.status === 'ok' ? '' : 'worked '}{timeAgo(e.lastOkAt)}</div>}</td>
-              <td className="num">{e.status === 'never' ? '–' : e.items.toLocaleString('en-GB')}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="muted small">The first sync reads your whole history, a page at a time within Trading 212's limits, so it can take a few minutes. After that only new items are fetched.</p>
       {status && status.accountId !== null && (
-        <label className="check">
-          <input type="checkbox" checked={status.idleCashReminder} onChange={(e) => remind(e.target.checked)} />
-          <span>Remind me about uninvested cash<br /><span className="muted small">When £25 or more has sat in the account for a week.</span></span>
-        </label>
+        <div className="pref-row pref-first">
+          <div><strong>Remind me about uninvested cash</strong><span className="muted small">When £25 or more has sat in the account for a week.
+            {status.cash && status.cash.amount > 0 && <> <span className={status.cash.nudge ? 'tone-warn' : ''}>{money(status.cash.amount)} is there now{status.cash.nudge ? `, for ${status.cash.days} days so far` : ''}.</span></>}</span></div>
+          <Toggle checked={status.idleCashReminder} onChange={remind} label="Remind me about uninvested cash" />
+        </div>
       )}
-      <div className="row gap wrap t212-account">
-        <span className="muted small grow">
-          {status?.accountNumber ? <>Synced with Trading 212 account ending <strong>{status.accountNumber.slice(-4)}</strong>. A key for a different account is refused, so its data can't mix with yours.</> : 'The account number is recorded on the next sync.'}
-        </span>
-        <button className="btn btn-sm btn-danger-outline" onClick={askReset} disabled={!status || status.running || status.accountId === null}>Reset Trading 212 data</button>
-      </div>
-      {meta.desktop && <KeyActions />}
+      <T212Account status={status} onReset={askReset} />
       {confirmNode}
     </Card>
   );
@@ -170,8 +170,9 @@ function T212KeyForm({ onDone }: { onDone?: () => void }) {
   );
 }
 
-function KeyActions() {
-  const { refresh, toast } = useApp();
+/** Which account and key are in use, with the actions you rarely need. */
+function T212Account({ status, onReset }: { status: T212Status | null; onReset: () => void }) {
+  const { meta, refresh, toast } = useApp();
   const [changing, setChanging] = useState(false);
   const [confirm, confirmNode] = useConfirm();
   if (changing) return <div className="t212-change"><T212KeyForm onDone={() => setChanging(false)} /></div>;
@@ -180,11 +181,17 @@ function KeyActions() {
     try { await api.del('/api/t212/key'); toast('Key removed'); refresh(); } catch (e: any) { toast(e.message, 'error'); }
   };
   return (
-    <p className="row gap small muted" style={{ marginTop: 12 }}>
-      <span className="grow">API key saved in your keychain.</span>
-      <button className="link-btn" onClick={() => setChanging(true)}>Change key</button>
-      <button className="link-btn tone-bad" onClick={remove}>Remove key</button>
+    <div className="t212-foot small">
+      <p className="muted">
+        {status?.accountNumber ? <>Synced with Trading 212 account ending <strong>{status.accountNumber.slice(-4)}</strong>. A key for a different account is refused, so its data can't mix with yours.</> : 'The account number is recorded on the next sync.'}
+        {meta.desktop && ' The API key is saved in your keychain.'}
+      </p>
+      <div className="row gap wrap">
+        {meta.desktop && <button className="link-btn" onClick={() => setChanging(true)}>Change key</button>}
+        {meta.desktop && <button className="link-btn tone-bad" onClick={remove}>Remove key</button>}
+        <button className="link-btn tone-bad" onClick={onReset} disabled={!status || status.running || status.accountId === null}>Reset Trading 212 data</button>
+      </div>
       {confirmNode}
-    </p>
+    </div>
   );
 }

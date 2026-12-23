@@ -5,10 +5,10 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { api, type Capture, type CaptureSource, type PaymentKind, type StatementToCheck } from '../api.ts';
-import { AccountSelect, Badge, Card, Field, Segmented, Toggle, useApp, useConfirm, useData, usePaged } from './ui.tsx';
+import { AccountSelect, Badge, Card, Field, MoreOptions, Segmented, Toggle, useApp, useConfirm, useData, usePaged } from './ui.tsx';
 import { Icon } from './Icon.tsx';
 import { money, parseAmount, shortDate, dayShort } from '../format.ts';
-import { navigate, setParams } from '../router.ts';
+import { navigate } from '../router.ts';
 
 interface Setup {
   keys: { id: number; label: string; createdAt: string; lastUsedAt: string | null; revoked: boolean }[];
@@ -29,7 +29,7 @@ const NEED_LABEL: Record<string, string> = { amount: 'amount', pounds: 'amount i
 /** SQLite's UTC "2026-12-11 14:02:00" as a local time. */
 const localTime = (sql: string) => new Date(sql.replace(' ', 'T') + 'Z').toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
-/** Settings › iPhone capture: which sources send, setting up the Shortcut for each, and testing it. */
+/** Settings › iPhone, payments from it: which sources send, setting up the Shortcut for each, and testing it. */
 export function CaptureSetup() {
   const { toast } = useApp();
   const { data, reload } = useData<Setup>(() => api.get('/api/captures/setup'), []);
@@ -52,6 +52,14 @@ export function CaptureSetup() {
   const live = data.keys.filter((k) => !k.revoked);
   const tested = !!data.lastTest && data.lastTest >= openedAt.current;
 
+  // Set up once the phone has used a key: from then on the steps are only for a new key or a new Shortcut.
+  const working = live.some((k) => k.lastUsedAt);
+  function toAddress() {
+    const field = document.getElementById('device-address');
+    field?.scrollIntoView({ block: 'center' });
+    field?.focus({ preventScroll: true });
+  }
+
   async function makeKey() {
     if (live.length && !(await confirm('The Shortcut on your phone keeps working with its key until you revoke it. Make another key, for a new Shortcut?', { label: 'Make a key' }))) return;
     setBusy(true);
@@ -69,8 +77,12 @@ export function CaptureSetup() {
   return (
     <>
       <SourcesCard sources={data.sources} onChange={reload} />
-      <Card title="Set up your iPhone">
+      <CaptureReview />
+      <RecentCaptures />
+      <CardsCard cards={data.cards} onChange={reload} />
+      <Card title="Set up sending from your iPhone">
         <p className="muted">A Shortcut on your iPhone sends each payment to Coil on this Mac as it happens, through your own Tailscale network. It counts in your budgets straight away, marked <strong>Awaiting statement</strong> until you import the statement. Apple Pay and a bank's alert for the same payment count once.</p>
+        <MoreOptions open={!working} label="Setup steps, key and test">
         <ol className="setup-flow">
           <li className={address ? 'done' : 'now'}>
             <h3>{address ? <Icon name="check" size={16} /> : <span className="setup-num">1</span>} Your Mac's private address</h3>
@@ -82,7 +94,7 @@ export function CaptureSetup() {
                 <p className="small">Your Shortcut sends to <code className="copyable">{url}</code></p>
               </>
             ) : (
-              <p className="small">Your phone needs to reach Coil first. <button type="button" className="link-btn" onClick={() => setParams('/settings', { tab: 'devices' })}>Allow your Tailscale address in Other devices</button>, then come back.</p>
+              <p className="small">Your phone needs to reach Coil first. <button type="button" className="link-btn" onClick={toAddress}>Allow your Tailscale address</button> at the top of this page.</p>
             )}
           </li>
           <li className={freshKey || live.length ? 'done' : address ? 'now' : ''}>
@@ -119,14 +131,12 @@ export function CaptureSetup() {
                 ? <><Badge tone="good"><Icon name="check" size={14} /> Test received at {localTime(data.lastTest!)}</Badge> Your iPhone reaches Coil. Pay, and it appears in Transactions.</>
                 : <><span className="pulse-dot" aria-hidden="true" /> Waiting for the test from your iPhone…{data.lastTest ? <span className="muted"> (the last one came {shortDate(data.lastTest.slice(0, 10))} at {localTime(data.lastTest)})</span> : null}</>}
             </p>
-            <p className="small muted">That tests the connection. To test a bank alert for real, make a small card payment and check Recent captures below. <strong>Try a bank alert</strong> shows how Coil reads one without your phone.</p>
+            <p className="small muted">That tests the connection. To test a bank alert for real, make a small card payment and check Recent captures above. <strong>Try a bank alert</strong> shows how Coil reads one without your phone.</p>
           </li>
         </ol>
+        </MoreOptions>
       </Card>
-      <CardsCard cards={data.cards} onChange={reload} />
-      <CaptureReview />
       <TryNotice />
-      <RecentCaptures />
       <FailuresCard />
       <LayoutsCard layouts={data.layouts} onChange={reload} />
       {confirmUi}

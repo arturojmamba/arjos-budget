@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.ts';
-import { Badge, Card, Modal, useApp } from './ui.tsx';
+import { Badge, Card, Modal, Toggle, useApp } from './ui.tsx';
 import { Icon } from './Icon.tsx';
 import { shortDate } from '../format.ts';
 
@@ -107,7 +107,7 @@ export function AboutCard() {
   const s = info?.state;
   const pct = s?.status === 'downloading' && s.total ? Math.round((s.received / s.total) * 100) : 0;
   return (
-    <Card title="About & updates" action={<Badge>Version {meta.desktop.version}</Badge>}>
+    <Card title="Version and updates" action={<Badge>Version {meta.desktop.version}</Badge>}>
       {!info?.supported ? (
         <p className="muted">Updates work in the installed app.</p>
       ) : (
@@ -130,11 +130,14 @@ export function AboutCard() {
             )}
             {s?.status === 'error' && <p className="tone-bad small">{s.message}</p>}
           </div>
-          <div className="row gap wrap" style={{ marginTop: 12 }}>
+          <div className="row gap wrap" style={{ margin: '12px 0' }}>
             <button className="btn" onClick={check} disabled={busy || s?.status === 'checking' || s?.status === 'downloading'}><Icon name="refresh" size={16} /> Check for updates</button>
-            <label className="check"><input type="checkbox" checked={!!info.auto} onChange={(e) => setAuto(e.target.checked)} /><span>Check automatically (when the app opens and once a day)</span></label>
           </div>
-          <p className="muted small" style={{ marginTop: 12 }}>Updates come from the app's GitHub releases. Each download is checked against the checksum GitHub publishes, a backup is taken before installing, and your data is never touched. It only restarts when you say so.</p>
+          <div className="pref-row pref-first">
+            <div><strong>Check automatically</strong><span className="muted small">When the app opens and once a day. It only restarts when you say so.</span></div>
+            <Toggle checked={!!info.auto} onChange={setAuto} label="Check for updates automatically" />
+          </div>
+          <p className="muted small settings-note">Updates come from Coil's GitHub releases, and each download is checked against GitHub's checksum. A backup is taken first, and your data isn't touched.</p>
         </>
       )}
       {notes && s?.status === 'ready' && (

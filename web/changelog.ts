@@ -3,6 +3,15 @@ export interface Release { version: string; date: string; changes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    "version": "1.21.52",
+    "date": "2026-12-23",
+    "changes": [
+      "Settings is shorter: 8 sections instead of 13, with everything still there. Profile, appearance and budgeting are under General, the passcode and hiding amounts under Privacy, other devices and iPhone capture under iPhone, and What's new under About & updates",
+      "On the iPhone section, payments to check and recent ones come first, and the setup steps fold away once your phone has connected",
+      "Trading 212 sums up what it reads in one line, and opens the full list by itself if something isn't working"
+    ]
+  },
+  {
     "version": "1.21.51",
     "date": "2026-12-22",
     "changes": [

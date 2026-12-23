@@ -1030,7 +1030,7 @@ function rememberDifferent(db: DB, a: string | null, b: string | null | undefine
 // Trying a bank alert without saving it
 
 /**
- * How Coil would read an alert, and what it would do with it, without keeping anything: Settings › iPhone capture's
+ * How Coil would read an alert, and what it would do with it, without keeping anything: Settings › iPhone's
  * "Try a bank alert", the simulated test. Testing on your iPhone is still the real one.
  */
 export function tryNotice(db: DB, input: { app?: unknown; title?: unknown; body?: unknown }) {

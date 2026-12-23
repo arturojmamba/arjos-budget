@@ -790,7 +790,7 @@ export function createApp(db: DB, opts: {
       if (url.pathname === '/api/capture') {
         if (req.method !== 'POST') return send(res, 405, { error: 'Send captures with POST' });
         const keyId = keyFromHeader(db, req.headers.authorization);
-        if (!keyId) { req.resume(); return send(res, 401, { ok: false, error: "This Shortcut's key isn't allowed. Make a new one in Coil: Settings › iPhone capture" }); }
+        if (!keyId) { req.resume(); return send(res, 401, { ok: false, error: "This Shortcut's key isn't allowed. Make a new one in Coil: Settings › iPhone" }); }
         return send(res, 200, receive(db, await readJson(req), keyId));
       }
       if (url.pathname.startsWith('/api/')) {

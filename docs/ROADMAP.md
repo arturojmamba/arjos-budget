@@ -1,6 +1,6 @@
 # Coil roadmap: eight features inspired by Arc
 
-Status as of 2026-12-14: **Sprints 1–5 complete, approved and released (1.21.42, 1.21.43, 1.21.46, 1.21.47 and 1.21.48). On 2026-12-14 the owner put Sprints 6, 7 and 8 on hold ("I don't need them for now"); none has been started.** The latest release is 1.21.51 (see "Fixes after Sprint 5"). 1.21.44 and 1.21.45 were Overview fixes outside the roadmap, listed under Sprint 2's "State of the work".
+Status as of 2026-12-14: **Sprints 1–5 complete, approved and released (1.21.42, 1.21.43, 1.21.46, 1.21.47 and 1.21.48). On 2026-12-14 the owner put Sprints 6, 7 and 8 on hold ("I don't need them for now"); none has been started.** The latest release is 1.21.52 (see "Fixes after Sprint 5"). 1.21.44 and 1.21.45 were Overview fixes outside the roadmap, listed under Sprint 2's "State of the work".
 
 **Starting a new conversation?** Read this file top to bottom, then the finished sprints' specs (Sprint 1 `docs/specs/matching.md`, Sprint 2 `docs/specs/notifications.md`, Sprint 3 `docs/specs/covers.md`, Sprint 4 `docs/specs/rules.md`, Sprint 5 `docs/specs/subscriptions.md`, and `docs/specs/captures.md` for the Apple Pay capture Sprints 1 and 2 build on), then DESIGN.md and GLOSSARY.md. Begin the next sprint by planning it (see "How every sprint is run") and waiting for approval.
 
@@ -572,7 +572,7 @@ New: `GET /api/recurring/merges`, `POST /api/recurring/merges/preview`, `POST /a
   - Your pay landing up to 14 days before its payday (December's) funds the month that payday would have, pays its Bills item and starts the pay cycle: `docs/specs/your-pay.md`, `tests/early-pay.test.ts`. `repairEarlyPay` moves pay already recorded, once.
   - Needs you no longer asks for a statement imported in the last week (`importDue`, `server/freshness.ts`), unless it was an old one, ending more than 14 days before the import. A file with nothing new can be marked as imported.
   - The uninvested cash reminder is off unless turned on in Settings, Trading 212 (setting `idle_cash_reminder`): the owner keeps cash there on purpose and invests it weekly.
-  - The next release is 1.21.52.
+- **1.21.52 (2026-12-23): Settings has 8 sections instead of 13**, at the owner's request, with nothing removed: General (profile, appearance, pence and start page, budgeting), Privacy (passcode, starting with amounts hidden), iPhone (other devices, iPhone capture), Notifications, Trading 212, Data, About & updates (with What's new) and Guide. `web/settingsTabs.ts` lists them and maps every old `?tab=` name to its section and card (`tests/settings-tabs.test.ts`); link to one card with those names. The next release is 1.21.53.
 
 ---
 
